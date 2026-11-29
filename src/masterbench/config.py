@@ -93,6 +93,7 @@ class Settings:
     watch_auto_master: bool = False
     watch_stable_s: float = 2.0
     ui_port: int = 7860
+    app_port: int = 7861
     mcp_allow_writes: bool = False
     mcp_allowed_dirs: tuple[str, ...] = ()
     spl_target_db: float = 78.0

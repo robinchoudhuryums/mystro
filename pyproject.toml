@@ -9,6 +9,7 @@ dependencies = [
     "anthropic",
     "audio-separator[cpu]",
     "audioread",
+    "fastapi>=0.165.0",
     "gradio",
     "librosa",
     "matchering",
@@ -24,6 +25,7 @@ dependencies = [
     "soundfile",
     "tomli-w>=1.2.0",
     "typer",
+    "uvicorn>=0.54.0",
     "watchdog",
 ]
 

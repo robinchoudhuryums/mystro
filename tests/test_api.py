@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from pathlib import Path
+from typing import cast
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from masterbench import fixtures, monitoring, notify
+from masterbench.api import frontend
+from masterbench.api.app import create_app
+from masterbench.api.context import Context
+from masterbench.api.jobs import DONE, FAILED, QUEUED, RUNNING, JobRunner
+from masterbench.config import Paths, Settings
+
+HOME = "http://127.0.0.1:7861"
+
+
+@pytest.fixture
+def client(paths: Paths, settings: Settings) -> TestClient:
+    return TestClient(create_app(paths, settings), base_url=HOME)
+
+
+def context(client: TestClient) -> Context:
+    return cast(FastAPI, client.app).state.context
+
+
+def finished(client: TestClient, job_id: str) -> list[dict]:
+    """Every state the event stream reports, up to and including the last."""
+    states = []
+    with client.stream("GET", f"/api/jobs/{job_id}/events") as stream:
+        for line in stream.iter_lines():
+            if line.startswith("data: "):
+                states.append(json.loads(line.removeprefix("data: ")))
+    return states
+
+
+def test_system_reports_targets_and_data_root(client: TestClient, paths: Paths) -> None:
+    body = client.get("/api/system").json()
+    assert body["data_root"] == str(paths.root)
+    assert body["targets"] == {"lufs": -14.0, "true_peak_dbtp": -1.0}
+    assert body["default_genre"] in body["genres"]
+
+
+def test_jobs_run_one_at_a_time_in_order() -> None:
+    runner = JobRunner()
+    release = threading.Event()
+    order: list[str] = []
+
+    def held(progress):
+        progress("holding", 0.5)
+        release.wait(5)
+        order.append("first")
+        return {"n": 1}
+
+    def quick(progress):
+        order.append("second")
+        return {"n": 2}
+
+    first = runner.submit("test", "first", held)
+    second = runner.submit("test", "second", quick)
+    deadline = time.monotonic() + 5
+    while runner.get(first.id).stage != "holding" and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert runner.get(first.id).state == RUNNING and runner.get(first.id).fraction == 0.5
+    assert runner.get(second.id).state == QUEUED
+    release.set()
+    last = [job for job in runner.follow(second.id, quiet_s=5) if job is not None][-1]
+    assert last.state == DONE and last.result == {"n": 2} and last.fraction == 1.0
+    assert order == ["first", "second"]
+    assert runner.get(first.id).result == {"n": 1}
+    runner.shutdown()
+
+
+def test_expected_errors_are_shown_as_written_and_bugs_are_marked() -> None:
+    runner = JobRunner(expected=(LookupError,))
+
+    def missing(progress):
+        raise LookupError("no run abc")
+
+    def bug(progress):
+        raise ZeroDivisionError("division by zero")
+
+    def last(job_id: str):
+        return [job for job in runner.follow(job_id, quiet_s=5) if job is not None][-1]
+
+    told = last(runner.submit("test", "missing", missing).id)
+    assert (told.state, told.error) == (FAILED, "no run abc")
+    broken = last(runner.submit("test", "bug", bug).id)
+    assert broken.state == FAILED and broken.error == "Unexpected error: division by zero"
+    with pytest.raises(LookupError):
+        runner.get("nope")
+    runner.shutdown()
+
+
+def test_following_a_quiet_job_yields_keepalives() -> None:
+    runner = JobRunner()
+    release = threading.Event()
+
+    def held(progress) -> dict:
+        release.wait(5)
+        return {}
+
+    job = runner.submit("test", "held", held)
+    seen = []
+    for state in runner.follow(job.id, quiet_s=0.05):
+        seen.append(state)
+        if state is None:
+            release.set()
+    assert None in seen and seen[-1] is not None and seen[-1].state == DONE
+    runner.shutdown()
+
+
+def test_the_install_check_streams_progress_to_a_result(client: TestClient) -> None:
+    started = client.post("/api/system/check")
+    assert started.status_code == 202
+    states = finished(client, started.json()["id"])
+    stages = [state["stage"] for state in states]
+    assert "Measuring it" in stages and states[-1]["state"] == DONE
+    result = states[-1]["result"]
+    assert result["key"] == "F minor" and result["tempo_bpm"] == 140
+    assert -40 < result["lufs"] < 0 and set(result["tools"]) == {"ffmpeg", "rubberband"}
+    assert client.get(f"/api/jobs/{states[-1]['id']}").json()["state"] == DONE
+    assert [job["kind"] for job in client.get("/api/jobs").json()] == ["self-check"]
+    assert client.get("/api/jobs/nope").status_code == 404
+    assert client.get("/api/jobs/nope/events").status_code == 404
+
+
+def test_audio_is_served_from_the_data_root_with_ranges(client: TestClient, paths: Paths) -> None:
+    audio, _ = fixtures.drum_808_loop()
+    file = fixtures.write_wav(paths.projects / "demo" / "mix.wav", audio)
+    url = context(client).file_url(file)
+    assert url == "/api/files/projects/demo/mix.wav"
+    whole = client.get(url)
+    assert whole.status_code == 200 and len(whole.content) == file.stat().st_size
+    part = client.get(url, headers={"Range": "bytes=0-99"})
+    assert part.status_code == 206 and part.content == whole.content[:100]
+
+
+def test_files_outside_the_data_root_are_refused(
+    client: TestClient, paths: Paths, tmp_path: Path
+) -> None:
+    audio, _ = fixtures.drum_808_loop()
+    outside = fixtures.write_wav(tmp_path / "elsewhere" / "private.wav", audio)
+    paths.settings.write_text("default_genre = 'house'\n", encoding="utf-8")
+    link = paths.projects / "link.wav"
+    os.symlink(outside, link)
+    escape = os.path.relpath(outside, paths.root).replace("..", "%2e%2e")
+    for url in (
+        f"/api/files/{escape}",
+        f"/api/files/{outside}",
+        "/api/files/projects/link.wav",
+        "/api/files/settings.toml",
+        "/api/files/projects",
+        "/api/files/",
+    ):
+        assert client.get(url).status_code == 404, url
+    with pytest.raises(ValueError):
+        context(client).file_url(outside)
+
+
+def test_requests_from_other_sites_and_hosts_are_refused(client: TestClient) -> None:
+    assert client.post("/api/session/heartbeat").status_code == 200
+    assert client.post("/api/session/heartbeat", headers={"Origin": HOME}).status_code == 200
+    for headers in (
+        {"Origin": "https://example.com"},
+        {"Origin": "http://127.0.0.1:9999"},
+        {"Origin": "null"},
+        {"Host": "example.com"},
+        {"Host": "example.com:7861", "Origin": "http://example.com:7861"},
+    ):
+        refused = client.post("/api/session/heartbeat", headers=headers)
+        assert refused.status_code == 403, headers
+        assert client.get("/api/system", headers=headers).status_code == 403, headers
+
+
+def test_session_tracks_level_and_breaks(
+    client: TestClient, paths: Paths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[str] = []
+    monkeypatch.setattr(notify, "notify", lambda title, message, url=None: sent.append(message))
+    start = client.get("/api/session").json()
+    assert (start["calibrated"], start["break_due"], start["break_interval_min"]) == (
+        False,
+        False,
+        50,
+    )
+    assert client.post("/api/session/calibrated").json()["calibrated"] is True
+
+    session = monitoring.load_session(paths, start["id"])
+    early = session.started_at.replace(session.started_at[:4], str(int(session.started_at[:4]) - 1))
+    file = monitoring.sessions_dir(paths) / f"{session.id}.json"
+    file.write_text(file.read_text().replace(session.started_at, early, 1), encoding="utf-8")
+
+    due = client.post("/api/session/heartbeat").json()
+    assert due["break_due"] is True and due["minutes_since_break"] > 50
+    client.post("/api/session/heartbeat")
+    assert len(sent) == 1
+    noise = client.get("/api/session/calibration").json()
+    assert noise["level_dbfs"] == -20.0 and client.get(noise["url"]).status_code == 200
+    rested = client.post("/api/session/break").json()
+    assert rested["break_due"] is False and rested["minutes_since_break"] == 0
+
+
+def test_front_end_routes_fall_back_to_the_page(
+    paths: Paths, settings: Settings, tmp_path: Path
+) -> None:
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<title>MasterBench</title>", encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+    (dist / "favicon.svg").write_text("<svg/>", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("no", encoding="utf-8")
+    client = TestClient(create_app(paths, settings, dist), base_url=HOME)
+    for route in ("/", "/compare", "/vocal/mix"):
+        assert "MasterBench" in client.get(route).text
+    assert client.get("/assets/app.js").text == "console.log(1)"
+    assert client.get("/favicon.svg").text == "<svg/>"
+    assert "MasterBench" in client.get("/%2e%2e/secret.txt").text
+    missing = client.get("/api/nope")
+    assert missing.status_code == 404 and missing.json() == {"detail": "no such route"}
+
+
+def test_without_a_build_the_page_says_so(client: TestClient) -> None:
+    page = client.get("/")
+    assert page.status_code == 503 and "has not been built" in page.text
+    assert client.get("/api/system").status_code == 200
+
+
+def test_a_build_is_stale_when_a_source_is_newer(tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    (web / "src").mkdir(parents=True)
+    for name in ("index.html", "package.json", "vite.config.ts", "tsconfig.json", "src/main.tsx"):
+        (web / name).write_text("x", encoding="utf-8")
+    assert frontend.needs_build(web)
+    (web / "dist").mkdir()
+    built = web / "dist" / "index.html"
+    built.write_text("built", encoding="utf-8")
+    later = built.stat().st_mtime + 10
+    os.utime(built, (later, later))
+    assert not frontend.needs_build(web)
+    os.utime(web / "src" / "main.tsx", (later + 10, later + 10))
+    assert frontend.needs_build(web)
+
+
+def test_a_missing_node_is_explained(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "package.json").write_text("{}", encoding="utf-8")
+    (web / "package-lock.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(frontend, "web_dir", lambda: web)
+    monkeypatch.setattr(frontend.shutil, "which", lambda name: None)
+    with pytest.raises(frontend.FrontendError, match="brew install node"):
+        frontend.ready()
+    with pytest.raises(frontend.FrontendError, match="not built"):
+        frontend.ready(build_if_stale=False)

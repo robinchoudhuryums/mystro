@@ -1,0 +1,91 @@
+// Browser check for the new app's shell: every section is reachable, the theme switches and
+// is remembered, the install check reports progress and a result, the session readout
+// answers to Settings, and the page asks nothing of any other host.
+//
+//   MASTERBENCH_HOME=$(mktemp -d) uv run masterbench app --no-browser --port 7861 &
+//   node scripts/check_app.js http://127.0.0.1:7861 [screenshot-folder]
+//
+// Start the app fresh for each run: the check expects a new listening session.
+// Requires Node with Playwright and its Chromium.
+
+const { chromium } = require("playwright");
+
+const [base, shots] = process.argv.slice(2);
+if (!base) {
+  console.error("usage: node scripts/check_app.js <base-url> [screenshot-folder]");
+  process.exit(2);
+}
+
+const check = (ok, message) => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${message}`);
+  if (!ok) process.exitCode = 1;
+};
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  const elsewhere = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (entry) => entry.type() === "error" && errors.push(entry.text()));
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith(base) && !url.startsWith("data:")) elsewhere.push(url);
+  });
+  const shot = async (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+
+  await page.goto(base, { waitUntil: "networkidle" });
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  const labels = await nav.locator("a:not([aria-label])").allTextContents();
+  check(labels.length === 10 && labels[0] === "01Master" && labels[9] === "10Settings", `nav: ${labels.join(" ")}`);
+  check((await nav.locator('[aria-current="page"]').textContent()) === "01Master", "Master is current at /");
+  check(await page.evaluate(() => document.fonts.check("15px 'Geist Variable'")), "Geist is loaded");
+  await shot("master-placeholder");
+
+  await nav.getByRole("link", { name: /Compare/ }).click();
+  await page.getByRole("heading", { level: 1, name: "Compare." }).waitFor();
+  check(page.url() === `${base}/compare`, "nav changes the address and the screen");
+
+  await page.goto(`${base}/settings`, { waitUntil: "networkidle" });
+  check(await page.getByRole("heading", { level: 1, name: "Settings." }).isVisible(), "a deep link loads its screen");
+  check((await theme()) === "night", "night by default");
+  await shot("settings-night");
+
+  await page.getByRole("button", { name: "Day" }).click();
+  check((await theme()) === "day", "Day switches the theme");
+  await shot("settings-day");
+  await page.reload({ waitUntil: "networkidle" });
+  check((await theme()) === "day", "the theme is remembered across a reload");
+  await page.getByRole("button", { name: "Night" }).click();
+
+  const readout = page.getByRole("link", { name: "Listening session" });
+  check((await readout.textContent()).includes("Level not set"), "session readout starts uncalibrated");
+  await page.getByRole("button", { name: "Mark as calibrated" }).click();
+  await page.getByRole("button", { name: "Calibrated for this session" }).waitFor();
+  check((await readout.textContent()).includes("Calibrated"), "marking calibrated updates the readout");
+
+  const noise = page.getByRole("button", { name: "Play calibration noise" });
+  await noise.click();
+  await page.getByRole("button", { name: "Stop the noise" }).click();
+  check(await noise.isVisible(), "the calibration noise starts and stops");
+
+  await page.getByRole("button", { name: "Check this install" }).click();
+  const progress = page.getByRole("status");
+  await progress.waitFor({ timeout: 10000 });
+  const stage = await progress.textContent();
+  check(stage.length > 0, `progress is shown while it runs: "${stage}"`);
+  await page.getByText("Test loop measured at").waitFor({ timeout: 60000 });
+  const result = await page.locator("dl").last().innerText();
+  check(/LUFS/.test(result) && /F minor, 140 BPM/.test(result), `result: ${result.replace(/\n/g, " | ")}`);
+  await shot("settings-checked");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  check(overflow <= 0, `no sideways scroll at phone width (${overflow}px over)`);
+  await shot("settings-phone");
+
+  check(elsewhere.length === 0, `no requests to other hosts${elsewhere.length ? `: ${elsewhere.join(", ")}` : ""}`);
+  check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+  await browser.close();
+})();

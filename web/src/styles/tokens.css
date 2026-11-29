@@ -1,0 +1,73 @@
+/* The "Instrument" design's tokens. Night is the default; Day is the same look on white.
+   The theme is set on <html>; any element can carry data-theme to show the other one. */
+
+:root,
+[data-theme='night'] {
+  color-scheme: dark;
+  --bg: #0b0c0f;
+  --grid: #1a1d24;
+  --rail: #0b0c0f;
+  --surface: #101216;
+  --raised: #171a20;
+  --line: #262a33;
+  --edge: #3a3f4b;
+  --text: #eef0f3;
+  --muted: #9da3b0;
+  --accent: #c6f432;
+  --on-accent: #0b0c0f;
+  --accent-soft: #1a1f0e;
+  --accent-ink: #c6f432;
+  --mark: #c6f432;
+  --mark-off: #3a3f4b;
+  --verse: #131b27;
+  --verse-ink: #b4d0f5;
+  --verse-mark: #8fb8f0;
+  --hook: #2a2019;
+  --hook-ink: #f6d2b8;
+  --hook-mark: #f0b48a;
+  --intro: #1b1930;
+  --intro-ink: #cdc7f7;
+  --intro-mark: #b5adf0;
+  --warn: #ffb84d;
+  --info: #8fb8f0;
+  --ref: #c3a6ff;
+}
+
+[data-theme='day'] {
+  color-scheme: light;
+  --bg: #f3f4f6;
+  --grid: #dde0e6;
+  --rail: #ffffff;
+  --surface: #ffffff;
+  --raised: #f0f1f4;
+  --line: #d5d8df;
+  --edge: #7c8290;
+  --text: #0d0e12;
+  --muted: #575d6b;
+  --accent: #c6f432;
+  --on-accent: #0d0e12;
+  --accent-soft: #eef8c8;
+  --accent-ink: #45610a;
+  --mark: #0d0e12;
+  --mark-off: #b4b9c4;
+  --verse: #e3eefb;
+  --verse-ink: #17406b;
+  --verse-mark: #2f6fc0;
+  --hook: #fce9dc;
+  --hook-ink: #6b3413;
+  --hook-mark: #b4532a;
+  --intro: #eae8fb;
+  --intro-ink: #2f2a66;
+  --intro-mark: #6f56c9;
+  --warn: #a8501f;
+  --info: #2f5fb8;
+  --ref: #6f56c9;
+}
+
+:root {
+  --font: 'Geist Variable', system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --radius: 8px;
+  --radius-control: 6px;
+  --control: 44px;
+}

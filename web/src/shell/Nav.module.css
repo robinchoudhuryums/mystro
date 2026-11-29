@@ -1,0 +1,145 @@
+.nav {
+  flex: 0 0 208px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 24px 0 0;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+}
+
+.logo {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 20px;
+}
+
+.logo span {
+  width: 3px;
+  background: var(--mark);
+}
+
+.logo .logoOff {
+  background: var(--mark-off);
+}
+
+.name {
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--control);
+  padding: 0 20px;
+  color: var(--muted);
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+.number {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.here {
+  display: none;
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  background: var(--mark);
+}
+
+.link:global(.active) {
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.link:global(.active) .number {
+  color: var(--accent-ink);
+}
+
+.link:global(.active) .here {
+  display: block;
+}
+
+.session {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 116px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sessionRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clock {
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.due {
+  color: var(--warn);
+}
+
+@media (max-width: 760px) {
+  .nav {
+    flex: 1 1 100%;
+    min-width: 0;
+    gap: 12px;
+    padding-top: 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .links {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .link {
+    flex: none;
+    padding: 0 14px;
+  }
+
+  .here {
+    margin-left: 0;
+  }
+
+  .session {
+    display: none;
+  }
+}

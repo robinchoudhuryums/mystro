@@ -1,0 +1,22 @@
+.row {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+
+.tall {
+  height: 10px;
+}
+
+.segment {
+  flex: 1;
+  background: var(--line);
+}
+
+.mark {
+  background: var(--mark);
+}
+
+.warn {
+  background: var(--warn);
+}

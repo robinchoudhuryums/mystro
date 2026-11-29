@@ -25,15 +25,14 @@ from masterbench import (
 )
 from masterbench import track as track_tools
 from masterbench.analysis.report import analyze_audio
+from masterbench.errors import ENGINE_ERRORS
 from masterbench.master import chain, pipeline, presets
-from masterbench.master.matchering_engine import MasteringError
 from masterbench.notes import mix_notes, trends
 from masterbench.preview import speakers, streaming
 from masterbench.references import library, suggest, target_curve
 from masterbench.release import versions as alternate_versions
 from masterbench.stems import separate as stem_separation
 from masterbench.stems import workflow as stem_workflow
-from masterbench.vocal import engines as vocal_engines
 from masterbench.vocal import mix_assistant
 from masterbench.vocal import presets as tuning_presets
 from masterbench.vocal import scales as vocal_scales
@@ -53,23 +52,6 @@ vocal_app = typer.Typer(no_args_is_help=True, help="Pitch report and tuning for 
 app.add_typer(vocal_app, name="vocal")
 
 AudioFile = Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True)]
-ENGINE_ERRORS = (
-    MasteringError,
-    library.ReferenceError,
-    audio_io.AudioError,
-    streaming.PreviewError,
-    chain.ChainError,
-    stem_separation.StemError,
-    mix_notes.NotesError,
-    track_tools.TrackError,
-    alternate_versions.VersionError,
-    vocal_workflow.VocalError,
-    vocal_tuning.TuningError,
-    vocal_scales.ScaleError,
-    vocal_engines.EngineError,
-    mix_assistant.MixError,
-    LookupError,
-)
 
 
 def _fail(exc: Exception) -> typer.Exit:
@@ -293,6 +275,23 @@ def ui(
     from masterbench.ui.app import launch
 
     launch(config.get_paths(), config.load_settings(), port, browser)
+
+
+@app.command(name="app")
+def web_app(
+    port: Annotated[int | None, typer.Option(help="Port on 127.0.0.1.")] = None,
+    browser: Annotated[bool, typer.Option(help="Open the browser.")] = True,
+    build: Annotated[bool, typer.Option(help="Rebuild the front end if it changed.")] = True,
+) -> None:
+    """Launch the new app (in progress; `ui` is still the complete one)."""
+    from masterbench.api import frontend
+    from masterbench.api.app import serve
+
+    try:
+        dist = frontend.ready(build)
+    except frontend.FrontendError as exc:
+        raise _fail(exc) from exc
+    serve(config.get_paths(), config.load_settings(), dist, port, browser)
 
 
 @ref_app.command("add")

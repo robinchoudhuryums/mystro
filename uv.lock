@@ -904,6 +904,7 @@ dependencies = [
     { name = "anthropic" },
     { name = "audio-separator", extra = ["cpu"] },
     { name = "audioread" },
+    { name = "fastapi" },
     { name = "gradio" },
     { name = "librosa" },
     { name = "matchering" },
@@ -919,6 +920,7 @@ dependencies = [
     { name = "soundfile" },
     { name = "tomli-w" },
     { name = "typer" },
+    { name = "uvicorn" },
     { name = "watchdog" },
 ]
 
@@ -934,6 +936,7 @@ requires-dist = [
     { name = "anthropic" },
     { name = "audio-separator", extras = ["cpu"] },
     { name = "audioread" },
+    { name = "fastapi", specifier = ">=0.165.0" },
     { name = "gradio" },
     { name = "librosa" },
     { name = "matchering" },
@@ -949,6 +952,7 @@ requires-dist = [
     { name = "soundfile" },
     { name = "tomli-w", specifier = ">=1.2.0" },
     { name = "typer" },
+    { name = "uvicorn", specifier = ">=0.54.0" },
     { name = "watchdog" },
 ]
 

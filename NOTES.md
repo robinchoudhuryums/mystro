@@ -554,6 +554,47 @@ Known gaps:
   "over the reference" in the progress view can mean different references on different
   tracks. A genre curve, where one exists, is still the yardstick used there.
 
+## Phase 10a: foundation of the new app (2026-11-29)
+
+### What was built
+
+- `masterbench/api/`: a FastAPI app (`create_app`, `serve`), `jobs.py` (one worker thread,
+  jobs in submission order, progress and results kept in memory), `context.py` (paths,
+  settings, job runner, session, and the two functions that map audio files to URLs and
+  back), `frontend.py` (find `web/`, rebuild when stale), and routes for the system, the
+  listening session, jobs and audio files.
+- `masterbench/errors.py`: the engine's deliberate errors in one tuple, used by the CLI and
+  the API. The Gradio app keeps its own copy until it is removed.
+- `web/`: Vite 8, React 19, TypeScript 7, React Router 7, Vitest 5, oxlint. Plain CSS
+  modules on tokens in `src/styles/tokens.css`. Geist and Geist Mono come from the
+  `@fontsource-variable` packages and are served from the app itself.
+- `masterbench app` and the `app_port` setting (7861).
+- `scripts/check_app.js`.
+
+### Decisions
+
+- **Jobs are followed with a blocking generator**, not asyncio: each event stream holds a
+  thread and waits on a condition with a 15 s keep-alive. Simple, and fine for one user.
+  The generator notices a closed tab only at its next keep-alive.
+- **The guard is the security boundary, not the bind address.** Binding to 127.0.0.1 does
+  not stop a web page in the same browser from posting to the app, so every request is
+  checked: the `Host` must be 127.0.0.1 or localhost, and an `Origin`, when present, must
+  be the app's own. The Vite dev server passes because its proxy keeps the `Host` header.
+- **One listening session per server start**, as in the Gradio app.
+- **The theme is remembered in the browser** (`localStorage`), not in `settings.toml`.
+- **The install check** (Settings) is a small real job rather than a demo: it measures a
+  generated loop and looks for ffmpeg and Rubber Band.
+
+### Known gaps
+
+- Nine of ten screens are placeholders. Settings has only the three panels listed above;
+  targets, the watch folder, notes and the Claude Code connection are still set in
+  `settings.toml` or the Gradio app.
+- A job's history is lost when the server stops. Results that matter are files and run
+  manifests, so nothing of value is lost, but a page reload mid-job does not yet find the
+  job again (the list route exists; the page does not use it).
+- Nothing here was seen on a Mac or in Safari.
+
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
@@ -608,6 +649,10 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    run `masterbench ref suggest song.wav --genre hip-hop` on a few of your mixes, and see
    whether the ranking matches your own judgement before setting
    `default_reference = "auto"`.
+6k. **The new app:** `brew install node`, then `uv run masterbench app`. The first start
+   runs `npm ci` and a build (a minute or so); later starts rebuild only after a pull that
+   changed `web/`. Check it in Safari: the fonts, the Night and Day themes, the calibration
+   noise, the install check in Settings, and whether a break notification appears.
 7. **Phase 2 by ear:** the A/B/C player in Safari or Chrome (switching, loops, blind mode).
 8. **Phase 1 on a real Logic bounce:** master it from the UI, listen to the limiter on
    808-heavy material, and drop a bounce into `~/MasterBench/Inbox/<genre>/` while

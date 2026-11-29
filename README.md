@@ -24,6 +24,12 @@ xcode-select --install
 brew install uv ffmpeg libsndfile rubberband
 ```
 
+For the new app (in progress, see below) also:
+
+```bash
+brew install node
+```
+
 ```bash
 uv sync
 ```
@@ -298,6 +304,28 @@ lufs_i = -11.0
 true_peak_dbtp = -1.0
 ```
 
+## The new app (in progress)
+
+A new front end is being built over the same engine, one screen at a time. So far it has
+the shell and Settings; the other sections say so and point back to `masterbench ui`, which
+remains the complete app until the new one covers everything.
+
+```bash
+uv run masterbench app
+```
+
+It serves on `127.0.0.1:7861` and rebuilds the front end first when `web/` has changed
+(`--no-build` skips that). To work on the front end with hot reload, run the API and Vite
+side by side:
+
+```bash
+uv run masterbench app --no-build --no-browser
+```
+
+```bash
+cd web && npm run dev
+```
+
 ## Checks
 
 ```bash
@@ -311,6 +339,14 @@ uv run python scripts/verify_stack.py
 ```bash
 uv run ruff check . && uv run ruff format --check . && uv run pyright
 ```
+
+The front end has its own:
+
+```bash
+cd web && npm run lint && npm test && npm run build
+```
+
+`scripts/check_app.js` drives the new app in a headless browser; its header says how to run it.
 
 The full suite takes about seventeen minutes. `pytest -m "not slow"` skips the test that drives the
 third-party libraries.
@@ -344,12 +380,16 @@ src/masterbench/
   mcp_server.py     MCP tools over the engine
   vocal/            pitch tracking, pitch report, tuning (WORLD or Rubber Band), presets,
                     and the vocal mix assistant (chain, de-esser, rider, sends)
+  errors.py         the errors the engine raises on purpose
+  api/              HTTP API, job runner, and server for the new app
   ui/               Gradio app, charts, Web Audio A/B/C player
   fixtures.py       synthetic test audio with known ground truth
   migrations/       numbered SQL files, applied in order
+web/                      the new app's front end (Vite, React, TypeScript)
 scripts/verify_stack.py   Phase 0 verification spike
 scripts/check_player.js   browser check of the A/B/C player
 scripts/check_vocal.js    browser check of the Vocal tab and pitch editor
+scripts/check_app.js      browser check of the new app's shell
 quick_action/             Finder Quick Action script and install steps
 .claude/commands/         cycle workflow slash commands (from claude-workflow-tools)
 tests/                    generated fixtures only; no audio is committed

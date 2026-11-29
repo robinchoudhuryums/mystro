@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { api, message } from '../api/client'
+import { useJob } from '../api/jobs'
+import type { Calibration, InstallCheck, Job, System } from '../api/types'
+import { useSession } from '../shell/sessionContext'
+import { useTheme } from '../theme'
+import type { Theme } from '../theme'
+import { Button } from '../ui/Button'
+import { Panel } from '../ui/Panel'
+import { ScreenHeader } from '../ui/ScreenHeader'
+import { Segments } from '../ui/Segments'
+import styles from './Settings.module.css'
+
+const THEMES: { theme: Theme; label: string }[] = [
+  { theme: 'night', label: 'Night' },
+  { theme: 'day', label: 'Day' },
+]
+
+function Look() {
+  const { choice, theme, choose } = useTheme()
+  const following = choice === 'system'
+  return (
+    <Panel title="Look">
+      <div role="group" aria-label="Theme" className={styles.swatches}>
+        {THEMES.map((option) => (
+          <button
+            key={option.theme}
+            type="button"
+            aria-pressed={theme === option.theme}
+            disabled={following}
+            data-theme={option.theme}
+            className={styles.swatch}
+            onClick={() => choose(option.theme)}
+          >
+            <span aria-hidden="true" className={styles.swatchArt}>
+              <span />
+              <span />
+            </span>
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={following}
+          onChange={(event) => choose(event.target.checked ? 'system' : theme)}
+        />
+        Follow the Mac's appearance
+      </label>
+    </Panel>
+  )
+}
+
+function Listening() {
+  const { session, markCalibrated, tookBreak } = useSession()
+  const [playing, setPlaying] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const player = useRef<HTMLAudioElement | null>(null)
+
+  useEffect(() => () => player.current?.pause(), [])
+
+  const toggleNoise = async () => {
+    setError(null)
+    if (playing) {
+      player.current?.pause()
+      setPlaying(false)
+      return
+    }
+    try {
+      if (player.current === null) {
+        const noise = await api.get<Calibration>('/api/session/calibration')
+        player.current = new Audio(noise.url)
+        player.current.addEventListener('ended', () => setPlaying(false))
+      }
+      player.current.currentTime = 0
+      await player.current.play()
+      setPlaying(true)
+    } catch (reason) {
+      setError(message(reason))
+    }
+  }
+
+  const act = (action: () => Promise<void>) => {
+    setError(null)
+    action().catch((reason: unknown) => setError(message(reason)))
+  }
+
+  const target = session?.spl_target_db ?? 78
+  return (
+    <Panel id="listening" title="Listening" tone="intro">
+      <p className="small">
+        Judging loudness at a different level each day misleads. Play the noise, read a phone SPL
+        meter at your seat, and set your monitors until it shows {target} dB.
+      </p>
+      <div className={styles.actions}>
+        <Button variant="primary" onClick={() => void toggleNoise()}>
+          {playing ? 'Stop the noise' : 'Play calibration noise'}
+        </Button>
+        <Button
+          aria-pressed={session?.calibrated ?? false}
+          disabled={session === null || session.calibrated}
+          onClick={() => act(markCalibrated)}
+        >
+          {session?.calibrated ? 'Calibrated for this session' : 'Mark as calibrated'}
+        </Button>
+      </div>
+      <div className={styles.row}>
+        <div>
+          <div className={styles.strong}>Breaks</div>
+          <div className="small">
+            {session === null
+              ? 'Reminds you when you have listened for a while.'
+              : `A reminder every ${session.break_interval_min} minutes. ${Math.round(session.minutes_since_break)} since the last one.`}
+          </div>
+        </div>
+        <Button disabled={session === null} onClick={() => act(tookBreak)}>
+          I took a break
+        </Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </Panel>
+  )
+}
+
+function CheckResult({ result }: { result: InstallCheck }) {
+  const rows: [string, string][] = [
+    ['Test loop measured at', `${result.lufs.toFixed(1)} LUFS, ${result.true_peak_dbtp.toFixed(1)} dBTP`],
+    ['Key and tempo found', `${result.key ?? 'none'}, ${result.tempo_bpm ?? 'no'} BPM`],
+    ...Object.entries(result.tools).map(
+      ([tool, found]): [string, string] => [tool, found ? 'found' : 'missing'],
+    ),
+  ]
+  return (
+    <dl className={styles.facts}>
+      {rows.map(([name, value]) => (
+        <div key={name} className={styles.fact}>
+          <dt>{name}</dt>
+          <dd className={value === 'missing' ? styles.missing : undefined}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Install() {
+  const [system, setSystem] = useState<System | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const check = useJob<InstallCheck>()
+
+  useEffect(() => {
+    api
+      .get<System>('/api/system')
+      .then(setSystem)
+      .catch((reason: unknown) => setLoadError(message(reason)))
+  }, [])
+
+  const job = check.job
+  const status = check.busy ? 'Checking' : job?.state === 'done' ? 'Working' : undefined
+  return (
+    <Panel title="This install" status={status}>
+      {loadError && <p role="alert">{loadError}</p>}
+      {system && (
+        <dl className={styles.facts}>
+          <div className={styles.fact}>
+            <dt>Version</dt>
+            <dd>{system.version}</dd>
+          </div>
+          <div className={styles.fact}>
+            <dt>Everything is kept in</dt>
+            <dd>{system.data_root}</dd>
+          </div>
+          <div className={styles.fact}>
+            <dt>Targets</dt>
+            <dd>
+              {system.targets.lufs} LUFS, {system.targets.true_peak_dbtp.toFixed(1)} dBTP
+            </dd>
+          </div>
+        </dl>
+      )}
+      <p className="small muted">
+        The check writes a short test loop, measures it, and looks for the tools the encoder
+        previews and one tuning engine need.
+      </p>
+      <div className={styles.actions}>
+        <Button
+          disabled={check.busy}
+          onClick={() => check.start(() => api.post<Job<InstallCheck>>('/api/system/check'))}
+        >
+          {check.busy ? 'Checking' : 'Check this install'}
+        </Button>
+      </div>
+      {check.busy && job && (
+        <div className={styles.progress} role="status">
+          <Segments count={30} lit={Math.round(job.fraction * 30)} tall />
+          <span className="label">{job.stage || 'Waiting'}</span>
+        </div>
+      )}
+      {check.error && <p role="alert">{check.error}</p>}
+      {!check.busy && job?.result && <CheckResult result={job.result} />}
+    </Panel>
+  )
+}
+
+export function Settings() {
+  const { hash } = useLocation()
+
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [hash])
+
+  return (
+    <>
+      <ScreenHeader
+        meta={['Local only', 'Audio stays on this Mac']}
+        title="Settings."
+        lede="Everything runs on this Mac. Audio never leaves it; the two optional Claude features send numbers only."
+      />
+      <div className={styles.grid}>
+        <Look />
+        <Listening />
+        <Install />
+        <Panel tone="empty" title="Still in the old app">
+          <p className="small">
+            Loudness targets, the watch folder, mix notes and the Claude Code connection have not
+            been moved here yet. Change them in <code>settings.toml</code> or in{' '}
+            <code>masterbench ui</code>.
+          </p>
+        </Panel>
+      </div>
+    </>
+  )
+}
