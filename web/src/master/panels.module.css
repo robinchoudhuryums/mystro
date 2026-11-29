@@ -1,0 +1,160 @@
+.findings {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.number {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.problem {
+  color: var(--warn);
+}
+
+.warn {
+  color: var(--hook-mark);
+}
+
+.info {
+  color: var(--info);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.big {
+  font-family: var(--mono);
+  font-size: 64px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.big span {
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 4px -22px -20px;
+  border-top: 1px solid var(--line);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px 16px;
+  border-left: 1px solid var(--line);
+}
+
+.stat:first-child {
+  padding-left: 22px;
+  border-left: 0;
+}
+
+.statValue {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.statValue span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.match,
+.matchOther {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.match {
+  font-weight: 500;
+}
+
+.match .mono {
+  color: var(--accent-ink);
+}
+
+.matchOther {
+  color: var(--muted);
+}
+
+.matchRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.strong {
+  font-weight: 500;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.download {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--edge);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.download:hover {
+  border-color: var(--text);
+}

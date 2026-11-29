@@ -307,8 +307,9 @@ true_peak_dbtp = -1.0
 ## The new app (in progress)
 
 A new front end is being built over the same engine, one screen at a time. So far it has
-the shell and Settings; the other sections say so and point back to `masterbench ui`, which
-remains the complete app until the new one covers everything.
+Master (drop a bounce, master it, and hear mix, master and reference at one level, with
+blind tests) and Settings. The other sections say so and point back to `masterbench ui`,
+which remains the complete app until the new one covers everything.
 
 ```bash
 uv run masterbench app
@@ -346,9 +347,10 @@ The front end has its own:
 cd web && npm run lint && npm test && npm run build
 ```
 
-`scripts/check_app.js` drives the new app in a headless browser; its header says how to run it.
+`scripts/check_app.js` and `scripts/check_master.js` drive the new app in a headless browser;
+their headers say how to run them.
 
-The full suite takes about seventeen minutes. `pytest -m "not slow"` skips the test that drives the
+The full suite takes about twenty minutes. `pytest -m "not slow"` skips the test that drives the
 third-party libraries.
 `verify_stack.py` exercises every library on generated audio and downloads one separation
 model (about 65 MB) the first time.
@@ -381,6 +383,7 @@ src/masterbench/
   vocal/            pitch tracking, pitch report, tuning (WORLD or Rubber Band), presets,
                     and the vocal mix assistant (chain, de-esser, rider, sends)
   errors.py         the errors the engine raises on purpose
+  views.py          runs and analyses as plain data, for the MCP server and the API
   api/              HTTP API, job runner, and server for the new app
   ui/               Gradio app, charts, Web Audio A/B/C player
   fixtures.py       synthetic test audio with known ground truth
@@ -390,6 +393,7 @@ scripts/verify_stack.py   Phase 0 verification spike
 scripts/check_player.js   browser check of the A/B/C player
 scripts/check_vocal.js    browser check of the Vocal tab and pitch editor
 scripts/check_app.js      browser check of the new app's shell
+scripts/check_master.js   browser check of the new app's Master screen and player
 quick_action/             Finder Quick Action script and install steps
 .claude/commands/         cycle workflow slash commands (from claude-workflow-tools)
 tests/                    generated fixtures only; no audio is committed

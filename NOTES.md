@@ -595,6 +595,50 @@ Known gaps:
   job again (the list route exists; the page does not use it).
 - Nothing here was seen on a Mac or in Safari.
 
+## Phase 10b: the Master screen and the player (2026-11-29)
+
+### What was built
+
+- `api/routes/runs.py`: choices for the form, starting a master or an analysis as a job,
+  recent runs, one run as the page shows it, and saving a blind test. An upload goes to
+  `uploads/<id>/` in the data root and is removed when its job ends either way; the engine
+  has copied it into the track's project by then.
+- `views.py`: `summarize`, `run_summary` and `compare`, moved out of `mcp_server.py` so the
+  API builds its page from the same numbers.
+- `web/src/player/`: `levels.ts` (the arithmetic), `engine.ts` (Web Audio), `usePlayer.ts`,
+  `Waveform.tsx`, `PlayerPanel.tsx`. `web/src/master/` and `screens/Master.tsx`.
+- `scripts/check_master.js`.
+
+### Findings
+
+- **The old player reported a playhead 20 ms before zero** for the first moments after
+  play, because playback is scheduled 20 ms ahead and the position was measured from the
+  scheduled start. The port clamps it. Nothing audible changes.
+- **Hijacking the space bar is at odds with keyboard use.** The old player took space
+  everywhere outside text fields, so a focused button could not be pressed with it. The new
+  one leaves space alone while a button, link or field has focus.
+- **A waveform leaks a blind test.** The master's picture is visibly fuller than the mix's,
+  so in blind mode the picture stays on the first-loaded source, scaled to itself.
+
+### Measurements (headless Chromium, Linux)
+
+| Check | Result |
+|---|---|
+| Playhead across a version switch while playing | +20 ms |
+| Loudness of mix, master and reference with matching on | spread 0.000 LU |
+
+### Known gaps
+
+- Every version is decoded into memory before anything plays, as before. A four-minute
+  stereo file at 44.1 kHz is about 85 MB as 32-bit floats, so three versions come to a
+  quarter of a gigabyte (arithmetic, not a measurement).
+- A reload during a job loses sight of it: the job finishes and the run appears under
+  Recent, but the page does not reattach.
+- The reference's name is taken from the end of its spec, so a reference given by file path
+  shows its file name.
+- "Save a copy" downloads through the browser. "Show in Finder" would suit a local app
+  better and needs a small route that runs `open -R`.
+
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
@@ -653,6 +697,10 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    runs `npm ci` and a build (a minute or so); later starts rebuild only after a pull that
    changed `web/`. Check it in Safari: the fonts, the Night and Day themes, the calibration
    noise, the install check in Settings, and whether a break notification appears.
+6l. **The new Master screen by ear:** drop a real bounce on it and master it. Listen for
+   clicks when switching version, check that matching holds the level, try a blind test,
+   and watch memory in Activity Monitor with a full-length track. `scripts/check_master.js`
+   has the steps to run the browser check against your own file.
 7. **Phase 2 by ear:** the A/B/C player in Safari or Chrome (switching, loops, blind mode).
 8. **Phase 1 on a real Logic bounce:** master it from the UI, listen to the limiter on
    808-heavy material, and drop a bounce into `~/MasterBench/Inbox/<genre>/` while

@@ -23,7 +23,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from masterbench import monitoring
 from masterbench.api.context import Context
 from masterbench.api.jobs import JobRunner
-from masterbench.api.routes import files, jobs, session, system
+from masterbench.api.routes import files, jobs, runs, session, system
 from masterbench.config import Paths, Settings
 from masterbench.errors import ENGINE_ERRORS
 
@@ -80,7 +80,7 @@ def create_app(paths: Paths, settings: Settings, dist: Path | None = None) -> Fa
             return JSONResponse({"detail": str(exc)}, 422)
         raise exc
 
-    for routes in (system, session, jobs, files):
+    for routes in (system, session, jobs, runs, files):
         app.include_router(routes.router)
 
     if dist is not None and (dist / "assets").is_dir():

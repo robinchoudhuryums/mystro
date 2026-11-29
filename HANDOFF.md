@@ -6,8 +6,8 @@
 **Status:** All ten phases (0 to 9) are built and tested on generated fixtures (2026-11-25). Nothing has been run on Robin's Mac, on real music, with his plugins or against the live Anthropic API; `NOTES.md` lists what to check there, and each phase below says what is unverified.
 
 **In progress: Phase 10** (approved by Robin 2026-11-29), a new front end in the design he
-chose, over the unchanged engine. Slice 10a (foundation) is done; 10b (Master and the
-player) is next. See section 7. `masterbench ui` (Gradio) is still the complete app.
+chose, over the unchanged engine. Slices 10a (foundation) and 10b (Master and the
+player) are done; 10c (Compare and Analyze) is next. See section 7. `masterbench ui` (Gradio) is still the complete app.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -695,7 +695,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **One click, as far as it can be shown here:** `masterbench vocal mix vocal.wav beat.wav` and the Vocal Mix sub-tab's single button both produce a mastered file at -14 LUFS and -1 dBTP with the full analysis, in 22 s for a 69 s song. With notes requested, the request is built by the real SDK and answered by the test stand-in, and includes the vocal mix's numbers. **No live API call has been made**, in this phase or any other.
 - **What that does not show:** nobody has listened to any of it. The chain presets and genre targets are invented starting points. The corrective EQ acts on whatever the resonance detector reports, and on the synthetic vocal that was one of its formants; on a real voice it may cut something that belongs there (set `corrective_eq = false` in a chain of your own to turn it off). The rider works from levels, so it will lift a quiet breath or a deliberately soft line toward the target like anything else.
 
-**Phase 10: App front end in the "F1 Instrument" design — IN PROGRESS (approved 2026-11-29); 10a done, 10b next**
+**Phase 10: App front end in the "F1 Instrument" design — IN PROGRESS (approved 2026-11-29); 10a and 10b done, 10c next**
 
 *Why:* Robin chose a design for the app (Claude Design canvas "MasterBench UI", page "App screens", <https://claude.ai/artifact/VbPi6ftQfDBwx733XNyJDW>; mock-ups only, never rendered or checked). Gradio cannot be restyled into it. The engine, CLI, watch folder and MCP server stay as they are; this phase replaces the UI layer only.
 
@@ -735,6 +735,12 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Met (tested):** `masterbench app` builds the front end when it is stale and serves the shell; the install check in Settings runs as a job and its stages reach the page over Server-Sent Events, ending in a result; files outside the data root, non-audio files and symlinks that point out of it are refused; requests from another origin or naming another host are refused. 13 API tests, 7 front-end tests, and `scripts/check_app.js` (16 checks in headless Chromium, including "no request to any other host" and no sideways scroll at phone width).
 - **What exists:** the API skeleton (`masterbench/api/`), the job runner, the audio route, the shell (tokens, both themes, numbered nav, session readout), and one real screen, Settings, with Look, Listening (calibration noise, calibrated, breaks) and the install check. The other nine sections show a placeholder that points to `masterbench ui`.
 - **Not checked:** Safari, a real Mac, the break notification itself (stubbed in tests), and the `npm ci` step on a machine with no `node_modules` (only the rebuild path ran here).
+
+**10b Master and the player — DONE on fixtures (2026-11-29); unheard**
+- **Met:** in headless Chromium a dropped fixture is mastered from the page with its stages shown, and the result opens with its player (`scripts/check_master.js`, 27 checks). Switching version moved the playhead 20 ms, the same order as the old player's 9 ms, and the three versions sat at one loudness (spread 0.000 LU) with matching on. A blind test was ranked, revealed, saved and found in the index (API test). 18 API tests, 21 front-end tests.
+- **What exists:** `POST /api/master` and `/api/analyze` (an upload, or a bounce an earlier run brought in), `GET /api/master/choices`, `/api/runs`, `/api/runs/{id}`, `POST /api/blind-tests`; `masterbench/views.py` (the MCP server's summaries, now shared); the player engine in TypeScript with the old one's behaviour; the Master screen: start view, progress, result with the player, "worth a listen" with jumps, loudness, reference (and what the automatic pick was chosen over), files, and "master it again".
+- **Differences from the mock-up, on purpose:** the result's side column ends with a full "master it again" form instead of a bare drop zone; "Get it ready to release" waits for the Release screen (10e); the waveform is the selected version's own, and during a blind test it stays on one neutral picture so it cannot give the answer away; space no longer plays or pauses while a button has focus, so the keyboard still works every control.
+- **Not done or not checked:** nobody has listened to it; Safari and the Mac are unchecked; the upload was tried with files of 14 s and 69 s, not a full-length 24-bit bounce (the player decodes every version into memory, as the old one does); the Inbox is not a separate list, its analyses appear under Recent like any run; loops are a section at a time, with no free loop points yet (those belong with Compare in 10c).
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

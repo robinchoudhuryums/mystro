@@ -9,12 +9,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const form = body instanceof FormData
   let response: Response
   try {
     response = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || form ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'MasterBench is not answering. Is `masterbench app` still running?')
@@ -31,6 +32,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
+  /** `body` is sent as JSON, or as a form when it is a FormData (for file uploads). */
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
 }
 

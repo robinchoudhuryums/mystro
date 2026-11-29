@@ -7,7 +7,7 @@ export interface Section {
 }
 
 export const sections: Section[] = [
-  { path: '/', label: 'Master', purpose: 'Master a bounce and hear it against the mix and a reference.', built: false },
+  { path: '/', label: 'Master', purpose: 'Master a bounce and hear it against the mix and a reference.', built: true },
   { path: '/compare', label: 'Compare', purpose: 'Every version of a track on one clock at one loudness, with blind tests.', built: false },
   { path: '/analyze', label: 'Analyze', purpose: 'Tonal balance, sections, low end and mix notes for a track.', built: false },
   { path: '/stems', label: 'Stems', purpose: 'Rebalance stems from Logic or from a separated bounce.', built: false },
