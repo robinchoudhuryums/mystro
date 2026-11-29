@@ -5,6 +5,9 @@
 
 **Status:** All ten phases (0 to 9) are built and tested on generated fixtures (2026-11-25). Nothing has been run on Robin's Mac, on real music, with his plugins or against the live Anthropic API; `NOTES.md` lists what to check there, and each phase below says what is unverified.
 
+**Proposed next (2026-11-29, awaiting Robin's approval, nothing built):** Phase 10, a new
+front end in the design Robin chose, over the unchanged engine. See section 7.
+
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
 - MCP SDK 2.x: `FastMCP` is now `MCPServer`; tools need typed returns for structured output.
@@ -690,6 +693,44 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Met (tested):** on a fixture where the vocal sits 5.7 LU over the beat in the verses and 0.5 in the hooks, every sung section of the written files is within 1 dB of the -2 LU target (measured against the fixture's own section times, not the detected ones; in practice within 0.3). Planted "s" bursts lose 7.2 dB of their 5 to 10 kHz when as loud as the voice and 4.2 dB when 6 dB quieter, the rest of the file is bit-identical, and the sibilance detector goes from three findings to none.
 - **One click, as far as it can be shown here:** `masterbench vocal mix vocal.wav beat.wav` and the Vocal Mix sub-tab's single button both produce a mastered file at -14 LUFS and -1 dBTP with the full analysis, in 22 s for a 69 s song. With notes requested, the request is built by the real SDK and answered by the test stand-in, and includes the vocal mix's numbers. **No live API call has been made**, in this phase or any other.
 - **What that does not show:** nobody has listened to any of it. The chain presets and genre targets are invented starting points. The corrective EQ acts on whatever the resonance detector reports, and on the synthetic vocal that was one of its formants; on a real voice it may cut something that belongs there (set `corrective_eq = false` in a chain of your own to turn it off). The rider works from levels, so it will lift a quiet breath or a deliberately soft line toward the target like anything else.
+
+**Phase 10: App front end in the "F1 Instrument" design — PROPOSED (2026-11-29); not approved, nothing built**
+
+*Why:* Robin chose a design for the app (Claude Design canvas "MasterBench UI", page "App screens", <https://claude.ai/artifact/VbPi6ftQfDBwx733XNyJDW>; mock-ups only, never rendered or checked). Gradio cannot be restyled into it. The engine, CLI, watch folder and MCP server stay as they are; this phase replaces the UI layer only.
+
+*Approach:*
+- **`masterbench.api`:** a FastAPI app bound to `127.0.0.1`. It exposes the engine as JSON, serves audio from the data folder (range requests, paths confined to that folder) and serves the built front end. FastAPI and uvicorn are already installed as Gradio dependencies; they become direct ones.
+- **`web/`:** Vite + React + TypeScript. Plain CSS on the design's tokens, with Night and Day as two token sets; no component kit. Charts are drawn as SVG, so the new app does not use Plotly. Geist and Geist Mono (both OFL) are bundled, so the page makes no request off the machine.
+- **Long work** (master, batch, separation, tuning, vocal mix, encoder previews) goes through one small in-process job runner: a `POST` returns a job id, progress arrives over Server-Sent Events from the engine's existing `(stage, fraction)` callbacks, one heavy job runs at a time and the rest queue. No broker.
+- **One set of JSON shapes:** the view functions the MCP server already has (`summarize`, `run_summary`, `compare`) move to a shared module that the API also uses, so the two cannot drift.
+- **The player keeps its engine:** the Web Audio logic in `ui/ab_player.js` (one clock, a gain node per source, 15 ms crossfade, loudness match, loops, blind mode) is ported to a TypeScript module with the same behaviour; only its DOM is replaced. The pitch editor's interaction is ported the same way.
+- **Gradio stays the default** `masterbench ui` until the last slice. The new app runs as `masterbench app`.
+
+*Slices (each is committed when its "done when" is met):*
+- **10a Foundation.** API skeleton, job runner with SSE, audio file route, the shell (tokens, both themes, numbered nav, session meter), routing, lint/type/test setup for `web/`.
+  *Done when:* `masterbench app` serves the shell; a fixture job reports progress to the page; a request for a file outside the data folder is refused (tested).
+- **10b Master and the player.** Pick or drop a bounce, genre and reference (including the automatic pick), master with progress, results, "worth a listen" with jumps, and the Mix / Master / Reference player with loudness match, keys 1-2-3 and space, the section strip and the blind test.
+  *Done when:* a fixture is mastered end to end in a headless-browser check; switching sources moves the playhead by no more than it does today (9 ms) with no level jump; a blind test lands in the database.
+- **10c Compare and Analyze.** All versions on one clock (other masters, encoder previews, speaker simulations, stem solos), loops, the fresh-ears queue; spectrum against the curve, sections, 808 notes, section and key overrides, AI mix notes with the "what would be sent" step.
+  *Done when:* every source the Gradio Compare tab offers can be added and played; the notes preview shows the exact payload and cost before anything is sent (tested against the stand-in client).
+- **10d Stems and Vocal.** Stems from Logic or separation, rebalance and master; pitch report, tuning with the note editor, engine benchmark; Vocal Mix.
+  *Done when:* each flow produces the same files as its CLI command on the same fixture (tested).
+- **10e Batch, Release, Progress, Library, Settings.**
+  *Done when:* every action the Gradio tabs offer has a place in the new app; settings round-trip to the same config file.
+- **10f Switch over.** A parity checklist against section 6, then `masterbench ui` opens the new app and Gradio and Plotly are removed.
+  *Done when:* Robin has used the new app on his Mac and agrees to the switch. Not before.
+
+*What the mock-ups do not cover* (designed in the same language during the slice that needs them, and listed in that slice's summary): section-marker and key editors, the preset editor and plugin scan, adding a reference, the Inbox picker, the notes payload preview and the notes themselves, the AI trend summary, the speaker picker, importing stems from a folder, the advanced tuning controls, the blind-test ranking and reveal states, job progress, and empty, first-run and error states.
+
+*Testing:* API tests with FastAPI's test client on generated fixtures (pytest, as now); unit tests for the player engine and the note editor (Vitest); one headless-browser check per screen in the style of `scripts/check_player.js`; `tsc` and ESLint alongside ruff and pyright.
+
+*What this cannot show from here:* everything is built and checked in headless Chromium on Linux. Safari, a real Mac, real files and how the design looks on Robin's screen are unchecked until he runs it.
+
+*Decisions that are Robin's:*
+1. **The stack** above (recommended), or something else.
+2. **Node on the Mac.** Building `web/` needs Node (`brew install node`); `masterbench app` would rebuild when the sources are newer than the build. The alternative is committing the built files so the Mac needs no Node, at the cost of generated files in the history. Recommended: Node on the Mac.
+3. **Day theme:** keep it (cheap, it is a second token set) or drop it.
+4. **Gradio at the end:** remove it in 10f (recommended) or keep both.
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.
