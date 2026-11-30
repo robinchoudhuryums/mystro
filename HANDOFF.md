@@ -7,7 +7,8 @@
 
 **In progress: Phase 10** (approved by Robin 2026-11-29), a new front end in the design he
 chose, over the unchanged engine. Slices 10a (foundation), 10b (Master and the
-player) and 10c (Compare and Analyze) are done; 10d (Stems and Vocal) is next. See section 7. `masterbench ui` (Gradio) is still the complete app.
+player), 10c (Compare and Analyze) and 10d (Stems and Vocal) are done; 10e (Batch,
+Release, Progress, Library, Settings) is next. See section 7. `masterbench ui` (Gradio) is still the complete app.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -696,7 +697,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **One click, as far as it can be shown here:** `masterbench vocal mix vocal.wav beat.wav` and the Vocal Mix sub-tab's single button both produce a mastered file at -14 LUFS and -1 dBTP with the full analysis, in 22 s for a 69 s song. With notes requested, the request is built by the real SDK and answered by the test stand-in, and includes the vocal mix's numbers. **No live API call has been made**, in this phase or any other.
 - **What that does not show:** nobody has listened to any of it. The chain presets and genre targets are invented starting points. The corrective EQ acts on whatever the resonance detector reports, and on the synthetic vocal that was one of its formants; on a real voice it may cut something that belongs there (set `corrective_eq = false` in a chain of your own to turn it off). The rider works from levels, so it will lift a quiet breath or a deliberately soft line toward the target like anything else.
 
-**Phase 10: App front end in the "F1 Instrument" design — IN PROGRESS (approved 2026-11-29); 10a to 10c done, 10d next**
+**Phase 10: App front end in the "F1 Instrument" design — IN PROGRESS (approved 2026-11-29); 10a to 10d done, 10e next**
 
 *Why:* Robin chose a design for the app (Claude Design canvas "MasterBench UI", page "App screens", <https://claude.ai/artifact/VbPi6ftQfDBwx733XNyJDW>; mock-ups only, never rendered or checked). Gradio cannot be restyled into it. The engine, CLI, watch folder and MCP server stay as they are; this phase replaces the UI layer only.
 
@@ -749,6 +750,12 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Found while building:** a deliberate engine error raised inside a request (a mistyped key, for one) crashed the request with a 500. Each error class is now registered with the API and answers 422 with its message; a missing run or file stays 404.
 - **Differences from the mock-up, on purpose:** the blind test stays inside the player panel instead of a side panel; the bass notes in Analyze are not buttons, since that screen has no player (jump to them from Master or Compare); notes are sent in two visible steps, preview then send.
 - **Not done or not checked:** nobody has listened; Safari and the Mac are unchecked; the live notes call has still never been made; stem solos were covered by the API code path but not exercised in the browser check (the fixture run has no stems); the reference-suggestion list from the Gradio Analyze tab is not here, since the Master form's "closest reference" choice does that job.
+
+**10d Stems and Vocal — DONE on fixtures (2026-11-30); unheard**
+- **Met (tested):** each flow gives the file the engine call behind its command gives. A rebalance started from the page and the same rebalance through `stem_workflow.rebalance_and_master` produce byte-identical 24-bit masters; a tune from the page is the stored file the engine returns for the same settings (same id, `cached`); a vocal mix from the page has the id the engine computes for the same inputs, chain and options. 28 API tests, 32 front-end tests, and `scripts/check_vocal_stems.js` (18 checks in headless Chromium: a vocal brought in, checked, one note left alone in the editor, tuned and played; stems imported, rebalanced and mastered).
+- **What exists:** `api/routes/stems.py` (stem sets and their balance, separation, comparison with the reference's balance, import from Logic by upload, rebalance and master), `api/routes/vocal.py` (sources, pitch report, hand edits, tuning from a style plus changes, the engine benchmark, outside versions, saving a style, and the vocal mix), `api/uploads.py`. In `web/`: the Stems screen, the Vocal Tune screen with the note editor (click to leave a note alone or undo, drag or arrow keys to move it, every note a labelled button), and the Vocal Mix screen with the section-by-section result.
+- **Differences from the Gradio tabs:** Logic stems are chosen as files in the browser instead of typed as a folder path; the scale and custom-note fields of tuning are reachable through the API but not on the screen (the key field covers the usual case); adding an outside version (Waves, Flex Pitch) for the blind test is in the API but has no control on the screen yet.
+- **Not done or not checked:** nobody has listened; the real separation model was not run here (the tests swap in a stand-in, as the engine's own tests do); the vocal mix was run end to end through the API but only opened, not run, in the browser check; Safari and the Mac are unchecked.
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

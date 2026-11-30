@@ -1,0 +1,135 @@
+// Browser check for the new app's Vocal and Stems screens: a dry vocal is brought in,
+// checked, a note is left alone in the editor, it is tuned and played; then stems are
+// imported and a rebalance is mastered.
+//
+//   export MASTERBENCH_HOME=$(mktemp -d)
+//   uv run masterbench fixtures $MASTERBENCH_HOME/fx
+//   uv run masterbench ref add $MASTERBENCH_HOME/fx/reference.wav --genre hip-hop
+//   uv run masterbench app --no-browser --port 7861 &
+//   node scripts/check_vocal_stems.js http://127.0.0.1:7861 $MASTERBENCH_HOME/fx/vocal.wav <stems-folder> [screenshot-folder]
+//
+// <stems-folder> holds at least two stems exported from one project (WAV files).
+// Requires Node with Playwright and its Chromium.
+
+const fs = require("fs");
+const path = require("path");
+const { chromium } = require("playwright");
+
+const [base, vocal, stemsFolder, shots] = process.argv.slice(2);
+if (!base || !vocal || !stemsFolder) {
+  console.error("usage: node scripts/check_vocal_stems.js <base-url> <vocal.wav> <stems-folder> [screenshot-folder]");
+  process.exit(2);
+}
+
+const check = (ok, message) => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${message}`);
+  if (!ok) process.exitCode = 1;
+};
+
+(async () => {
+  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
+  const errors = [];
+  const elsewhere = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (entry) => entry.type() === "error" && errors.push(entry.text()));
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith(base) && !url.startsWith("data:")) elsewhere.push(url);
+  });
+  const shot = async (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  const ready = () =>
+    page.waitForFunction(() => window.masterbenchPlayer?.getState().status === "ready", null, { timeout: 90000 });
+
+  // Vocal: bring in, check, edit, tune
+  await page.goto(`${base}/vocal`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { level: 1, name: "Tune the lead." }).waitFor();
+  await page.getByText("Bring in a new vocal").waitFor();
+  await page.getByLabel("A dry vocal from Logic").setInputFiles(vocal);
+  await page.getByLabel("Track it belongs to").fill("Check Song");
+  await page.getByRole("button", { name: "Bring it in" }).click();
+  await page.getByRole("region", { name: "The vocal" }).waitFor({ timeout: 60000 });
+  check(/vocal=check-song%2F|vocal=check-song\//.test(page.url()), "the vocal is brought in and named in the address");
+
+  await page.getByLabel("Key").fill("F minor");
+  await page.getByRole("button", { name: "Check pitch" }).click();
+  const notes = page.getByRole("button", { name: /^Note \d+, sung / });
+  await notes.first().waitFor({ timeout: 120000 });
+  const count = await notes.count();
+  const labels = await notes.evaluateAll((all) => all.map((note) => note.getAttribute("aria-label")));
+  const sharp = labels.filter((label) => /(2\d|3\d) cents sharp/.test(label));
+  check(count === 8 && sharp.length === 2, `${count} notes drawn, ${sharp.length} of them sharp: ${sharp.join(" | ")}`);
+
+  const sixth = page.getByRole("button", { name: /^Note 6, / });
+  await sixth.click();
+  check(/left alone/.test(await sixth.getAttribute("aria-label")), "a click leaves a note alone");
+  await sixth.click();
+  check(/goes to/.test(await sixth.getAttribute("aria-label")), "a second click undoes it");
+  await sixth.focus();
+  await page.keyboard.press("ArrowUp");
+  check(/set by hand/.test(await sixth.getAttribute("aria-label")), `the up arrow sends it elsewhere: ${await sixth.getAttribute("aria-label")}`);
+  await page.keyboard.press("ArrowDown");
+  await sixth.click();
+  check(/left alone/.test(await sixth.getAttribute("aria-label")), "note 6 is left alone for the tune");
+  await shot("vocal-editor");
+
+  await page.getByRole("button", { name: "Tune", exact: true }).click();
+  await page.getByText("notes tuned; the rest were fine or left alone").waitFor({ timeout: 180000 });
+  const tiles = await page.getByText(/^\d+ of \d+$/).first().innerText();
+  check(tiles === "1 of 8", `one note was tuned and one left alone: ${tiles}`);
+  await ready();
+  const versions = await page.getByRole("group", { name: "Version" }).innerText();
+  check(/original/i.test(versions) && /natural/i.test(versions), "original and tuned are in the player");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.waitForTimeout(600);
+  await page.keyboard.press("1");
+  const playing = await page.evaluate(() => {
+    const p = window.masterbenchPlayer;
+    return { active: p.getState().active, position: p.position() };
+  });
+  check(playing.active === 0 && playing.position > 0.3, "tuned and original switch while playing");
+  await page.keyboard.press("Space");
+  await shot("vocal-tuned");
+
+  // Vocal Mix opens with the tuned version on offer
+  await page.getByRole("link", { name: "Vocal Mix" }).click();
+  await page.getByRole("heading", { level: 1, name: "Vocal plus beat, in one go." }).waitFor();
+  const tuned = page.getByLabel("Or one you tuned here");
+  check((await tuned.locator("option").count()) >= 2, "the tuned vocal is offered as the lead for a mix");
+  check(await page.getByRole("button", { name: "Mix and master" }).isDisabled(), "mixing waits for a vocal and a beat");
+  await shot("vocal-mix");
+
+  // Stems: import, see the balance, rebalance and master
+  await page.goto(`${base}/stems`, { waitUntil: "networkidle" });
+  const files = fs.readdirSync(stemsFolder).filter((name) => name.endsWith(".wav")).map((name) => path.join(stemsFolder, name));
+  await page.getByLabel("The stems: choose all of them at once").setInputFiles(files);
+  await page.getByRole("region", { name: "Stems from Logic" }).getByLabel("Track title").fill("Stem Song");
+  await page.getByRole("region", { name: "Stems from Logic" }).getByLabel("Genre").selectOption("hip-hop");
+  await page.getByRole("button", { name: "Bring them in" }).click();
+  await page.getByRole("heading", { level: 1, name: "Stem Song, taken apart." }).waitFor({ timeout: 180000 });
+  const sliders = page.getByRole("region", { name: "Stems", exact: true }).getByRole("slider");
+  check((await sliders.count()) === files.length, `${files.length} stems are listed with a gain each`);
+  const sits = await page.getByRole("region", { name: "How it sits" }).innerText();
+  check(/Vocal against the beat/.test(sits), `the balance is measured: ${sits.split("\n").slice(1, 3).join(" ")}`);
+  check(await page.getByRole("button", { name: "Rebalance and master" }).isDisabled(), "rebalancing waits for a change");
+  await sliders.last().focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await shot("stems");
+  await page.getByRole("button", { name: "Rebalance and master" }).click();
+  await page.waitForURL(/\/\?run=/, { timeout: 240000 });
+  await page.getByRole("heading", { level: 1, name: "Stem Song is ready." }).waitFor();
+  check(true, "the rebalance is mastered and opens as a new run of the track");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const over = [];
+  for (const route of ["/vocal", "/vocal/mix", "/stems"]) {
+    await page.goto(`${base}${route}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(300);
+    over.push(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+  }
+  check(over.every((px) => px <= 0), `no sideways scroll at phone width (${over.join(", ")}px over)`);
+
+  check(elsewhere.length === 0, `no requests to other hosts${elsewhere.length ? `: ${elsewhere.join(", ")}` : ""}`);
+  check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+  await browser.close();
+})();

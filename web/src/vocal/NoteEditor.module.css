@@ -1,0 +1,107 @@
+.editor {
+  display: flex;
+  gap: 10px;
+}
+
+.labels {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 34px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.labels span {
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+
+.labels .inScale {
+  color: var(--text);
+}
+
+.roll {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  touch-action: none;
+}
+
+.row,
+.rowIn {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rowIn {
+  background: var(--raised);
+}
+
+.curve {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.curve polyline {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.note {
+  position: absolute;
+  height: 16px;
+  min-width: 14px;
+  padding: 0 4px;
+  border: 1px solid var(--mark);
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: left;
+  cursor: grab;
+}
+
+.note:active {
+  cursor: grabbing;
+}
+
+.off,
+.far {
+  border-color: var(--hook-mark);
+  background: var(--hook);
+  color: var(--hook-ink);
+}
+
+.moved {
+  border-color: var(--ref);
+  background: var(--intro);
+  color: var(--intro-ink);
+}
+
+.alone {
+  border: 1px dashed var(--muted);
+  background: transparent;
+  color: var(--muted);
+}
+
+.sung {
+  position: absolute;
+  height: 2px;
+  background: var(--text);
+  pointer-events: none;
+}

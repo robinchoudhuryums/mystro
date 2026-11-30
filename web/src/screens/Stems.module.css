@@ -1,0 +1,152 @@
+.stems,
+.ratios {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stems li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.stems li + li {
+  margin-top: 8px;
+}
+
+.stems .moved {
+  border-left: 2px solid var(--mark);
+  background: var(--accent-soft);
+}
+
+.name {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.gain {
+  flex: 2 1 220px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--control);
+}
+
+.gain input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gain .mono {
+  flex: none;
+  width: 72px;
+  text-align: right;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--edge);
+  font-weight: 500;
+}
+
+.link:hover {
+  border-color: var(--text);
+}
+
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: min(240px, 100%);
+}
+
+.field select,
+.field input[type='text'] {
+  min-height: var(--control);
+  width: 100%;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.field input[type='file'] {
+  max-width: 100%;
+  min-height: var(--control);
+  color: var(--muted);
+}
+
+.ratios li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ratioRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.flag {
+  padding-left: 10px;
+  border-left: 2px solid var(--hook-mark);
+  font-size: 14px;
+}
+
+.sets {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.sets button {
+  min-height: var(--control);
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sets button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}

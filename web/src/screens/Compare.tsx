@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
 import type { ComparePage, FreshEarsDue, Job } from '../api/types'
@@ -196,7 +197,8 @@ function Loaded({ page, children }: { page: ComparePage; children: ReactNode }) 
 export function Compare() {
   const { runId, recent, ready, choose } = useCurrentRun()
   const [extras, setExtras] = useState<string[]>([])
-  const [stems, setStems] = useState(false)
+  const [params] = useSearchParams()
+  const [stems, setStems] = useState(params.get('stems') !== null)
   const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState<{ key: string; page: ComparePage | null; error: string | null } | null>(null)
   const key = `${runId}|${extras.join()}|${stems}|${version}`

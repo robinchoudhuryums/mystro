@@ -309,7 +309,8 @@ true_peak_dbtp = -1.0
 A new front end is being built over the same engine, one screen at a time. So far it has
 Master (drop a bounce, master it, and hear mix, master and reference at one level, with
 blind tests), Compare (every version of a track in one player, encoder and speaker
-previews), Analyze (tonal balance, bass tuning, sections, mix notes) and Settings. The other sections say so and point back to `masterbench ui`,
+previews), Analyze (tonal balance, bass tuning, sections, mix notes), Stems (import,
+separate, rebalance), Vocal (pitch report, note editor, tuning, vocal mix) and Settings. The other sections say so and point back to `masterbench ui`,
 which remains the complete app until the new one covers everything.
 
 ```bash
@@ -348,8 +349,8 @@ The front end has its own:
 cd web && npm run lint && npm test && npm run build
 ```
 
-`scripts/check_app.js`, `check_master.js` and `check_screens.js` drive the new app in a
-headless browser; their headers say how to run them.
+`scripts/check_app.js`, `check_master.js`, `check_screens.js` and `check_vocal_stems.js`
+drive the new app in a headless browser; their headers say how to run them.
 
 The full suite takes about twenty minutes. `pytest -m "not slow"` skips the test that drives the
 third-party libraries.
@@ -396,6 +397,7 @@ scripts/check_vocal.js    browser check of the Vocal tab and pitch editor
 scripts/check_app.js      browser check of the new app's shell
 scripts/check_master.js   browser check of the new app's Master screen and player
 scripts/check_screens.js  browser check of the new app's Compare and Analyze screens
+scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens
 quick_action/             Finder Quick Action script and install steps
 .claude/commands/         cycle workflow slash commands (from claude-workflow-tools)
 tests/                    generated fixtures only; no audio is committed

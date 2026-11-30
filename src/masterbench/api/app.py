@@ -23,7 +23,17 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from masterbench import monitoring
 from masterbench.api.context import Context
 from masterbench.api.jobs import JobRunner
-from masterbench.api.routes import analysis, compare, files, jobs, runs, session, system
+from masterbench.api.routes import (
+    analysis,
+    compare,
+    files,
+    jobs,
+    runs,
+    session,
+    stems,
+    system,
+    vocal,
+)
 from masterbench.config import Paths, Settings
 from masterbench.errors import ENGINE_ERRORS
 
@@ -81,7 +91,7 @@ def create_app(paths: Paths, settings: Settings, dist: Path | None = None) -> Fa
     for error in ENGINE_ERRORS:
         app.add_exception_handler(error, not_found if error is LookupError else refused)
 
-    for routes in (system, session, jobs, runs, compare, analysis, files):
+    for routes in (system, session, jobs, runs, compare, analysis, stems, vocal, files):
         app.include_router(routes.router)
 
     if dist is not None and (dist / "assets").is_dir():

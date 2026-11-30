@@ -11,6 +11,8 @@ from fastapi import Depends, Request
 from masterbench import audio_io
 from masterbench.api.jobs import JobRunner
 from masterbench.config import Paths, Settings
+from masterbench.stems import separate
+from masterbench.stems.separate import Runner
 
 
 @dataclass
@@ -20,6 +22,8 @@ class Context:
     jobs: JobRunner
     session_id: str
     break_reminders: list[float] = field(default_factory=list)
+    # The stem separator. Tests swap in a stand-in for the model.
+    separator: Runner = separate.audio_separator_runner
 
     def file_url(self, path: Path | str) -> str:
         """The URL the page uses to fetch an audio file that lives in the data root."""

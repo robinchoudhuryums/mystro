@@ -665,6 +665,30 @@ Known gaps:
 - The fresh-ears "check it blind now" button opens the comparison; starting the blind test
   is still a second click.
 
+## Phase 10d: Stems and Vocal (2026-11-30)
+
+### Decisions
+
+- **The separator is part of the API's context** (`Context.separator`), so tests can put a
+  stand-in where the model would run. The engine functions already took a `runner`.
+- **Uploads share one helper** (`api/uploads.py`): each request stages its files in
+  `uploads/<id>/` and the job discards the folder when it ends. The Master route still has
+  its own older version of this (`Bounce` in `routes/runs.py`).
+- **"The same file as the command line" is tested through determinism**, not by shelling
+  out: the engine call the command makes is repeated in the test and must give identical
+  bytes (rebalance and master), the stored file (tune) or the same content id (vocal mix).
+- **The pitch curve is drawn in strokes** that break where the tracker leaps more than a
+  semitone and a half between frames, so a new note or a tracking slip is not drawn as a
+  spike. The old editor only dropped out-of-range points.
+
+### Known gaps
+
+- The three places that show what a vocal chain did (the CLI text, the Gradio tab, the new
+  screen) each word it themselves.
+- `routes/vocal.py` is the largest route file (about 400 lines) and covers two screens.
+- A tuned version's label comes from the engine ("Natural (rubberband, 90%, 1 edit)"),
+  which is long for the player's version switch.
+
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
@@ -731,6 +755,10 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    the speaker simulations to one comparison and switch between them; check the tonal
    balance chart against what you hear; and make the first real mix-notes request from the
    Analyze screen (preview first, then send), which is also the first live call to Claude.
+6n. **Stems and Vocal in the new app:** bring in real Logic stems (choose all the files at
+   once) and try a rebalance; separate a bounce with the real model; bring in a real dry
+   vocal, check it, edit a note, tune it and listen; then run a vocal mix with its beat.
+   `scripts/check_vocal_stems.js` runs the same path on your own files.
 7. **Phase 2 by ear:** the A/B/C player in Safari or Chrome (switching, loops, blind mode).
 8. **Phase 1 on a real Logic bounce:** master it from the UI, listen to the limiter on
    808-heavy material, and drop a bounce into `~/MasterBench/Inbox/<genre>/` while

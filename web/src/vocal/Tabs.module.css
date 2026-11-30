@@ -1,0 +1,21 @@
+.tabs {
+  display: flex;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.tabs a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 18px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.tabs a:global(.active) {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}

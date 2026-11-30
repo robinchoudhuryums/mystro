@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from masterbench.analysis.flags import Flag
 from masterbench.analysis.report import AnalysisReport
 from masterbench.config import BANDS
 from masterbench.master.pipeline import RunResult
@@ -15,6 +16,15 @@ from masterbench.master.pipeline import RunResult
 
 def _round(values: dict[str, float] | None) -> dict[str, float] | None:
     return {key: round(value, 2) for key, value in values.items()} if values else None
+
+
+def flag_view(flag: Flag) -> dict[str, Any]:
+    return {
+        "code": flag.code,
+        "severity": flag.severity,
+        "message": flag.message,
+        "at_s": flag.start_s,
+    }
 
 
 def summarize(report: AnalysisReport, detail: bool = True) -> dict[str, Any]:
@@ -28,10 +38,7 @@ def summarize(report: AnalysisReport, detail: bool = True) -> dict[str, Any]:
         "true_peak_dbtp": round(loud.true_peak_dbtp, 2),
         "lra": round(loud.lra, 2),
         "crest_db": round(loud.crest_db, 2),
-        "flags": [
-            {"code": f.code, "severity": f.severity, "message": f.message, "at_s": f.start_s}
-            for f in report.flags
-        ],
+        "flags": [flag_view(flag) for flag in report.flags],
     }
     if not detail:
         return out
