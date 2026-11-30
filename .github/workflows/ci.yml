@@ -53,9 +53,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The README's setup line, less uv (installed below) and node (already on the runner).
+      # The README's setup lines, less uv (installed below) and node (already on the runner).
+      # Homebrew's plain ffmpeg has no Vorbis encoder; ffmpeg-full does, and has to be linked.
       - name: Install system packages
-        run: brew install ffmpeg libsndfile rubberband
+        run: |
+          brew install ffmpeg-full libsndfile rubberband
+          brew link ffmpeg-full
 
       - uses: astral-sh/setup-uv@v7
         with:

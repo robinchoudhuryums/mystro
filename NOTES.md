@@ -753,7 +753,8 @@ Known gaps:
   pyright and the whole pytest suite. "Front end" runs oxlint, Vitest and the build on
   Node 22.
 - **A third job, "Python on macOS",** runs on GitHub's Apple Silicon runner: `brew install
-  ffmpeg libsndfile rubberband`, `uv sync --locked` (which compiles `pyworld` and `diffq`),
+  ffmpeg-full libsndfile rubberband`, `brew link ffmpeg-full`, `uv sync --locked` (which
+  compiles `pyworld` and `diffq`),
   the whole pytest suite, and the front-end build as the first `masterbench ui` does it
   (`npm ci`, then the build). It prints the macOS, ffmpeg, Rubber Band and Node versions and
   which of the three encoders ffmpeg has.
@@ -764,6 +765,34 @@ Known gaps:
 - **The environment is large.** The lock file pulls PyTorch with its CUDA packages (through
   `audio-separator`), about 6 GB installed, on every run; uv's cache keeps the download
   short but not the unpacking.
+
+## First run on macOS (GitHub's runner, 2026-11-30)
+
+The first time any of this code ran on macOS: macOS 26.7 on Apple Silicon, Homebrew's
+ffmpeg 9.0.2 and Rubber Band 4.0.0, Python 3.12 from uv. This is a clean hosted machine,
+not Robin's Mac.
+
+- **`pyworld` 0.3.5 and `diffq` 0.2.4 compiled** during `uv sync`, with the runner's Xcode
+  tools.
+- **423 of 430 tests passed, 3 skipped, 4 failed.** The skips are the tests that host a
+  real VST3 (none is installed there). All four failures had one cause, below.
+- **Homebrew's `ffmpeg` has no `libvorbis` encoder.** It has `aac_at` and `libopus`. With
+  it, the Spotify-like preview is skipped (and reported as skipped), which is the preview
+  for the platform the default target is set for. Homebrew moved the extra encoders into a
+  second formula, `ffmpeg-full`, which is built with `libvorbis` but is not linked onto
+  the path. The README's setup now installs `ffmpeg-full` and links it, and the CI job
+  does exactly that.
+- **Passed there, so no longer Linux-only knowledge:** loudness against ffmpeg 9's
+  `ebur128` (INV-12; it was built against ffmpeg 6), and tuning with Rubber Band 4.0.0,
+  including the measured latency (it was built against 3.3.0).
+- **Passed, but proves less than it seems:** the watcher test passed, yet it cannot tell a
+  file event from the catch-up scan that follows, so item 5 below (FSEvents) stays open.
+- **Three tests assume the machine has all three encoders** and fail without them:
+  `test_streaming.py::test_codec_round_trips_are_measured_and_aligned`,
+  `::test_missing_encoders_are_skipped_not_fatal` (it pretends `libopus` is missing but
+  still really encodes Vorbis) and `test_ui.py::test_player_sources_carry_what_level_matching_needs`,
+  plus the spike's codec check. They were left as they are: the setup now provides the
+  encoders.
 
 ## Still to verify on the Mac
 
@@ -776,7 +805,11 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    plugins. Still to check: an Audio Unit, one of your own plugins in a preset round trip
    (`masterbench preset add-plugin NAME /path/to/Plugin.vst3`, then master twice and compare),
    and Waves through its WaveShell (`--plugin-name`).
-2. **Homebrew ffmpeg encoders:** `libvorbis`, `libopus`, and whether `aac_at` (AudioToolbox,
+2. **Homebrew ffmpeg encoders:** *(Checked on a macOS runner, 2026-11-30: plain `ffmpeg`
+   lacks `libvorbis`, so the setup uses `ffmpeg-full`. On your Mac: if `ffmpeg` is already
+   installed, `brew unlink ffmpeg` before `brew link ffmpeg-full`, then
+   `ffmpeg -encoders | grep -E "libvorbis|libopus|aac_at"` should list all three.)*
+   `libvorbis`, `libopus`, and whether `aac_at` (AudioToolbox,
    closer to Apple's encoder) is present. The codec check prefers `aac_at` when it exists.
 3. **Source builds:** `pyworld` and `diffq` have no macOS arm64 wheels for Python 3.12, so
    `uv sync` compiles them. That needs the Xcode Command Line Tools.
