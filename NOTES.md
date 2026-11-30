@@ -779,9 +779,18 @@ not Robin's Mac.
 - **Homebrew's `ffmpeg` has no `libvorbis` encoder.** It has `aac_at` and `libopus`. With
   it, the Spotify-like preview is skipped (and reported as skipped), which is the preview
   for the platform the default target is set for. Homebrew moved the extra encoders into a
-  second formula, `ffmpeg-full`, which is built with `libvorbis` but is not linked onto
-  the path. The README's setup now installs `ffmpeg-full` and links it, and the CI job
-  does exactly that.
+  second formula, `ffmpeg-full`, which is built with `libvorbis`. The README's setup now
+  installs `ffmpeg-full` and links it, and the CI job does exactly that.
+- **Second run, with `ffmpeg-full` 9.0.2: 427 passed, 3 skipped, none failed.** ffmpeg
+  listed `aac_at`, `libopus` and `libvorbis`, so the round trips ran through Apple's AAC
+  encoder for the first time and their alignment checks passed.
+- **Whether `ffmpeg-full` needs linking depends on the Homebrew formula.** The bottle the
+  runner got (9.0.2) was linked by `brew install`, and `brew link` only said "Already
+  linked". The formula's current source (9.1) marks it keg-only, which is not linked. The
+  setup keeps `brew link ffmpeg-full` because it is right in both cases.
+- **The front end built on macOS the way the first `masterbench ui` does it:** `npm ci`
+  and the build, through `frontend.ready()`, with the runner's Node 24. Until now only the
+  rebuild path had run, and only with Node 22.
 - **Passed there, so no longer Linux-only knowledge:** loudness against ffmpeg 9's
   `ebur128` (INV-12; it was built against ffmpeg 6), and tuning with Rubber Band 4.0.0,
   including the measured latency (it was built against 3.3.0).

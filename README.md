@@ -34,9 +34,9 @@ brew link ffmpeg-full
 ```
 
 It has to be `ffmpeg-full`: Homebrew's plain `ffmpeg` is built without the Vorbis encoder, so
-the Spotify-like preview would be skipped. `ffmpeg-full` is not put on the path by itself,
-hence the second command. If plain `ffmpeg` is already installed, run `brew unlink ffmpeg`
-first.
+the Spotify-like preview would be skipped. Homebrew does not always put `ffmpeg-full` on the
+path by itself; the second command makes sure, and says "Already linked" when there was
+nothing to do. If plain `ffmpeg` is already installed, run `brew unlink ffmpeg` first.
 
 Node builds the app's front end the first time `masterbench ui` runs, and again after a
 pull that changes `web/`.
