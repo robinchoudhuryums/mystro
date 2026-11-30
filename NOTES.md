@@ -752,9 +752,15 @@ Known gaps:
   packages the chain tests host (`zam-plugins`, `dragonfly-reverb-vst3`), then runs ruff,
   pyright and the whole pytest suite. "Front end" runs oxlint, Vitest and the build on
   Node 22.
+- **A third job, "Python on macOS",** runs on GitHub's Apple Silicon runner: `brew install
+  ffmpeg libsndfile rubberband`, `uv sync --locked` (which compiles `pyworld` and `diffq`),
+  the whole pytest suite, and the front-end build as the first `masterbench ui` does it
+  (`npm ci`, then the build). It prints the macOS, ffmpeg, Rubber Band and Node versions and
+  which of the three encoders ffmpeg has.
 - **What CI does not cover:** the five browser checks in `scripts/` (they need a running
-  app on fixture data), and anything about macOS. A green run says no more about the Mac
-  than the local runs did.
+  app on fixture data), Safari, hosted plugins on macOS (the runner has none, so those
+  tests skip there), real audio, notifications anyone sees, and the Keychain. The macOS
+  runner is a clean machine with current Homebrew, not Robin's Mac.
 - **The environment is large.** The lock file pulls PyTorch with its CUDA packages (through
   `audio-separator`), about 6 GB installed, on every run; uv's cache keeps the download
   short but not the unpacking.

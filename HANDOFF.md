@@ -74,8 +74,10 @@ edited in place below and marked *[P0]*):
   the new app is now complete and the default, so re-run `/setup-cycle` once Gradio is
   removed.
 - *[P10]* `main` holds finished work from 2026-11-30 and changes reach it by pull request.
-  `.github/workflows/ci.yml` runs lint, types and both test suites on Linux for each one;
-  the browser checks and the Mac are outside it (`NOTES.md`, "Branches and CI").
+  `.github/workflows/ci.yml` runs lint, types and both test suites on Linux for each one,
+  and the Python suite on a macOS runner; the browser checks and Robin's own Mac are
+  outside it (`NOTES.md`, "Branches and CI"). `SYSTEMS_MAP.md` (2026-11-30) maps the
+  architecture and is the summary to paste into audit sessions.
 
 **Decisions made in Phase 6** (marked *[P6]* below):
 - Mixes get the full analysis (key, tempo, sections, detectors, low end); references get

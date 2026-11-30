@@ -46,6 +46,41 @@ jobs:
       - name: Tests
         run: uv run pytest
 
+  macos:
+    name: Python on macOS
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      # The README's setup line, less uv (installed below) and node (already on the runner).
+      - name: Install system packages
+        run: brew install ffmpeg libsndfile rubberband
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      # pyworld and diffq have no macOS arm64 wheels, so this step compiles them.
+      - name: Install the project
+        run: uv sync --locked
+
+      - name: Show the versions the tests will meet
+        run: |
+          sw_vers
+          uname -m
+          ffmpeg -hide_banner -version | head -n 1
+          ffmpeg -hide_banner -encoders | grep -E 'libvorbis|libopus|aac_at' || echo "none of libvorbis, libopus, aac_at"
+          rubberband --version
+          node --version
+
+      - name: Tests
+        run: uv run pytest
+
+      # What the first `masterbench ui` does on a fresh checkout: npm ci, then the build.
+      - name: Build the front end the way the app does
+        run: uv run python -c "from masterbench.api import frontend; print(frontend.ready())"
+
   web:
     name: Front end
     runs-on: ubuntu-24.04

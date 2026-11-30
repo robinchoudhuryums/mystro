@@ -5,6 +5,8 @@ the machine; the opt-in AI notes send numbers only.
 
 - `HANDOFF.md` is the plan: goals, feature specs, phases and acceptance criteria.
 - `NOTES.md` records working versions, API differences and what is still unverified.
+- `SYSTEMS_MAP.md` is the architecture at a glance: entry points, modules, three data paths
+  and what depends on what.
 
 **Status:** Phases 0 to 9 are built: mastering against a reference or a genre target curve,
 processing chains with hosted VST3/AU plugins, stems, batch/EP mode, AI mix notes, and
@@ -368,8 +370,10 @@ third-party libraries.
 model (about 65 MB) the first time.
 
 GitHub runs the same Python and front-end checks on every pull request and on each push to
-`main` (`.github/workflows/ci.yml`), on Linux. It does not run the browser checks, and it
-says nothing about the Mac.
+`main` (`.github/workflows/ci.yml`), on Linux. A third job installs the project on a macOS
+runner the way the setup above does and runs the Python suite there. CI does not run the
+browser checks, and a hosted macOS runner is not your Mac: no Safari, no plugins of yours,
+no real audio, nobody listening.
 
 ## Layout
 
