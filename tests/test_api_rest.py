@@ -21,7 +21,7 @@ from masterbench.references.library import Reference
 from masterbench.stems import workflow as stem_workflow
 from test_stems import FILE_NAMES, write_song
 
-HOME = "http://127.0.0.1:7861"
+HOME = "http://127.0.0.1:7860"
 TREND = {
     "summary": "The sub keeps coming in light.",
     "habits": [

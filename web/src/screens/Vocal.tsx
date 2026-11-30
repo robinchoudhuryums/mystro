@@ -108,16 +108,19 @@ interface ControlsProps {
   page: VocalPage
   presets: TuningPresetView[]
   engines: string[]
+  scales: string[]
   startPreset: string
   onReport: (report: PitchReportView) => void
   onTuned: (version: TunedView) => void
 }
 
-function Controls({ page, presets, engines, startPreset, onReport, onTuned }: ControlsProps) {
+function Controls({ page, presets, engines, scales, startPreset, onReport, onTuned }: ControlsProps) {
   const report = useJob<PitchReportView>()
   const tune = useJob<TunedView>()
   const [key, setKey] = useState(page.report?.key ?? '')
   const [preset, setPreset] = useState(startPreset)
+  const [scale, setScale] = useState('')
+  const [only, setOnly] = useState('')
   const [changed, setChanged] = useState<Partial<TuningPresetView['settings']>>({})
   const base = presets.find((option) => option.name === preset)?.settings
   const settings = base ? { ...base, ...changed } : null
@@ -134,6 +137,8 @@ function Controls({ page, presets, engines, startPreset, onReport, onTuned }: Co
   }, [tuned, onTuned])
 
   const set = (change: Partial<TuningPresetView['settings']>) => setChanged({ ...changed, ...change })
+  // What the notes are measured against and tuned to: the key, another scale on its tonic, or a hand-picked set.
+  const against = { key: key.trim() || null, scale: scale || null, custom_notes: only.split(/[\s,]+/).filter(Boolean) }
 
   return (
     <>
@@ -172,7 +177,21 @@ function Controls({ page, presets, engines, startPreset, onReport, onTuned }: Co
             <input type="range" min={0} max={100} value={Math.round(settings.amount * 100)} onChange={(event) => set({ amount: Number(event.target.value) / 100 })} />
           </label>
           <details className={styles.more}>
-            <summary>Advanced: retune speed, humanize, engine</summary>
+            <summary>Advanced: scale, retune speed, humanize, engine</summary>
+            <label className={styles.field}>
+              <span className="label">Scale</span>
+              <select value={scale} onChange={(event) => setScale(event.target.value)}>
+                <option value="">The one the key names</option>
+                {scales.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
+              <span className="label">Or only these notes</span>
+              <input type="text" value={only} placeholder="F G# A# C D#" onChange={(event) => setOnly(event.target.value)} />
+              <span className="small muted">Leave it empty to use the scale. Check the pitch again after changing either.</span>
+            </label>
             <label className={styles.field}>
               <span className={styles.slider}>
                 <span className="label">Retune speed</span>
@@ -204,13 +223,13 @@ function Controls({ page, presets, engines, startPreset, onReport, onTuned }: Co
         </>
       )}
       <div className={styles.actions}>
-        <Button disabled={busy} onClick={() => report.start(() => api.post<Job<PitchReportView>>(`${url}/report`, { key: key.trim() || null }))}>
+        <Button disabled={busy} onClick={() => report.start(() => api.post<Job<PitchReportView>>(`${url}/report`, against))}>
           Check pitch
         </Button>
         <Button
           variant="primary"
           disabled={busy}
-          onClick={() => tune.start(() => api.post<Job<TunedView>>(`${url}/tune`, { preset, key: key.trim() || null, ...changed }))}
+          onClick={() => tune.start(() => api.post<Job<TunedView>>(`${url}/tune`, { preset, ...changed, ...against }))}
         >
           Tune
         </Button>
@@ -263,7 +282,43 @@ function Benchmark({ page }: { page: VocalPage }) {
   )
 }
 
-function Listen({ page }: { page: VocalPage }) {
+function Outside({ page, onAdded }: { page: VocalPage; onAdded: () => void }) {
+  const id = useId()
+  const [file, setFile] = useState<File | null>(null)
+  const [label, setLabel] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const add = () => {
+    const form = new FormData()
+    if (file) form.set('file', file)
+    form.set('label', label)
+    setError(null)
+    api.post(`/api/vocal/sources/${page.source.id}/external`, form).then(onAdded, (reason: unknown) => setError(message(reason)))
+  }
+
+  return (
+    <details className={styles.more}>
+      <summary>Add a version tuned elsewhere, to compare blind</summary>
+      <label htmlFor={`${id}-outside`} className={styles.field}>
+        <span className="label">The same vocal, tuned in Waves or Flex Pitch</span>
+        <input id={`${id}-outside`} type="file" accept=".wav,.aif,.aiff,.flac" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+      </label>
+      <label className={styles.field}>
+        <span className="label">What made it</span>
+        <input type="text" value={label} placeholder="Waves Tune" onChange={(event) => setLabel(event.target.value)} />
+        <span className="small muted">It has to be the same length and start as the original, bounced from the same point.</span>
+      </label>
+      <div>
+        <Button disabled={!file || !label.trim()} onClick={add}>
+          Add it to the player
+        </Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </details>
+  )
+}
+
+function Listen({ page, onChanged }: { page: VocalPage; onChanged: () => void }) {
   const latest = page.tuned[0]
   const selected = latest ? (latest.preview_url ? `preview_${latest.id}` : `tuned_${latest.id}`) : 'original'
   const { player, state } = usePlayer(page.sources, selected)
@@ -271,6 +326,7 @@ function Listen({ page }: { page: VocalPage }) {
     <Panel title="Listen" status="Same length and start as the original">
       <PlayerPanel player={player} state={state} track={page.source.track} sections={[]} layout={page.sources.length > 3 ? 'list' : 'row'} />
       <Benchmark page={page} />
+      <Outside page={page} onAdded={onChanged} />
       <div>
         <Link to="/vocal/mix" className={styles.link}>
           Mix it into the beat
@@ -300,7 +356,7 @@ function Loaded({ page, overview, onChanged }: { page: VocalPage; overview: Voca
             {page.source.title}, {page.source.kind === 'separated' ? 'separated from a mix' : page.source.kind === 'stem' ? 'a stem' : 'a dry vocal'}
           </div>
         </div>
-        <Controls page={page} presets={overview.presets} engines={overview.engines} startPreset={overview.default_preset} onReport={onChanged} onTuned={onChanged} />
+        <Controls page={page} presets={overview.presets} engines={overview.engines} scales={overview.scales} startPreset={overview.default_preset} onReport={onChanged} onTuned={onChanged} />
       </Panel>
       <div className={styles.main}>
         {latest && (
@@ -342,7 +398,7 @@ function Loaded({ page, overview, onChanged }: { page: VocalPage; overview: Voca
             <p className="muted">Check the pitch to see the notes that were sung and where tuning would send them.</p>
           )}
         </Panel>
-        <Listen key={page.sources.map((source) => source.id).join()} page={page} />
+        <Listen key={page.sources.map((source) => source.id).join()} page={page} onChanged={onChanged} />
       </div>
     </div>
   )

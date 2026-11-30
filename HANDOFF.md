@@ -5,11 +5,12 @@
 
 **Status:** All ten phases (0 to 9) are built and tested on generated fixtures (2026-11-25). Nothing has been run on Robin's Mac, on real music, with his plugins or against the live Anthropic API; `NOTES.md` lists what to check there, and each phase below says what is unverified.
 
-**Phase 10 is built up to the switch-over** (approved by Robin 2026-11-29; slices 10a to
-10e done 2026-11-30). The new app (`masterbench app`) has all ten sections; `masterbench ui`
-(Gradio) is untouched and still the default. What is left is 10f: Robin uses the new app
-on his Mac, a parity pass against the list at the end of section 7, and then Gradio and
-Plotly are removed. Nothing in the new app has been heard, or seen in Safari. See section 7.
+**Phase 10: the new app is the default** (Robin's call, 2026-11-30). `masterbench ui` opens
+the app built in slices 10a to 10e, with the controls that were missing from the old one
+added. The old Gradio UI is still in the tree, reachable as `masterbench ui --classic`, as
+a fallback until the new app has been used on the Mac; deleting it and dropping Gradio and
+Plotly is the last step of 10f. Nothing in the new app has been heard, or seen in Safari.
+See section 7.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -698,7 +699,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **One click, as far as it can be shown here:** `masterbench vocal mix vocal.wav beat.wav` and the Vocal Mix sub-tab's single button both produce a mastered file at -14 LUFS and -1 dBTP with the full analysis, in 22 s for a 69 s song. With notes requested, the request is built by the real SDK and answered by the test stand-in, and includes the vocal mix's numbers. **No live API call has been made**, in this phase or any other.
 - **What that does not show:** nobody has listened to any of it. The chain presets and genre targets are invented starting points. The corrective EQ acts on whatever the resonance detector reports, and on the synthetic vocal that was one of its formants; on a real voice it may cut something that belongs there (set `corrective_eq = false` in a chain of your own to turn it off). The rider works from levels, so it will lift a quiet breath or a deliberately soft line toward the target like anything else.
 
-**Phase 10: App front end in the "F1 Instrument" design — BUILT UP TO THE SWITCH-OVER (approved 2026-11-29); 10a to 10e done, 10f waits for Robin**
+**Phase 10: App front end in the "F1 Instrument" design — THE NEW APP IS THE DEFAULT (2026-11-30); the old UI is kept behind `--classic` until it has run on the Mac**
 
 *Why:* Robin chose a design for the app (Claude Design canvas "MasterBench UI", page "App screens", <https://claude.ai/artifact/VbPi6ftQfDBwx733XNyJDW>; mock-ups only, never rendered or checked). Gradio cannot be restyled into it. The engine, CLI, watch folder and MCP server stay as they are; this phase replaces the UI layer only.
 
@@ -764,11 +765,12 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Every action the Gradio tabs offer has a place in the new app, except these, listed for 10f:** the reference suggestion list on the Master tab (the "closest reference" choice replaces it); scale and custom notes for tuning, and adding an outside tuned version, on the Vocal screen (both are in the API); the ad-lib placement, the rider's range, the dip, the duck and "match to the curve" in the vocal mix form (the API takes them; the form uses the defaults); naming a plugin inside a shell such as Waves when adding it to a chain (the API takes it). As before, `mcp_allowed_dirs` and every `[thresholds]` value are edited in `settings.toml`.
 - **Not done or not checked:** nobody has used it; Safari and the Mac are unchecked; plugin scan and capture were not exercised from the app with a real plugin, and how Robin's plugins behave on the background threads both apps use is unknown (see the Phase 10e finding in `NOTES.md`); the watch folder and MCP server read `settings.toml` when they start, so a change made in the app needs them restarted, which the screen says.
 
-**10f Switch over — NOT STARTED; waits for Robin**
-- Robin uses `masterbench app` on his Mac with real music (NOTES.md 6k to 6o).
-- Close or consciously drop each item in the list above.
-- Point the watch folder's and the command line's notification links at the new app (they use `ui_port` and `/?run=`; the new app answers the same `/?run=` address on `app_port`).
-- `masterbench ui` opens the new app; delete `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js`, `scripts/check_vocal.js`; drop `gradio` and `plotly`; re-run `/setup-cycle`.
+**10f Switch over — DEFAULT SWITCHED (2026-11-30); the old UI is not yet removed**
+- **Done, at Robin's word ("add the missing controls from the old app, then make the new app the default"):**
+  - The controls listed under 10e as missing are in: on Master, "Suggest references for this bounce" ranks the genre's references with the reason and similarity for each and sets the choice (`POST /api/master/suggest`); on Vocal, a scale other than the key's, a hand-picked set of notes, and adding a version tuned elsewhere to the player; in the vocal mix, the rider's range, the dip, the duck, ad-lib placement and "master toward the curve"; in Library, each plugin inside a shell (Waves) can be added by name.
+  - `masterbench ui` opens the new app on `ui_port` (7860), so the watch folder's and the command line's notification links (`/?run=<id>`) now land in it. `masterbench app` and the `app_port` setting are gone. `masterbench ui --classic` opens the old Gradio UI on the next port.
+  - Tested: 35 API tests, a command test for the switch and the fallback, and all five browser checks against the app as `masterbench ui` starts it (104 checks).
+- **Deliberately not done yet:** deleting `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js` and `scripts/check_vocal.js`, and dropping `gradio` and `plotly`. Robin asked for the new app to be the default, not for the old one to go, and the new one has not run on his Mac or in Safari; the old UI is the fallback if it does not. Do this once he has used it (NOTES.md 6k to 6p), then re-run `/setup-cycle`.
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

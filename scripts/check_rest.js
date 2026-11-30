@@ -3,8 +3,8 @@
 //   export MASTERBENCH_HOME=$(mktemp -d)
 //   uv run masterbench fixtures $MASTERBENCH_HOME/fx
 //   uv run masterbench ref add $MASTERBENCH_HOME/fx/reference.wav --genre hip-hop
-//   uv run masterbench app --no-browser --port 7861 &
-//   node scripts/check_rest.js http://127.0.0.1:7861 <second-reference.wav> <bounce-1.wav> <bounce-2.wav> [screenshot-folder]
+//   uv run masterbench ui --no-browser &
+//   node scripts/check_rest.js http://127.0.0.1:7860 <second-reference.wav> <bounce-1.wav> <bounce-2.wav> [screenshot-folder]
 //
 // Nothing is sent to Claude: the trend summary stops at the preview.
 // Requires Node with Playwright and its Chromium.

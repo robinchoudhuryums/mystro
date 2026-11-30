@@ -5,8 +5,8 @@
 //   export MASTERBENCH_HOME=$(mktemp -d)
 //   uv run masterbench fixtures $MASTERBENCH_HOME/fx
 //   uv run masterbench ref add $MASTERBENCH_HOME/fx/reference.wav --genre hip-hop
-//   uv run masterbench app --no-browser --port 7861 &
-//   node scripts/check_vocal_stems.js http://127.0.0.1:7861 $MASTERBENCH_HOME/fx/vocal.wav <stems-folder> [screenshot-folder]
+//   uv run masterbench ui --no-browser &
+//   node scripts/check_vocal_stems.js http://127.0.0.1:7860 $MASTERBENCH_HOME/fx/vocal.wav <stems-folder> [screenshot-folder]
 //
 // <stems-folder> holds at least two stems exported from one project (WAV files).
 // Requires Node with Playwright and its Chromium.
@@ -51,7 +51,7 @@ const check = (ok, message) => {
   await page.getByRole("region", { name: "The vocal" }).waitFor({ timeout: 60000 });
   check(/vocal=check-song%2F|vocal=check-song\//.test(page.url()), "the vocal is brought in and named in the address");
 
-  await page.getByLabel("Key").fill("F minor");
+  await page.getByRole("textbox", { name: /^Key/ }).fill("F minor");
   await page.getByRole("button", { name: "Check pitch" }).click();
   const notes = page.getByRole("button", { name: /^Note \d+, sung / });
   await notes.first().waitFor({ timeout: 120000 });
@@ -73,6 +73,10 @@ const check = (ok, message) => {
   check(/left alone/.test(await sixth.getAttribute("aria-label")), "note 6 is left alone for the tune");
   await shot("vocal-editor");
 
+  await page.getByText("Advanced: scale, retune speed, humanize, engine").click();
+  const scales = await page.getByLabel("Scale").locator("option").allTextContents();
+  check(scales.includes("minor pentatonic") && (await page.getByLabel("Or only these notes").isVisible()), "another scale or a hand-picked set of notes can be chosen");
+
   await page.getByRole("button", { name: "Tune", exact: true }).click();
   await page.getByText("notes tuned; the rest were fine or left alone").waitFor({ timeout: 180000 });
   const tiles = await page.getByText(/^\d+ of \d+$/).first().innerText();
@@ -91,12 +95,24 @@ const check = (ok, message) => {
   await page.keyboard.press("Space");
   await shot("vocal-tuned");
 
+  // The original stands in for "the same vocal tuned elsewhere": it has the right length.
+  await page.getByText("Add a version tuned elsewhere, to compare blind").click();
+  await page.getByLabel("The same vocal, tuned in Waves or Flex Pitch").setInputFiles(vocal);
+  await page.getByLabel("What made it").fill("Outside tool");
+  await page.getByRole("button", { name: "Add it to the player" }).click();
+  await page.getByRole("group", { name: "Version" }).getByText(/outside tool/i).waitFor({ timeout: 60000 });
+  check(true, "a version tuned elsewhere joins the player");
+
   // Vocal Mix opens with the tuned version on offer
   await page.getByRole("link", { name: "Vocal Mix" }).click();
   await page.getByRole("heading", { level: 1, name: "Vocal plus beat, in one go." }).waitFor();
   const tuned = page.getByLabel("Or one you tuned here");
   check((await tuned.locator("option").count()) >= 2, "the tuned vocal is offered as the lead for a mix");
   check(await page.getByRole("button", { name: "Mix and master" }).isDisabled(), "mixing waits for a vocal and a beat");
+  await page.getByText("More: rider range, room in the beat, ad-libs").click();
+  const more = ["How far the rider may move", "Dip in the beat under the vocal", "Duck the whole beat in the hooks", "Where ad-libs sit"];
+  const shown = await Promise.all(more.map((label) => page.getByLabel(label).isVisible()));
+  check(shown.every(Boolean) && (await page.getByLabel("Master toward the genre's curve, not a reference").isVisible()), "the rider, dip, duck, ad-lib and curve options are there");
   await shot("vocal-mix");
 
   // Stems: import, see the balance, rebalance and master

@@ -3,6 +3,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from masterbench import db
@@ -400,3 +401,34 @@ def test_vocal_mix_command(data_root: Path, tmp_path: Path, fx: dict[str, Path])
         assert failed.exit_code == 1 and message in failed.output, failed.output
     assert runner.invoke(app, ["vocal", "mix", str(vox)]).exit_code == 2
     assert runner.invoke(app, ["vocal", "mix", str(vox), str(song), "--ride", "40"]).exit_code == 2
+
+
+def test_ui_opens_the_app_and_classic_opens_the_old_one(
+    data_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from masterbench.api import app as api_app
+    from masterbench.api import frontend
+    from masterbench.ui import app as old_app
+
+    served: list[tuple] = []
+    monkeypatch.setattr(frontend, "ready", lambda build=True: tmp_path / "dist")
+    monkeypatch.setattr(
+        api_app, "serve", lambda paths, settings, dist, port, browser: served.append((dist, port))
+    )
+    assert runner.invoke(app, ["ui", "--no-browser"]).exit_code == 0
+    assert served == [(tmp_path / "dist", None)]
+
+    def unbuilt(build: bool = True) -> Path:
+        raise frontend.FrontendError("Node is needed to build the app's front end.")
+
+    monkeypatch.setattr(frontend, "ready", unbuilt)
+    failed = runner.invoke(app, ["ui", "--no-browser"])
+    assert failed.exit_code == 1 and "Node is needed" in failed.output
+
+    launched: list[int] = []
+    monkeypatch.setattr(
+        old_app, "launch", lambda paths, settings, port, browser: launched.append(port)
+    )
+    assert runner.invoke(app, ["ui", "--classic", "--no-browser"]).exit_code == 0
+    assert launched == [7861], "the old UI takes the next port, so both can run"
+    assert runner.invoke(app, ["app"]).exit_code != 0

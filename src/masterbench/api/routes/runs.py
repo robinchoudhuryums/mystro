@@ -11,12 +11,13 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from masterbench import audio_io, blind, index, views
+from masterbench.analysis.report import analyze_audio
 from masterbench.api import pages
 from masterbench.api.context import Context, Ctx
 from masterbench.api.jobs import Progress
 from masterbench.master import pipeline, presets
 from masterbench.master.pipeline import MasterOptions, RunResult
-from masterbench.references import library, target_curve
+from masterbench.references import library, suggest, target_curve
 
 router = APIRouter(prefix="/api")
 
@@ -159,6 +160,42 @@ Number = Annotated[float | None, Form()]
 @router.get("/master/choices")
 def master_choices(ctx: Ctx) -> dict[str, Any]:
     return choices(ctx)
+
+
+@router.post("/master/suggest", status_code=202)
+def suggest_references(
+    ctx: Ctx, file: Upload = None, run_id: Text = None, genre: Text = None
+) -> dict[str, Any]:
+    """Measure a bounce and rank the genre's references by how close they sit to it."""
+    if not genre:
+        raise HTTPException(422, "Choose a genre first.")
+    references = library.list_references(ctx.paths, genre)
+    if not references:
+        raise HTTPException(422, f"There are no references in {genre} to compare with.")
+    settings = ctx.settings
+    bounce = Bounce(ctx, file, run_id)
+
+    def work(progress: Progress) -> dict[str, Any]:
+        try:
+            progress("Measuring the bounce", 0.2)
+            audio, info = audio_io.load(bounce.path)
+            report = analyze_audio(audio, info, bounce.path, "reference", settings)
+        finally:
+            bounce.discard()
+        return {
+            "suggestions": [
+                {
+                    "spec": found.reference.spec,
+                    "name": found.reference.name,
+                    "why": found.why or "nearest overall",
+                    "similarity": round(found.similarity, 2),
+                }
+                for found in suggest.suggest(report, references)
+            ]
+        }
+
+    title = f"References close to {bounce.path.name}"
+    return ctx.jobs.submit("suggest", title, work).to_dict()
 
 
 @router.post("/master", status_code=202)

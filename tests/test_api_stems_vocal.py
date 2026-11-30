@@ -23,7 +23,7 @@ from masterbench.vocal import mix_assistant, presets, workflow
 from masterbench.vocal.mix_assistant import MixOptions
 from test_stems import FILE_NAMES, FakeSeparator, write_song
 
-HOME = "http://127.0.0.1:7861"
+HOME = "http://127.0.0.1:7860"
 WAV = "audio/wav"
 
 
@@ -140,6 +140,7 @@ def test_a_vocal_is_checked_edited_and_tuned(
     start = client.get("/api/vocal").json()
     assert start["sources"] == [] and start["default_preset"] == "natural"
     assert {preset["name"] for preset in start["presets"]} >= {"natural", "tight", "hard-tune"}
+    assert {"minor pentatonic", "chromatic"} <= set(start["scales"])
     assert client.post("/api/vocal/open").status_code == 422
 
     opened = finish(
@@ -182,6 +183,19 @@ def test_a_vocal_is_checked_edited_and_tuned(
     assert [v["label"].split(" (")[0] for v in page["tuned"]] == ["Full", "Natural"]
     assert [s["id"] for s in page["sources"]][0] == "original" and len(page["sources"]) == 3
     assert page["edits"] == edits and page["report"]["key"] == "F minor"
+
+    scaled = finish(
+        client, client.post(f"{base}/tune", json={"scale": "minor pentatonic", "label": "Penta"})
+    )
+    assert scaled["result"]["settings"]["scale"] == "minor pentatonic"
+    tuned_file = source.folder / by_engine.file
+    outside = client.post(
+        f"{base}/external", files=[part("file", tuned_file)], data={"label": "Waves Tune"}
+    )
+    assert outside.status_code == 201
+    assert [s["label"] for s in outside.json()["sources"]][-1] == "Waves Tune"
+    unnamed = client.post(f"{base}/external", files=[part("file", tuned_file)], data={"label": " "})
+    assert unnamed.status_code == 422
 
     wrong = finish(client, client.post(f"{base}/tune", json={"engine": "magic"}))
     assert wrong["state"] == "failed" and "unknown engine" in wrong["error"]

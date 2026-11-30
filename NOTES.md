@@ -568,7 +568,8 @@ Known gaps:
 - `web/`: Vite 8, React 19, TypeScript 7, React Router 7, Vitest 5, oxlint. Plain CSS
   modules on tokens in `src/styles/tokens.css`. Geist and Geist Mono come from the
   `@fontsource-variable` packages and are served from the app itself.
-- `masterbench app` and the `app_port` setting (7861).
+- `masterbench app` and the `app_port` setting (7861). Both were removed on 2026-11-30, when
+  `masterbench ui` became the new app; see "Phase 10f" below.
 - `scripts/check_app.js`.
 
 ### Decisions
@@ -729,6 +730,17 @@ Known gaps:
 - A batch's failures name the file and the error class; the stored path is that of the
   upload, which no longer exists.
 
+## Phase 10f: the new app becomes the default (2026-11-30)
+
+- `masterbench ui` now builds (when stale) and serves the new app on `ui_port`. The old
+  Gradio UI is `masterbench ui --classic`, on `ui_port + 1`, so both can be open at once.
+- Notification links did not need to change: they were already `ui_port` and `/?run=<id>`,
+  which the new Master screen answers.
+- The old UI's code, its test and its two browser checks are still in the tree, and Gradio
+  and Plotly are still dependencies. They go once the new app has been used on the Mac.
+- The reference suggestions on Master appear only when the genre has two or more
+  references; with one there is nothing to rank.
+
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
@@ -783,8 +795,9 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    run `masterbench ref suggest song.wav --genre hip-hop` on a few of your mixes, and see
    whether the ranking matches your own judgement before setting
    `default_reference = "auto"`.
-6k. **The new app:** `brew install node`, then `uv run masterbench app`. The first start
-   runs `npm ci` and a build (a minute or so); later starts rebuild only after a pull that
+6k. **The new app:** `brew install node`, then `uv run masterbench ui`. If it does not come up
+   or misbehaves in Safari, `uv run masterbench ui --classic` is the old UI. The first
+   start runs `npm ci` and a build (a minute or so); later starts rebuild only after a pull that
    changed `web/`. Check it in Safari: the fonts, the Night and Day themes, the calibration
    noise, the install check in Settings, and whether a break notification appears.
 6l. **The new Master screen by ear:** drop a real bounce on it and master it. Listen for

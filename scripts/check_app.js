@@ -2,8 +2,8 @@
 // is remembered, the install check reports progress and a result, the session readout
 // answers to Settings, and the page asks nothing of any other host.
 //
-//   MASTERBENCH_HOME=$(mktemp -d) uv run masterbench app --no-browser --port 7861 &
-//   node scripts/check_app.js http://127.0.0.1:7861 [screenshot-folder]
+//   MASTERBENCH_HOME=$(mktemp -d) uv run masterbench ui --no-browser &
+//   node scripts/check_app.js http://127.0.0.1:7860 [screenshot-folder]
 //
 // Start the app fresh for each run: the check expects a new listening session.
 // Requires Node with Playwright and its Chromium.

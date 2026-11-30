@@ -137,6 +137,11 @@ export function VocalMix() {
   const [target, setTarget] = useState<number | null>(null)
   const [notes, setNotes] = useState(false)
   const [intent, setIntent] = useState('')
+  const [placement, setPlacement] = useState('tucked')
+  const [ride, setRide] = useState(6)
+  const [dip, setDip] = useState(3)
+  const [duck, setDuck] = useState(0)
+  const [byCurve, setByCurve] = useState(false)
 
   useEffect(() => {
     api.get<MixChoices>('/api/vocal/mix/choices').then(setChoices, () => undefined)
@@ -157,6 +162,11 @@ export function VocalMix() {
     if (genre) form.set('genre', genre)
     form.set('chain', chosen)
     if (target !== null) form.set('target_db', String(target))
+    form.set('adlib_preset', placement)
+    form.set('max_ride_db', String(ride))
+    form.set('carve_db', String(dip))
+    form.set('duck_db', String(duck))
+    form.set('by_curve', String(byCurve))
     form.set('notes', String(notes))
     form.set('intent', intent)
     job.start(() => api.post<Job<VocalMixView>>('/api/vocal/mix', form))
@@ -246,6 +256,44 @@ export function VocalMix() {
               {target === null ? `The usual place${genre ? ` for ${genre}` : ''}.` : 'Set by hand.'} Higher puts the vocal further forward.
             </span>
           </label>
+          <details className={styles.more}>
+            <summary>More: rider range, room in the beat, ad-libs</summary>
+            <label className={styles.field}>
+              <span className={styles.slider}>
+                <span className="label">How far the rider may move</span>
+                <span className="mono">{ride.toFixed(1)} dB</span>
+              </span>
+              <input type="range" min={0} max={12} step={0.5} value={ride} onChange={(event) => setRide(Number(event.target.value))} />
+              <span className="small muted">Either side of the fader. A section that needs more is left short and says so.</span>
+            </label>
+            <label className={styles.field}>
+              <span className={styles.slider}>
+                <span className="label">Dip in the beat under the vocal</span>
+                <span className="mono">{dip.toFixed(1)} dB</span>
+              </span>
+              <input type="range" min={0} max={6} step={0.5} value={dip} onChange={(event) => setDip(Number(event.target.value))} />
+              <span className="small muted">Between 1 and 4 kHz, only while the vocal is singing. 0 leaves the beat alone.</span>
+            </label>
+            <label className={styles.field}>
+              <span className={styles.slider}>
+                <span className="label">Duck the whole beat in the hooks</span>
+                <span className="mono">{duck.toFixed(1)} dB</span>
+              </span>
+              <input type="range" min={0} max={6} step={0.5} value={duck} onChange={(event) => setDuck(Number(event.target.value))} />
+            </label>
+            <label className={styles.field}>
+              <span className="label">Where ad-libs sit</span>
+              <select value={placement} onChange={(event) => setPlacement(event.target.value)}>
+                {(choices?.adlib_presets ?? ['tucked']).map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.check}>
+              <input type="checkbox" checked={byCurve} onChange={(event) => setByCurve(event.target.checked)} />
+              Master toward the genre's curve, not a reference
+            </label>
+          </details>
           <label className={styles.check}>
             <input type="checkbox" checked={notes} onChange={(event) => setNotes(event.target.checked)} />
             Ask Claude for mix notes too (numbers only)

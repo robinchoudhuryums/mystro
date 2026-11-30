@@ -45,7 +45,7 @@ from masterbench.errors import ENGINE_ERRORS
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 NOT_BUILT = (
     "<!doctype html><title>MasterBench</title>"
-    "<p>The app's front end has not been built. Run <code>masterbench app</code>, "
+    "<p>The app's front end has not been built. Run <code>masterbench ui</code>, "
     "or <code>npm run build</code> in <code>web/</code>.</p>"
 )
 
@@ -145,7 +145,7 @@ def serve(
     browser: bool = True,
 ) -> None:
     """Serve on localhost only."""
-    port = port or settings.app_port
+    port = port or settings.ui_port
     app = create_app(paths, settings, dist)
     if browser:
         webbrowser.open(f"http://127.0.0.1:{port}/")

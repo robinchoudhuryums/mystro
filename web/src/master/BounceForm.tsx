@@ -2,7 +2,8 @@ import { useId, useState } from 'react'
 import type { DragEvent } from 'react'
 import { api } from '../api/client'
 import type { JobHandle } from '../api/jobs'
-import type { GenreChoice, Job, MasterChoices, RunRow, RunStarted } from '../api/types'
+import { useJob } from '../api/jobs'
+import type { GenreChoice, Job, MasterChoices, ReferenceSuggestion, RunRow, RunStarted } from '../api/types'
 import { Button } from '../ui/Button'
 import { Progress } from '../ui/Progress'
 import styles from './BounceForm.module.css'
@@ -42,6 +43,7 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
   const [ceiling, setCeiling] = useState(String(choices.targets.true_peak_dbtp))
   const [pre, setPre] = useState('')
   const [post, setPost] = useState('')
+  const suggest = useJob<{ suggestions: ReferenceSuggestion[] }>()
 
   const current = choices.genres.find((option) => option.name === genre)
   const references = current?.references ?? []
@@ -66,6 +68,15 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
     }
     job.start(() => api.post<Job<RunStarted>>(`/api/${action}`, form))
   }
+
+  const source = () => {
+    const form = new FormData()
+    if (file) form.set('file', file)
+    else form.set('run_id', runId)
+    form.set('genre', genre)
+    return form
+  }
+  const suggested = suggest.job?.result?.suggestions
 
   const onDrop = (event: DragEvent<HTMLLabelElement>) => {
     event.preventDefault()
@@ -168,6 +179,35 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
           </span>
         )}
       </label>
+
+      {references.length > 1 && (
+        <div className={styles.suggest}>
+          <div>
+            <Button
+              disabled={!hasSource || suggest.busy || job.busy}
+              onClick={() => suggest.start(() => api.post<Job<{ suggestions: ReferenceSuggestion[] }>>('/api/master/suggest', source()))}
+            >
+              Suggest references for this bounce
+            </Button>
+          </div>
+          {suggest.busy && <Progress job={suggest.job} />}
+          {suggest.error && <p role="alert">{suggest.error}</p>}
+          {suggested && (
+            <ul>
+              {suggested.map((found) => (
+                <li key={found.spec}>
+                  <button type="button" aria-pressed={reference === found.spec} onClick={() => setChosen({ ...chosen, [genre]: found.spec })}>
+                    <span className={styles.suggestName}>{found.name}</span>
+                    <span className="small muted">
+                      {found.why}, similarity {found.similarity.toFixed(2)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <details className={styles.more}>
         <summary>More options</summary>

@@ -123,7 +123,7 @@ every 4 subsystem cycles
 ### Regression Scenarios
 S1 | Master a bounce in the new app | Subsystem: App Front End: Master & Player
   Steps:
-    - uv run masterbench app
+    - uv run masterbench ui
     - Drop a WAV on the Master screen, keep the default genre and reference, press Master
   Expected: progress stages appear; the result opens with Mix, Master and Reference in the player and a loudness panel near the target
 S2 | Compare by ear at one level | Subsystem: App Front End: Master & Player
@@ -138,7 +138,7 @@ S3 | Shell and Settings look right in both themes | Subsystem: App Front End: Sh
   Expected: text is readable in both themes; the check ends with a result; nothing scrolls sideways
 S4 | The old app still opens | Subsystem: Gradio UI
   Steps:
-    - uv run masterbench ui
+    - uv run masterbench ui --classic
     - Open each tab once
   Expected: every tab renders without an error banner
 S5 | Master from the command line | Subsystem: Interfaces
@@ -162,4 +162,4 @@ S8 | Library and Settings changes stick | Subsystem: App Front End: Run Screens
   Expected: the reference list, default and curve update without a reload; the new target is still there after one
 
 ### Frozen Subsystems
-- Gradio UI — being replaced by App API and the two App Front End subsystems (Phase 10); unfreeze if Phase 10 is abandoned or a bug in it blocks real use before the new app reaches parity; deleted in slice 10f
+- Gradio UI — replaced by App API and the App Front End subsystems; since 2026-11-30 it is only reachable as `masterbench ui --classic`, kept as a fallback until the new app has run on the Mac; unfreeze only if the new app cannot be used there; to be deleted at the end of slice 10f

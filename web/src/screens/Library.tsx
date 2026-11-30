@@ -185,9 +185,9 @@ function Chains({ page, onChanged }: { page: LibraryPage; onChanged: () => void 
       onChanged()
     }, fail)
   }
-  const capture = (path: string) => {
+  const capture = (path: string, pluginName?: string) => {
     setError(null)
-    api.post<{ toml: string }>('/api/library/plugins/capture', { toml, path }).then((found) => {
+    api.post<{ toml: string }>('/api/library/plugins/capture', { toml, path, plugin_name: pluginName ?? null }).then((found) => {
       setToml(found.toml)
       setSaid('Added with its current settings. Save the chain to keep it.')
     }, fail)
@@ -230,9 +230,19 @@ function Chains({ page, onChanged }: { page: LibraryPage; onChanged: () => void 
           {plugins.map((plugin) => (
             <li key={plugin.path}>
               <span>
-                <span className={ui.strong}>{plugin.names.join(', ') || plugin.path.split('/').pop()}</span> <span className="mono small muted">{plugin.format}</span>
+                <span className={ui.strong}>{plugin.names.length === 1 ? plugin.names[0] : plugin.path.split('/').pop()}</span> <span className="mono small muted">{plugin.format}</span>
               </span>
-              <Button onClick={() => capture(plugin.path)}>Add to this chain</Button>
+              {plugin.names.length > 1 ? (
+                <span className={ui.actions}>
+                  {plugin.names.map((inner) => (
+                    <Button key={inner} aria-label={`Add ${inner} to this chain`} onClick={() => capture(plugin.path, inner)}>
+                      Add {inner}
+                    </Button>
+                  ))}
+                </span>
+              ) : (
+                <Button onClick={() => capture(plugin.path)}>Add to this chain</Button>
+              )}
             </li>
           ))}
         </ul>

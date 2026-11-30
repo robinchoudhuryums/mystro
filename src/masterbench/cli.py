@@ -270,20 +270,18 @@ def watch(
 def ui(
     port: Annotated[int | None, typer.Option(help="Port on 127.0.0.1.")] = None,
     browser: Annotated[bool, typer.Option(help="Open the browser.")] = True,
-) -> None:
-    """Launch the local web UI."""
-    from masterbench.ui.app import launch
-
-    launch(config.get_paths(), config.load_settings(), port, browser)
-
-
-@app.command(name="app")
-def web_app(
-    port: Annotated[int | None, typer.Option(help="Port on 127.0.0.1.")] = None,
-    browser: Annotated[bool, typer.Option(help="Open the browser.")] = True,
     build: Annotated[bool, typer.Option(help="Rebuild the front end if it changed.")] = True,
+    classic: Annotated[
+        bool, typer.Option("--classic", help="Open the old Gradio UI instead.")
+    ] = False,
 ) -> None:
-    """Launch the new app (in progress; `ui` is still the complete one)."""
+    """Launch the app in the browser."""
+    paths, settings = config.get_paths(), config.load_settings()
+    if classic:
+        from masterbench.ui.app import launch
+
+        launch(paths, settings, port or settings.ui_port + 1, browser)
+        return
     from masterbench.api import frontend
     from masterbench.api.app import serve
 
@@ -291,7 +289,7 @@ def web_app(
         dist = frontend.ready(build)
     except frontend.FrontendError as exc:
         raise _fail(exc) from exc
-    serve(config.get_paths(), config.load_settings(), dist, port, browser)
+    serve(paths, settings, dist, port, browser)
 
 
 @ref_app.command("add")

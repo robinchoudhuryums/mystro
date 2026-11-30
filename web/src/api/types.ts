@@ -156,6 +156,13 @@ export interface RunStarted {
   run_id: string
 }
 
+export interface ReferenceSuggestion {
+  spec: string
+  name: string
+  why: string
+  similarity: number
+}
+
 export interface RunHead {
   id: string
   track: string
@@ -375,6 +382,8 @@ export interface VocalOverview {
   presets: TuningPresetView[]
   default_preset: string
   engines: string[]
+  /** Scale kinds a vocal can be tuned to, besides the one its key implies. */
+  scales: string[]
 }
 
 export interface NoteView {

@@ -6,8 +6,8 @@
 //   uv run masterbench ref add $MASTERBENCH_HOME/fx/reference.wav --genre hip-hop
 //   uv run masterbench master $MASTERBENCH_HOME/fx/loop.wav --genre hip-hop
 //   uv run masterbench master $MASTERBENCH_HOME/fx/loop.wav --genre hip-hop --lufs -10
-//   uv run masterbench app --no-browser --port 7861 &
-//   node scripts/check_screens.js http://127.0.0.1:7861 [screenshot-folder]
+//   uv run masterbench ui --no-browser &
+//   node scripts/check_screens.js http://127.0.0.1:7860 [screenshot-folder]
 //
 // Nothing is sent to Claude: the notes step stops at the preview.
 // Requires Node with Playwright and its Chromium.

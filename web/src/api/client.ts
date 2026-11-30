@@ -20,7 +20,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'MasterBench is not answering. Is `masterbench app` still running?')
+    throw new ApiError(0, 'MasterBench is not answering. Is `masterbench ui` still running?')
   }
   if (!response.ok) {
     const detail = await response

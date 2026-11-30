@@ -21,14 +21,11 @@ xcode-select --install
 ```
 
 ```bash
-brew install uv ffmpeg libsndfile rubberband
+brew install uv ffmpeg libsndfile rubberband node
 ```
 
-For the new app (in progress, see below) also:
-
-```bash
-brew install node
-```
+Node builds the app's front end the first time `masterbench ui` runs, and again after a
+pull that changes `web/`.
 
 ```bash
 uv sync
@@ -304,23 +301,23 @@ lufs_i = -11.0
 true_peak_dbtp = -1.0
 ```
 
-## The new app
+## The app
 
-A new front end over the same engine, with all ten sections: Master, Compare, Analyze,
-Stems, Vocal, Batch, Release, Progress, Library and Settings. It has been built and checked
-on generated audio in a headless browser only; until it has been used on the Mac,
-`masterbench ui` stays the default and nothing has been removed from it.
+`masterbench ui` opens the app: ten sections (Master, Compare, Analyze, Stems, Vocal, Batch,
+Release, Progress, Library, Settings) over the engine. It has been built and checked on
+generated audio in a headless browser only, not yet on a Mac or in Safari. The UI it
+replaced is still there as a fallback:
 
 ```bash
-uv run masterbench app
+uv run masterbench ui --classic
 ```
 
-It serves on `127.0.0.1:7861` and rebuilds the front end first when `web/` has changed
+The app serves on `127.0.0.1:7860` and rebuilds its front end first when `web/` has changed
 (`--no-build` skips that). To work on the front end with hot reload, run the API and Vite
 side by side:
 
 ```bash
-uv run masterbench app --no-build --no-browser
+uv run masterbench ui --no-build --no-browser
 ```
 
 ```bash

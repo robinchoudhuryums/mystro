@@ -12,7 +12,7 @@ from masterbench.config import Paths, Settings
 from masterbench.index import open_index
 from masterbench.references.library import Reference
 
-HOME = "http://127.0.0.1:7861"
+HOME = "http://127.0.0.1:7860"
 
 
 @pytest.fixture
@@ -160,3 +160,21 @@ def test_a_failed_master_says_why_and_leaves_no_upload(
     assert failed["state"] == "failed" and "missing" in failed["error"]
     assert not failed["error"].startswith("Unexpected")
     assert not any((paths.root / "uploads").iterdir())
+
+
+def test_references_are_suggested_for_a_bounce(
+    client: TestClient, paths: Paths, reference: Reference, fx: dict[str, Path]
+) -> None:
+    done = finish(
+        client,
+        client.post("/api/master/suggest", files=upload(fx["loop"]), data={"genre": "hip-hop"}),
+    )
+    assert done["state"] == "done", done
+    found = done["result"]["suggestions"]
+    assert [(s["spec"], s["name"]) for s in found] == [(reference.spec, reference.name)]
+    assert found[0]["why"] and -1 <= found[0]["similarity"] <= 1
+    assert not any((paths.root / "uploads").iterdir())
+    assert client.post("/api/master/suggest", files=upload(fx["loop"])).status_code == 422
+    none = client.post("/api/master/suggest", files=upload(fx["loop"]), data={"genre": "house"})
+    assert none.status_code == 422 and "no references in house" in none.json()["detail"]
+    assert client.post("/api/master/suggest", data={"genre": "hip-hop"}).status_code == 422

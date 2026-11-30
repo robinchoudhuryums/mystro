@@ -18,7 +18,7 @@ from masterbench.api.context import Context
 from masterbench.api.jobs import DONE, FAILED, QUEUED, RUNNING, JobRunner
 from masterbench.config import Paths, Settings
 
-HOME = "http://127.0.0.1:7861"
+HOME = "http://127.0.0.1:7860"
 
 
 @pytest.fixture

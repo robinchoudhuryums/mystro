@@ -18,7 +18,7 @@ from masterbench.notes import mix_notes
 from masterbench.references.library import Reference
 from test_notes import REPLY
 
-HOME = "http://127.0.0.1:7861"
+HOME = "http://127.0.0.1:7860"
 
 
 @pytest.fixture

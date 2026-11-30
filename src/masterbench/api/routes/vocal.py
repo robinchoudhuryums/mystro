@@ -17,7 +17,7 @@ from masterbench.master import pipeline
 from masterbench.notes import mix_notes
 from masterbench.references import library
 from masterbench.stems import separate
-from masterbench.vocal import mix_assistant, presets, tuning, workflow
+from masterbench.vocal import mix_assistant, presets, scales, tuning, workflow
 from masterbench.vocal.mix_assistant import MixOptions, VocalMix
 from masterbench.vocal.tuning import NoteEdit, TuningSettings
 from masterbench.vocal.workflow import Tuned, VocalSource
@@ -124,6 +124,7 @@ def overview(ctx: Ctx) -> dict[str, Any]:
         "presets": preset_views(ctx),
         "default_preset": presets.DEFAULT,
         "engines": list(tuning.ENGINES),
+        "scales": list(scales.SCALES),
     }
 
 

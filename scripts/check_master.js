@@ -5,8 +5,9 @@
 //   export MASTERBENCH_HOME=$(mktemp -d)
 //   uv run masterbench fixtures $MASTERBENCH_HOME/fx
 //   uv run masterbench ref add $MASTERBENCH_HOME/fx/reference.wav --genre hip-hop
-//   uv run masterbench app --no-browser --port 7861 &
-//   node scripts/check_master.js http://127.0.0.1:7861 $MASTERBENCH_HOME/fx/loop.wav [screenshot-folder]
+//   (add a second reference to the genre to exercise the suggestions as well)
+//   uv run masterbench ui --no-browser &
+//   node scripts/check_master.js http://127.0.0.1:7860 $MASTERBENCH_HOME/fx/loop.wav [screenshot-folder]
 //
 // Requires Node with Playwright and its Chromium.
 
@@ -62,6 +63,16 @@ const check = (ok, message) => {
   check(await page.getByRole("button", { name: "hip-hop" }).getAttribute("aria-pressed") === "true", "the default genre is chosen");
   const reference = await page.getByLabel("Match it to").inputValue();
   check(reference.startsWith("hip-hop/"), `a reference is preselected: ${reference}`);
+  // With two or more references in the genre, the form offers to rank them for this bounce.
+  const suggest = page.getByRole("button", { name: "Suggest references for this bounce" });
+  if (await suggest.count()) {
+    await suggest.click();
+    const first = page.getByRole("button", { name: /similarity -?\d\.\d\d$/ }).first();
+    await first.waitFor({ timeout: 60000 });
+    await first.click();
+    const picked = await page.getByLabel("Match it to").inputValue();
+    check(picked.startsWith("hip-hop/") && (await first.getAttribute("aria-pressed")) === "true", `a suggested reference can be chosen: ${picked}`);
+  }
   await page.getByRole("button", { name: "Master", exact: true }).click();
   const progress = page.getByRole("status");
   await progress.waitFor({ timeout: 10000 });
