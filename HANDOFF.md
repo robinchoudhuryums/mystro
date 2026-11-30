@@ -73,6 +73,9 @@ edited in place below and marked *[P0]*):
   which `/setup-cycle` produces. It was written on 2026-11-30, part-way through Phase 10;
   the new app is now complete and the default, so re-run `/setup-cycle` once Gradio is
   removed.
+- *[P10]* `main` holds finished work from 2026-11-30 and changes reach it by pull request.
+  `.github/workflows/ci.yml` runs lint, types and both test suites on Linux for each one;
+  the browser checks and the Mac are outside it (`NOTES.md`, "Branches and CI").
 
 **Decisions made in Phase 6** (marked *[P6]* below):
 - Mixes get the full analysis (key, tempo, sections, detectors, low end); references get

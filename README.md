@@ -367,6 +367,10 @@ third-party libraries.
 `verify_stack.py` exercises every library on generated audio and downloads one separation
 model (about 65 MB) the first time.
 
+GitHub runs the same Python and front-end checks on every pull request and on each push to
+`main` (`.github/workflows/ci.yml`), on Linux. It does not run the browser checks, and it
+says nothing about the Mac.
+
 ## Layout
 
 ```
@@ -410,6 +414,7 @@ scripts/check_screens.js  browser check of the new app's Compare and Analyze scr
 scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens
 scripts/check_rest.js     browser check of Library, Batch, Release, Progress and Settings
 quick_action/             Finder Quick Action script and install steps
+.github/workflows/ci.yml  the checks GitHub runs on pull requests and on main
 .claude/commands/         cycle workflow slash commands (from claude-workflow-tools)
 tests/                    generated fixtures only; no audio is committed
 ```
