@@ -10,21 +10,30 @@ import { ranked } from './words'
 const SHOWN = 6
 const METER = { low: -24, high: -6, segments: 36 }
 
-export function Findings({ findings, player }: { findings: Finding[]; player: Player }) {
+interface FindingsProps {
+  findings: Finding[]
+  /** With a player, findings that point at a moment get a button that jumps there. */
+  player?: Player
+  /** How many to list before saying how many more there are. */
+  limit?: number
+}
+
+export function Findings({ findings, player, limit = SHOWN }: FindingsProps) {
   const listed = ranked(findings)
   const count = `${listed.length} ${listed.length === 1 ? 'finding' : 'findings'}`
   return (
     <Panel title="Worth a listen" status={count}>
       {listed.length === 0 && <p className="muted">Nothing was flagged in the mix or the master.</p>}
       <ol className={styles.findings}>
-        {listed.slice(0, SHOWN).map((finding, index) => (
+        {listed.slice(0, limit).map((finding, index) => (
           <li key={`${finding.code}-${finding.at_s}-${finding.role}`} className={styles.finding}>
             <span className={`${styles.number} ${styles[finding.severity]}`}>{String(index + 1).padStart(2, '0')}</span>
             <span className={styles.message}>
               {finding.message}
               <span className="label"> {finding.role}</span>
             </span>
-            {finding.at_s !== null && (
+            {finding.at_s !== null && !player && <span className="mono small muted">{clock(finding.at_s)}</span>}
+            {finding.at_s !== null && player && (
               <Button mono aria-label={`Jump to ${clock(finding.at_s)}`} onClick={() => player.seek(finding.at_s ?? 0)}>
                 {clock(finding.at_s)}
               </Button>
@@ -32,7 +41,7 @@ export function Findings({ findings, player }: { findings: Finding[]; player: Pl
           </li>
         ))}
       </ol>
-      {listed.length > SHOWN && <p className="small muted">And {listed.length - SHOWN} more, in Analyze once it is moved here.</p>}
+      {listed.length > limit && <p className="small muted">And {listed.length - limit} more, in Analyze.</p>}
     </Panel>
   )
 }

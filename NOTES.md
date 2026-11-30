@@ -639,6 +639,32 @@ Known gaps:
 - "Save a copy" downloads through the browser. "Show in Finder" would suit a local app
   better and needs a small route that runs `open -R`.
 
+## Phase 10c: Compare and Analyze (2026-11-30)
+
+### Findings
+
+- **`@app.exception_handler(Exception)` is not a catch-all for expected errors.** Starlette
+  treats a handler for bare `Exception` as the 500 handler and still re-raises, so the
+  engine's deliberate errors were crashing requests. They are registered class by class.
+  Jobs were never affected: the job runner catches them itself.
+- **Matching to the quietest version makes a long list quiet.** With a phone-speaker
+  simulation at -23 LUFS in the list, the master plays 13 dB down. That is the rule the old
+  player had (nothing is ever boosted, so nothing clips), and each row now says what it is
+  played at, but it means turning the monitors up for that comparison.
+- **Speaker simulations can come out louder than the master** (the car profile measured
+  -6.3 LUFS from a -10 master on the fixture, because it lifts the bass). Matching hides
+  this while listening; the number is shown.
+- Timestamps in labels are converted to the machine's local time on the server, which is
+  right only because the browser is on the same machine.
+
+### Known gaps
+
+- Adding or removing a version reloads and decodes every version again.
+- The Analyze chart clamps at 60 dB below its top, so a very dull file shows a flat line
+  along the bottom where it has no highs.
+- The fresh-ears "check it blind now" button opens the comparison; starting the blind test
+  is still a second click.
+
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
@@ -701,6 +727,10 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    clicks when switching version, check that matching holds the level, try a blind test,
    and watch memory in Activity Monitor with a full-length track. `scripts/check_master.js`
    has the steps to run the browser check against your own file.
+6m. **Compare and Analyze by ear and eye:** add another master, the encoded versions and
+   the speaker simulations to one comparison and switch between them; check the tonal
+   balance chart against what you hear; and make the first real mix-notes request from the
+   Analyze screen (preview first, then send), which is also the first live call to Claude.
 7. **Phase 2 by ear:** the A/B/C player in Safari or Chrome (switching, loops, blind mode).
 8. **Phase 1 on a real Logic bounce:** master it from the UI, listen to the limiter on
    808-heavy material, and drop a bounce into `~/MasterBench/Inbox/<genre>/` while

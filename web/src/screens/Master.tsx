@@ -8,6 +8,7 @@ import { FilesPanel, Findings, LoudnessPanel, ReferencePanel } from '../master/p
 import { ago, lede, meta } from '../master/words'
 import { PlayerPanel } from '../player/PlayerPanel'
 import { usePlayer } from '../player/usePlayer'
+import { remember } from '../run/currentRun'
 import { Panel } from '../ui/Panel'
 import { ScreenHeader } from '../ui/ScreenHeader'
 import styles from './Master.module.css'
@@ -113,6 +114,7 @@ export function Master() {
     api.get<MasterChoices>('/api/master/choices').then((found) => current && setChoices(found), () => undefined)
     api.get<RunRow[]>('/api/runs').then((found) => current && setRecent(found), () => undefined)
     if (runId) {
+      remember(runId)
       api.get<RunView>(`/api/runs/${runId}`).then(
         (run) => current && setLoaded({ id: runId, run, error: null }),
         (reason: unknown) => current && setLoaded({ id: runId, run: null, error: message(reason) }),

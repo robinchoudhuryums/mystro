@@ -14,15 +14,25 @@ interface Props {
   /** The track's slug: where a blind test is filed. */
   track: string
   sections: SectionView[]
+  /** `list` stacks the versions with what each is played at; for more than a few. */
+  layout?: 'row' | 'list'
+  /** Offer loop points at the playhead, as well as looping a section. */
+  freeLoop?: boolean
 }
 
 const TONE: Record<string, string> = { hook: styles.hook, verse: styles.verse }
 const DIGIT_TONE = [styles.digitInfo, '', styles.digitRef]
 
-function Versions({ player, state }: { player: Player; state: PlayerState }) {
+function played(gain: number): string {
+  const db = 20 * Math.log10(gain)
+  return Math.abs(db) < 0.05 ? 'as it is' : `played ${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
+}
+
+function Versions({ player, state, layout }: { player: Player; state: PlayerState; layout: 'row' | 'list' }) {
   const { sources, active, blind } = state
+  const list = layout === 'list'
   return (
-    <div role="group" aria-label="Version" className={styles.versions}>
+    <div role="group" aria-label="Version" className={list ? styles.versionList : styles.versions}>
       {player.order().map((index, slot) => {
         const source = sources[index]
         const hidden = blind !== null && !blind.revealed
@@ -32,12 +42,17 @@ function Versions({ player, state }: { player: Player; state: PlayerState }) {
             key={source.id}
             type="button"
             aria-pressed={index === active}
-            className={styles.version}
+            className={list ? styles.versionRow : styles.version}
             onClick={() => player.select(index)}
           >
             <span className={blind ? undefined : DIGIT_TONE[slot]}>{slot + 1}</span>
-            {name}
-            {!blind && <span>{source.lufs.toFixed(1)}</span>}
+            <span className={styles.versionName}>{name}</span>
+            {!blind && (
+              <span>
+                {source.lufs.toFixed(1)}
+                {list && ` LUFS, ${played(player.gain(index))}`}
+              </span>
+            )}
           </button>
         )
       })}
@@ -88,7 +103,7 @@ function BlindTest({ player, state, track }: { player: Player; state: PlayerStat
   )
 }
 
-export function PlayerPanel({ player, state, track, sections }: Props) {
+export function PlayerPanel({ player, state, track, sections, layout = 'row', freeLoop = false }: Props) {
   const position = usePosition(player, state)
   const { duration, loop, blind, status } = state
   const ready = status === 'ready'
@@ -100,7 +115,7 @@ export function PlayerPanel({ player, state, track, sections }: Props) {
   return (
     <div className={styles.player}>
       <div className={styles.top}>
-        <Versions player={player} state={state} />
+        <Versions player={player} state={state} layout={layout} />
         <div className={styles.toggles}>
           <Button
             mono
@@ -179,9 +194,29 @@ export function PlayerPanel({ player, state, track, sections }: Props) {
             {looped ? `Looping ${looped.label}` : `Loop ${current.label}`}
           </Button>
         )}
+        {freeLoop && ready && (
+          <div role="group" aria-label="Loop" className={styles.loop}>
+            <Button mono onClick={() => player.setLoop(position, loop ? loop[1] : null)}>
+              Loop from here
+            </Button>
+            <Button mono onClick={() => player.setLoop(loop ? loop[0] : 0, position)}>
+              Loop to here
+            </Button>
+            {loop && (
+              <Button mono onClick={() => player.setLoop(null, null)}>
+                Clear loop
+              </Button>
+            )}
+          </div>
+        )}
+        {loop && !looped && (
+          <div className="label">
+            Looping {clock(loop[0])} to {clock(loop[1])}
+          </div>
+        )}
         {ready && (
           <div className={`label ${styles.hint}`}>
-            Keys 1 to {state.sources.length} switch version / Space plays
+            Keys 1 to {Math.min(9, state.sources.length)} switch version / Space plays
           </div>
         )}
       </div>

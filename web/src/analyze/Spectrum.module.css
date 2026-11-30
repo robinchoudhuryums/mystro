@@ -1,0 +1,175 @@
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend i {
+  display: block;
+  width: 18px;
+  height: 3px;
+}
+
+.keyMix {
+  background: var(--mark);
+}
+
+.keyMaster {
+  background: var(--text);
+}
+
+.keyReference {
+  background: var(--ref);
+}
+
+.legend .keyRange {
+  height: 12px;
+  background: var(--verse);
+  border: 1px solid var(--verse-mark);
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  height: 240px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.plot path,
+.plot line {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.plot .range {
+  fill: var(--verse);
+  stroke: none;
+}
+
+.median {
+  stroke: var(--verse-mark);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.reference {
+  stroke: var(--ref);
+  stroke-width: 1.5;
+}
+
+.master {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.mix {
+  stroke: var(--mark);
+  stroke-width: 2;
+}
+
+.axis {
+  position: relative;
+  height: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.axis span:first-child {
+  transform: none;
+}
+
+.axis span:last-child {
+  transform: translateX(-100%);
+}
+
+.bands {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.bands caption {
+  padding-bottom: 8px;
+  text-align: left;
+}
+
+.bands th,
+.bands td {
+  padding: 8px 6px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+}
+
+.bands thead th {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bands th:first-child {
+  text-align: left;
+  color: var(--muted);
+}
+
+.bands .out {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.flagged {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flagged li {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--hook-mark);
+  background: var(--hook);
+  color: var(--hook-ink);
+  font-weight: 500;
+}
+
+@media (max-width: 620px) {
+  .bands {
+    font-size: 11px;
+  }
+
+  .bands th,
+  .bands td {
+    padding: 6px 2px;
+  }
+}

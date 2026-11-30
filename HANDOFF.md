@@ -6,8 +6,8 @@
 **Status:** All ten phases (0 to 9) are built and tested on generated fixtures (2026-11-25). Nothing has been run on Robin's Mac, on real music, with his plugins or against the live Anthropic API; `NOTES.md` lists what to check there, and each phase below says what is unverified.
 
 **In progress: Phase 10** (approved by Robin 2026-11-29), a new front end in the design he
-chose, over the unchanged engine. Slices 10a (foundation) and 10b (Master and the
-player) are done; 10c (Compare and Analyze) is next. See section 7. `masterbench ui` (Gradio) is still the complete app.
+chose, over the unchanged engine. Slices 10a (foundation), 10b (Master and the
+player) and 10c (Compare and Analyze) are done; 10d (Stems and Vocal) is next. See section 7. `masterbench ui` (Gradio) is still the complete app.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -696,7 +696,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **One click, as far as it can be shown here:** `masterbench vocal mix vocal.wav beat.wav` and the Vocal Mix sub-tab's single button both produce a mastered file at -14 LUFS and -1 dBTP with the full analysis, in 22 s for a 69 s song. With notes requested, the request is built by the real SDK and answered by the test stand-in, and includes the vocal mix's numbers. **No live API call has been made**, in this phase or any other.
 - **What that does not show:** nobody has listened to any of it. The chain presets and genre targets are invented starting points. The corrective EQ acts on whatever the resonance detector reports, and on the synthetic vocal that was one of its formants; on a real voice it may cut something that belongs there (set `corrective_eq = false` in a chain of your own to turn it off). The rider works from levels, so it will lift a quiet breath or a deliberately soft line toward the target like anything else.
 
-**Phase 10: App front end in the "F1 Instrument" design — IN PROGRESS (approved 2026-11-29); 10a and 10b done, 10c next**
+**Phase 10: App front end in the "F1 Instrument" design — IN PROGRESS (approved 2026-11-29); 10a to 10c done, 10d next**
 
 *Why:* Robin chose a design for the app (Claude Design canvas "MasterBench UI", page "App screens", <https://claude.ai/artifact/VbPi6ftQfDBwx733XNyJDW>; mock-ups only, never rendered or checked). Gradio cannot be restyled into it. The engine, CLI, watch folder and MCP server stay as they are; this phase replaces the UI layer only.
 
@@ -742,6 +742,13 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **What exists:** `POST /api/master` and `/api/analyze` (an upload, or a bounce an earlier run brought in), `GET /api/master/choices`, `/api/runs`, `/api/runs/{id}`, `POST /api/blind-tests`; `masterbench/views.py` (the MCP server's summaries, now shared); the player engine in TypeScript with the old one's behaviour; the Master screen: start view, progress, result with the player, "worth a listen" with jumps, loudness, reference (and what the automatic pick was chosen over), files, and "master it again".
 - **Differences from the mock-up, on purpose:** the result's side column ends with a full "master it again" form instead of a bare drop zone; "Get it ready to release" waits for the Release screen (10e); the waveform is the selected version's own, and during a blind test it stays on one neutral picture so it cannot give the answer away; space no longer plays or pauses while a button has focus, so the keyboard still works every control.
 - **Not done or not checked:** nobody has listened to it; Safari and the Mac are unchecked; the upload was tried with files of 14 s and 69 s, not a full-length 24-bit bounce (the player decodes every version into memory, as the old one does); the Inbox is not a separate list, its analyses appear under Recent like any run; loops are a section at a time, with no free loop points yet (those belong with Compare in 10c).
+
+**10c Compare and Analyze — DONE on fixtures (2026-11-30); unheard, and nothing was sent to Claude**
+- **Met:** every source the Gradio Compare tab offers can be added and played: the run's mix, master and reference, other masters of the track, the three encoder round trips, six speaker simulations and stem solos. In headless Chromium 13 versions loaded into one player and sat at one loudness (spread 0.000 LU), and a switch kept the playhead (`scripts/check_screens.js`, 22 checks). The notes preview returns the exact JSON and the cost before anything is sent, and the request that then goes out is that JSON (tested against the stand-in client); past the monthly cap it is refused with nothing sent. 24 API tests, 26 front-end tests.
+- **What exists:** `api/routes/compare.py` (the comparison page, encoder and speaker previews as jobs, the fresh-ears queue), `api/routes/analysis.py` (the analysis page, sections and key by hand, the low-end job, notes preview and send), `api/pages.py` (pieces shared by the three run screens). In `web/`: a shared "current run" that every screen follows, the Compare screen (stacked version list with what each is played at, free loop points, "after streaming", speaker notes, fresh ears) and the Analyze screen (tonal balance drawn against the reference or the genre's range, the seven bands as a table, bass tuning, song sections with hand corrections, loudness and stereo, findings, mix notes).
+- **Found while building:** a deliberate engine error raised inside a request (a mistyped key, for one) crashed the request with a 500. Each error class is now registered with the API and answers 422 with its message; a missing run or file stays 404.
+- **Differences from the mock-up, on purpose:** the blind test stays inside the player panel instead of a side panel; the bass notes in Analyze are not buttons, since that screen has no player (jump to them from Master or Compare); notes are sent in two visible steps, preview then send.
+- **Not done or not checked:** nobody has listened; Safari and the Mac are unchecked; the live notes call has still never been made; stem solos were covered by the API code path but not exercised in the browser check (the fixture run has no stems); the reference-suggestion list from the Gradio Analyze tab is not here, since the Master form's "closest reference" choice does that job.
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

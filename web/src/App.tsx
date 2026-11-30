@@ -1,5 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { Analyze } from './screens/Analyze'
 import { ComingSoon } from './screens/ComingSoon'
+import { Compare } from './screens/Compare'
 import { Master } from './screens/Master'
 import { Settings } from './screens/Settings'
 import { Shell } from './shell/Shell'
@@ -16,6 +18,8 @@ export function App() {
               <Route key={section.path} path={section.path} element={<ComingSoon section={section} />} />
             ))}
           <Route path="/" element={<Master />} />
+          <Route path="/compare" element={<Compare />} />
+          <Route path="/analyze" element={<Analyze />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Master />} />
         </Route>

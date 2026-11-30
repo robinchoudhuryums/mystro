@@ -11,6 +11,7 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from masterbench import audio_io, blind, index, views
+from masterbench.api import pages
 from masterbench.api.context import Context, Ctx
 from masterbench.api.jobs import Progress
 from masterbench.master import pipeline, presets
@@ -20,7 +21,6 @@ from masterbench.references import library, target_curve
 router = APIRouter(prefix="/api")
 
 FILE_LABELS = {"master_24": "Master, 24-bit WAV", "master_16": "Master, 16-bit WAV, dithered"}
-PAGE_ROLES = ("master", "mix")
 
 
 def choices(ctx: Context) -> dict[str, Any]:
@@ -62,24 +62,6 @@ def choices(ctx: Context) -> dict[str, Any]:
     }
 
 
-def sources(run: RunResult, ctx: Context) -> list[dict[str, Any]]:
-    """What this run puts in the player, with the loudness needed to level-match."""
-    found = [("mix", "Mix", run.mix_path)]
-    if "master_24" in run.manifest.outputs:
-        found.append(("master", "Master", run.output("master_24")))
-    if "reference" in run.reports:
-        found.append(("reference", "Reference", Path(run.reports["reference"].source_path)))
-    return [
-        {
-            "id": role,
-            "label": label,
-            "url": ctx.file_url(path),
-            "lufs": round(run.reports[role].loudness.lufs_i, 2),
-        }
-        for role, label, path in found
-    ]
-
-
 def reference_used(run: RunResult) -> dict[str, Any] | None:
     used = run.manifest.settings
     if "reference" not in used:
@@ -104,8 +86,7 @@ def run_page(run: RunResult, ctx: Context) -> dict[str, Any]:
     """One run as the Master screen shows it. The numbers come from `views.run_summary`."""
     summary = views.run_summary(run, detail=True)
     analyses = summary["analyses"]
-    mix = run.reports["mix"]
-    listed = sources(run, ctx)
+    listed = pages.sources(run, ctx)
     return {
         "id": summary["run_id"],
         "track": summary["track"],
@@ -131,22 +112,8 @@ def run_page(run: RunResult, ctx: Context) -> dict[str, Any]:
         "reference": reference_used(run),
         "sources": listed,
         "selected": "master" if any(source["id"] == "master" for source in listed) else "mix",
-        "sections": [
-            {
-                "label": part.label,
-                "kind": part.kind,
-                "start_s": part.start_s,
-                "end_s": part.end_s,
-                "lufs": round(part.lufs, 1),
-            }
-            for part in (mix.sections.items if mix.sections else [])
-        ],
-        "findings": [
-            {**flag, "role": role}
-            for role in PAGE_ROLES
-            if role in analyses
-            for flag in analyses[role]["flags"]
-        ],
+        "sections": pages.sections(run),
+        "findings": pages.findings(run),
         "files": [
             {
                 "name": name,

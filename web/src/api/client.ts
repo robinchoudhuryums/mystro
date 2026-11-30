@@ -8,7 +8,9 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
+
+async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const form = body instanceof FormData
   let response: Response
   try {
@@ -34,6 +36,8 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   /** `body` is sent as JSON, or as a form when it is a FormData (for file uploads). */
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  delete: <T>(path: string) => request<T>('DELETE', path),
 }
 
 export function message(error: unknown): string {

@@ -23,7 +23,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from masterbench import monitoring
 from masterbench.api.context import Context
 from masterbench.api.jobs import JobRunner
-from masterbench.api.routes import files, jobs, runs, session, system
+from masterbench.api.routes import analysis, compare, files, jobs, runs, session, system
 from masterbench.config import Paths, Settings
 from masterbench.errors import ENGINE_ERRORS
 
@@ -70,17 +70,18 @@ def create_app(paths: Paths, settings: Settings, dist: Path | None = None) -> Fa
     app.state.context = Context(paths, settings, runner, monitoring.start_session(paths).id)
     app.add_middleware(LocalOnly)
 
-    @app.exception_handler(LookupError)
-    async def not_found(_: Request, exc: LookupError) -> JSONResponse:
+    async def not_found(_: Request, exc: Exception) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, 404)
 
-    @app.exception_handler(Exception)
-    async def engine_error(_: Request, exc: Exception) -> JSONResponse:
-        if isinstance(exc, ENGINE_ERRORS):
-            return JSONResponse({"detail": str(exc)}, 422)
-        raise exc
+    async def refused(_: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, 422)
 
-    for routes in (system, session, jobs, runs, files):
+    # A missing run or file is "not found"; every other deliberate engine error means the
+    # request could not be carried out as asked, and its message says why.
+    for error in ENGINE_ERRORS:
+        app.add_exception_handler(error, not_found if error is LookupError else refused)
+
+    for routes in (system, session, jobs, runs, compare, analysis, files):
         app.include_router(routes.router)
 
     if dist is not None and (dist / "assets").is_dir():

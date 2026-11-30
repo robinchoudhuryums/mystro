@@ -38,6 +38,75 @@
   cursor: pointer;
 }
 
+.versionName {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* The list takes the whole row; the toggles wrap onto the next one. */
+.versionList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 100%;
+  font-size: 14px;
+}
+
+.versionRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--control);
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.versionRow > span:first-child {
+  flex: none;
+  width: 14px;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.versionRow .versionName {
+  flex: 1;
+  font-weight: 500;
+}
+
+.versionRow > span:last-child:not(.versionName) {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.versionRow:hover {
+  border-color: var(--text);
+}
+
+.versionRow[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.versionRow[aria-pressed='true'] > span,
+.versionRow[aria-pressed='true'] > span:last-child:not(.versionName) {
+  color: inherit;
+}
+
+.loop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .version:hover {
   color: var(--text);
 }
