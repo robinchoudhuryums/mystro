@@ -66,7 +66,8 @@ edited in place below and marked *[P0]*):
 - The request carries measurements and labels only: no audio, paths or hashes.
 - The repo carries Robin's cycle workflow commands in `.claude/commands/` (copied from
   `claude-workflow-tools` v1.56.0). They need a "Cycle Workflow Config" in a `CLAUDE.md`,
-  which `/setup-cycle` produces; none exists yet.
+  which `/setup-cycle` produces. It was written on 2026-11-30, part-way through Phase 10;
+  re-run `/setup-cycle` once the new app is complete and Gradio is removed.
 
 **Decisions made in Phase 6** (marked *[P6]* below):
 - Mixes get the full analysis (key, tempo, sections, detectors, low end); references get

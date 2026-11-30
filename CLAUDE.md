@@ -1,0 +1,147 @@
+# MasterBench (Mystro)
+
+A personal, local-first mastering, mix-analysis and learning workbench. Read `HANDOFF.md`
+(the plan and its decisions) and `NOTES.md` (findings, measurements, and what is still
+unverified on the Mac) before changing anything.
+
+## Standing rules
+
+- Audio never leaves the machine. The optional Claude features send numbers only.
+- Never commit audio. Tests use generated fixtures; `.gitignore` blocks audio extensions.
+- Matchering is GPLv3: this project is for personal use and is not distributed.
+- Anything that can only be checked on the Mac goes into "Still to verify on the Mac" in
+  `NOTES.md` instead of being assumed.
+
+## Commands
+
+```bash
+uv run pytest
+```
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run pyright
+```
+
+```bash
+cd web && npm run lint && npm test && npm run build
+```
+
+The Python suite takes about twenty minutes; `uv run pytest -m "not slow"` skips the test
+that drives the third-party libraries. `scripts/check_*.js` drive the apps in a headless
+browser; each file's header says how to run it.
+
+## Cycle Workflow Config
+
+Produced by `/setup-cycle` on 2026-11-30, part-way through Phase 10. Re-run it once the new
+app's remaining screens are built and the Gradio UI is removed: the file lists will have
+moved.
+
+### Test Command
+uv run pytest && (cd web && npm run lint && npm test && npm run build)
+
+### Health Dimensions
+Audio Correctness & Loudness Compliance, Analysis Accuracy, Vocal Processing Quality, Reference & Target Fidelity, Data Integrity & Reproducibility, Privacy & Local-Only Guarantees, Error Handling & Failure Clarity, Test Quality & Fixture Realism, Performance & Resource Use, Interface Parity, UI/UX & Accessibility, Learning-Loop Effectiveness, Platform & Dependency Robustness, Documentation Truthfulness & Maintainability
+
+### Horizontal (Axis B) Categories
+Silent Degradation Posture | Every fallback to a worse result is reported to the user, never hidden
+Numerical & Alignment Drift | Gain maths, resampling, dither, latency and sample alignment stay exact across stages
+Parallel Source-of-Truth Drift | Files vs index, API shapes vs TypeScript types, old vs new player, duplicated error lists, docs vs code
+Unverified-on-Target Gaps | Anything checkable only on the Mac, with real audio, plugins or the live API is listed, not assumed
+Local-Only Boundary Integrity | Every path by which data could leave the machine or an outsider could reach in is guarded and tested
+Test Coverage Quality | Tests would fail if the behaviour broke, including control cases
+
+### Subsystems
+Core & Storage:
+  pyproject.toml, .gitignore, .python-version, src/masterbench/__init__.py, src/masterbench/config.py, src/masterbench/audio_io.py, src/masterbench/projects.py, src/masterbench/db.py, src/masterbench/index.py, src/masterbench/errors.py, src/masterbench/notify.py, src/masterbench/fixtures.py, src/masterbench/migrations/__init__.py, src/masterbench/migrations/001_init.sql, src/masterbench/migrations/002_analysis_identity.sql, src/masterbench/migrations/003_timed_flags.sql, src/masterbench/migrations/004_song_shape.sql, src/masterbench/migrations/005_vocal_reports.sql, scripts/verify_stack.py, tests/conftest.py, tests/test_audio_io.py, tests/test_config.py, tests/test_db.py, tests/test_projects.py, tests/test_fixtures.py, tests/test_spike.py
+Analysis:
+  src/masterbench/analysis/__init__.py, src/masterbench/analysis/compare.py, src/masterbench/analysis/detectors.py, src/masterbench/analysis/flags.py, src/masterbench/analysis/loudness.py, src/masterbench/analysis/lowend.py, src/masterbench/analysis/musical.py, src/masterbench/analysis/report.py, src/masterbench/analysis/sections.py, src/masterbench/analysis/spectrum.py, src/masterbench/analysis/stereo.py, src/masterbench/validate.py, src/masterbench/track.py, tests/test_loudness.py, tests/test_spectrum_stereo.py, tests/test_musical.py, tests/test_sections.py, tests/test_detectors.py, tests/test_lowend.py, tests/test_track.py, tests/test_validate.py
+Mastering & Release:
+  src/masterbench/master/__init__.py, src/masterbench/master/chain.py, src/masterbench/master/curve_match.py, src/masterbench/master/limiter.py, src/masterbench/master/matchering_engine.py, src/masterbench/master/pipeline.py, src/masterbench/master/presets.py, src/masterbench/master/presets/gentle-glue.toml, src/masterbench/master/presets/streaming-safe.toml, src/masterbench/master/presets/warm.toml, src/masterbench/batch.py, src/masterbench/release/__init__.py, src/masterbench/release/versions.py, tests/test_limiter.py, tests/test_pipeline.py, tests/test_chain.py, tests/test_curves.py, tests/test_batch.py, tests/test_versions.py
+References:
+  src/masterbench/references/__init__.py, src/masterbench/references/library.py, src/masterbench/references/quality.py, src/masterbench/references/suggest.py, src/masterbench/references/target_curve.py, tests/test_references.py, tests/test_reference_quality.py, tests/test_auto_reference.py
+Stems & Previews:
+  src/masterbench/stems/__init__.py, src/masterbench/stems/rebalance.py, src/masterbench/stems/separate.py, src/masterbench/stems/stem_analysis.py, src/masterbench/stems/workflow.py, src/masterbench/preview/__init__.py, src/masterbench/preview/speakers.py, src/masterbench/preview/streaming.py, src/masterbench/preview/speakers/car.toml, src/masterbench/preview/speakers/club.toml, src/masterbench/preview/speakers/earbuds.toml, src/masterbench/preview/speakers/laptop.toml, src/masterbench/preview/speakers/mono.toml, src/masterbench/preview/speakers/phone.toml, tests/test_stems.py, tests/test_streaming.py, tests/test_speakers.py
+Vocal Tuning:
+  src/masterbench/vocal/__init__.py, src/masterbench/vocal/scales.py, src/masterbench/vocal/pitch_track.py, src/masterbench/vocal/pitch_report.py, src/masterbench/vocal/tuning.py, src/masterbench/vocal/engines.py, src/masterbench/vocal/presets.py, src/masterbench/vocal/presets/hard-tune.toml, src/masterbench/vocal/presets/natural.toml, src/masterbench/vocal/presets/tight.toml, src/masterbench/vocal/workflow.py, tests/test_pitch.py, tests/test_tuning.py, tests/test_vocal_workflow.py
+Vocal Mix Assistant:
+  src/masterbench/vocal/dynamics.py, src/masterbench/vocal/mix_assistant.py, src/masterbench/vocal/chains/aggressive.toml, src/masterbench/vocal/chains/gentle.toml, src/masterbench/vocal/chains/modern-rap.toml, tests/test_vocal_mix.py
+Learning Loop:
+  src/masterbench/notes/__init__.py, src/masterbench/notes/mix_notes.py, src/masterbench/notes/trends.py, src/masterbench/notes/prompt.md, src/masterbench/notes/trends_prompt.md, src/masterbench/progress.py, src/masterbench/monitoring.py, src/masterbench/blind.py, tests/test_notes.py, tests/test_habits.py, tests/test_progress.py, tests/test_monitoring.py
+Interfaces:
+  src/masterbench/cli.py, src/masterbench/mcp_server.py, src/masterbench/watch.py, src/masterbench/summary.py, src/masterbench/views.py, quick_action/README.md, quick_action/master-with-masterbench.sh, tests/test_cli.py, tests/test_mcp.py, tests/test_watch.py
+App API:
+  src/masterbench/api/__init__.py, src/masterbench/api/app.py, src/masterbench/api/context.py, src/masterbench/api/frontend.py, src/masterbench/api/jobs.py, src/masterbench/api/routes/__init__.py, src/masterbench/api/routes/files.py, src/masterbench/api/routes/jobs.py, src/masterbench/api/routes/runs.py, src/masterbench/api/routes/session.py, src/masterbench/api/routes/system.py, tests/test_api.py, tests/test_api_runs.py
+App Front End: Shell & Kit:
+  web/package.json, web/package-lock.json, web/vite.config.ts, web/tsconfig.json, web/tsconfig.app.json, web/tsconfig.node.json, web/.oxlintrc.json, web/.gitignore, web/index.html, web/public/favicon.svg, web/src/main.tsx, web/src/App.tsx, web/src/theme.ts, web/src/api/client.ts, web/src/api/jobs.ts, web/src/api/types.ts, web/src/shell/Nav.tsx, web/src/shell/Nav.module.css, web/src/shell/SessionProvider.tsx, web/src/shell/Shell.tsx, web/src/shell/Shell.module.css, web/src/shell/meter.ts, web/src/shell/sections.ts, web/src/shell/sessionContext.ts, web/src/styles/base.css, web/src/styles/tokens.css, web/src/ui/Button.tsx, web/src/ui/Button.module.css, web/src/ui/Panel.tsx, web/src/ui/Panel.module.css, web/src/ui/Progress.tsx, web/src/ui/Progress.module.css, web/src/ui/ScreenHeader.tsx, web/src/ui/ScreenHeader.module.css, web/src/ui/Segments.tsx, web/src/ui/Segments.module.css, web/src/screens/ComingSoon.tsx, web/src/screens/Settings.tsx, web/src/screens/Settings.module.css, web/src/__tests__/jobs.test.ts, web/src/__tests__/shell.test.tsx, scripts/check_app.js
+App Front End: Master & Player:
+  web/src/player/engine.ts, web/src/player/levels.ts, web/src/player/usePlayer.ts, web/src/player/Waveform.tsx, web/src/player/Waveform.module.css, web/src/player/PlayerPanel.tsx, web/src/player/PlayerPanel.module.css, web/src/master/BounceForm.tsx, web/src/master/BounceForm.module.css, web/src/master/panels.tsx, web/src/master/panels.module.css, web/src/master/words.ts, web/src/screens/Master.tsx, web/src/screens/Master.module.css, web/src/__tests__/player.test.ts, web/src/__tests__/master.test.ts, scripts/check_master.js
+Gradio UI:
+  src/masterbench/ui/__init__.py, src/masterbench/ui/app.py, src/masterbench/ui/vocal_tab.py, src/masterbench/ui/player.py, src/masterbench/ui/charts.py, src/masterbench/ui/ab_player.js, src/masterbench/ui/pitch_editor.js, tests/test_ui.py, scripts/check_player.js, scripts/check_vocal.js
+
+### Invariant Library
+INV-01 | No audio file is tracked in the repository; test audio is generated at test time | Subsystem: Core & Storage | Verify: `git ls-files` shows no .wav/.aif/.aiff/.flac/.mp3/.m4a/.aac/.ogg/.opus; .gitignore lists them
+INV-02 | An input bounce is copied into its project and never modified or overwritten; a different file with the same name gets a hash-suffixed name | Subsystem: Core & Storage | Verify: tests/test_projects.py::test_a_new_bounce_with_the_same_name_never_overwrites, ::test_open_project_stores_the_bounce_once
+INV-03 | JSON files on disk are the source of truth; deleting the database and reindexing restores the same index | Subsystem: Core & Storage | Verify: tests/test_pipeline.py::test_deleting_the_database_and_reindexing_restores_it; tests/test_notes.py::test_notes_are_indexed_and_survive_reindex
+INV-04 | When the data root is in a synced folder, the SQLite index lives in the local state folder, never in the data root | Subsystem: Core & Storage | Verify: tests/test_config.py::test_index_stays_local_when_the_data_root_is_synced
+INV-05 | Migrations are numbered contiguously from 1, each applied once in a transaction; a database newer than the code is refused | Subsystem: Core & Storage | Verify: tests/test_db.py::test_migrations_are_contiguous_from_one, ::test_failed_migration_rolls_back, ::test_database_newer_than_code_is_refused
+INV-06 | Tests never read or write the real machine's state folder or data-root pointer | Subsystem: Core & Storage | Verify: tests/conftest.py `isolated_state` is autouse and sets MASTERBENCH_STATE and HOME
+INV-07 | The 16-bit export is TPDF-dithered by this project's own code; Matchering's 16-bit output is not used | Subsystem: Core & Storage | Verify: tests/test_audio_io.py::test_16_bit_export_is_tpdf_dithered_and_repeatable
+INV-08 | Every master's true peak is at or under the ceiling: the project's limiter always runs last, only turns down, and links gain across channels | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_ceiling_is_never_exceeded, ::test_limiting_only_ever_turns_down; tests/test_pipeline.py::test_master_hits_the_streaming_target
+INV-09 | A loudness target needing more than 6 dB of limiting is not chased, and the shortfall is reported | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_finalize_refuses_to_crush_for_an_unreachable_target; tests/test_pipeline.py::test_louder_target_is_reported_honestly
+INV-10 | The same input, settings and library versions give the same master, and run.json records what is needed to reproduce it | Subsystem: Mastering & Release | Verify: tests/test_pipeline.py::test_same_input_and_settings_give_the_same_master, ::test_run_manifest_records_what_is_needed_to_reproduce
+INV-11 | Alternate versions get the master's processing; the set error is graded (good at -25 dB or better, warning to -15 dB, problem above) and versions are never stored as runs | Subsystem: Mastering & Release | Verify: tests/test_versions.py::test_matchering_master_is_reproduced_on_the_parts, ::test_versions_are_stored_beside_the_project
+INV-12 | Integrated loudness agrees with ffmpeg ebur128 within 0.1 LU on the fixtures | Subsystem: Analysis | Verify: tests/test_loudness.py
+INV-13 | A named reference always wins over the automatic pick; references badged poor are passed over while a sound one exists; `auto` and `default` cannot be reference names | Subsystem: References | Verify: tests/test_auto_reference.py::test_auto_specs_and_reserved_names, ::test_choice_handles_small_and_doubtful_banks, ::test_named_and_default_references_behave_as_before
+INV-14 | A stem set is equal-length float WAVs at the mix's rate and level, whether separated or imported; model weights live in the state folder, never the data root | Subsystem: Stems & Previews | Verify: tests/test_stems.py::test_separation_keeps_rate_length_and_level, ::test_logic_stems_import_as_an_aligned_set; stems/separate.py models folder uses config.state_dir()
+INV-15 | A tuned vocal has the input's length, rate, channels and start, and every sample outside the corrected voiced stretches is identical to the input; Rubber Band's latency is measured, not assumed | Subsystem: Vocal Tuning | Verify: tests/test_tuning.py::test_output_has_the_same_length_start_and_level, ::test_nothing_to_correct_returns_the_input, ::test_rubberband_latency_is_measured_not_assumed
+INV-16 | The vocal mix holds the vocal-to-instrumental level within 1 dB of target in every sung section, and its mastered result is an ordinary run that records its settings under made_from | Subsystem: Vocal Mix Assistant | Verify: tests/test_vocal_mix.py
+INV-17 | AI requests carry measurements and labels only: no audio, file paths or hashes | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_payload_is_measurements_and_labels_only
+INV-18 | No AI request is sent once it would pass the monthly cap unless forced, and a failed request stores nothing | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_monthly_cap_blocks_before_anything_is_sent, ::test_failed_requests_save_nothing
+INV-19 | The MCP server is read-only unless mcp_allow_writes is true, and reads only files under the data root or mcp_allowed_dirs | Subsystem: Interfaces | Verify: tests/test_mcp.py::test_read_only_by_default_and_limited_to_allowed_folders
+INV-20 | The watch folder only analyzes unless watch_auto_master is on, and waits for a file to stop growing before reading it | Subsystem: Interfaces | Verify: tests/test_watch.py::test_auto_master_is_opt_in_and_needs_a_default_reference, ::test_wait_until_stable_outlasts_a_chunked_write
+INV-21 | Local servers bind to 127.0.0.1 only, and the API refuses any request that names another host or carries another origin | Subsystem: App API | Verify: tests/test_api.py::test_requests_from_other_sites_and_hosts_are_refused; api/app.py `serve` and ui/app.py `launch` pass host 127.0.0.1
+INV-22 | The API serves only audio files that resolve inside the data root: no traversal, no symlink escape, no non-audio file | Subsystem: App API | Verify: tests/test_api.py::test_files_outside_the_data_root_are_refused
+INV-23 | Only lossless uploads are accepted, an upload is removed when its job ends either way, heavy jobs run one at a time in order, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked
+INV-24 | With matching on, the player turns every version down to the quietest and boosts none, and switching version neither restarts playback nor moves the playhead | Subsystem: App Front End: Master & Player | Verify: web/src/__tests__/player.test.ts ("matching turns every source down...", "switching keeps every node running..."); scripts/check_master.js
+INV-25 | The app's page makes no request to any host but its own | Subsystem: App Front End: Shell & Kit | Verify: scripts/check_app.js and scripts/check_master.js "no requests to other hosts"
+
+### Policy Configuration
+Policy threshold: 5/10
+Consecutive cycles: 2
+
+### Seams Audit Cadence
+every 4 subsystem cycles
+
+### Regression Scenarios
+S1 | Master a bounce in the new app | Subsystem: App Front End: Master & Player
+  Steps:
+    - uv run masterbench app
+    - Drop a WAV on the Master screen, keep the default genre and reference, press Master
+  Expected: progress stages appear; the result opens with Mix, Master and Reference in the player and a loudness panel near the target
+S2 | Compare by ear at one level | Subsystem: App Front End: Master & Player
+  Steps:
+    - On a result, press play, then keys 1, 2, 3
+    - Turn Match loudness off and on; run a blind test and reveal
+  Expected: no click or level jump when switching with matching on; the playhead keeps moving; the blind test saves and names the winner
+S3 | Shell and Settings look right in both themes | Subsystem: App Front End: Shell & Kit
+  Steps:
+    - Open Settings; switch Night and Day; run "Check this install"
+    - Narrow the window to phone width
+  Expected: text is readable in both themes; the check ends with a result; nothing scrolls sideways
+S4 | The old app still opens | Subsystem: Gradio UI
+  Steps:
+    - uv run masterbench ui
+    - Open each tab once
+  Expected: every tab renders without an error banner
+S5 | Master from the command line | Subsystem: Interfaces
+  Steps:
+    - uv run masterbench master FILE --genre hip-hop
+  Expected: a run summary with loudness near -14 LUFS and true peak at or under -1 dBTP; 24-bit and 16-bit files exist
+S6 | Watch folder analyzes a dropped bounce | Subsystem: Interfaces
+  Steps:
+    - uv run masterbench watch
+    - Copy a bounce into Inbox/hip-hop
+  Expected: one analysis run appears and a notification is shown; nothing is mastered unless watch_auto_master is on
+
+### Frozen Subsystems
+- Gradio UI — being replaced by App API and the two App Front End subsystems (Phase 10); unfreeze if Phase 10 is abandoned or a bug in it blocks real use before the new app reaches parity; deleted in slice 10f
