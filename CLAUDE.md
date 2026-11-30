@@ -30,6 +30,10 @@ The Python suite takes about twenty minutes; `uv run pytest -m "not slow"` skips
 that drives the third-party libraries. `scripts/check_*.js` drive the apps in a headless
 browser; each file's header says how to run it.
 
+`main` is the branch that holds finished work; changes reach it by pull request.
+`.github/workflows/ci.yml` runs the three command groups above on every pull request and on
+each push to `main`, on Linux. The browser checks are not part of it.
+
 ## Common gotchas
 
 - **Hosted plugins and threads.** Once a plugin has been hosted on a background thread, the
@@ -71,7 +75,7 @@ Test Coverage Quality | Tests would fail if the behaviour broke, including contr
 
 ### Subsystems
 Core & Storage:
-  pyproject.toml, .gitignore, .python-version, src/masterbench/__init__.py, src/masterbench/config.py, src/masterbench/audio_io.py, src/masterbench/projects.py, src/masterbench/db.py, src/masterbench/index.py, src/masterbench/errors.py, src/masterbench/notify.py, src/masterbench/fixtures.py, src/masterbench/migrations/__init__.py, src/masterbench/migrations/001_init.sql, src/masterbench/migrations/002_analysis_identity.sql, src/masterbench/migrations/003_timed_flags.sql, src/masterbench/migrations/004_song_shape.sql, src/masterbench/migrations/005_vocal_reports.sql, scripts/verify_stack.py, tests/conftest.py, tests/test_audio_io.py, tests/test_config.py, tests/test_db.py, tests/test_projects.py, tests/test_fixtures.py, tests/test_spike.py
+  pyproject.toml, .gitignore, .python-version, .github/workflows/ci.yml, src/masterbench/__init__.py, src/masterbench/config.py, src/masterbench/audio_io.py, src/masterbench/projects.py, src/masterbench/db.py, src/masterbench/index.py, src/masterbench/errors.py, src/masterbench/notify.py, src/masterbench/fixtures.py, src/masterbench/migrations/__init__.py, src/masterbench/migrations/001_init.sql, src/masterbench/migrations/002_analysis_identity.sql, src/masterbench/migrations/003_timed_flags.sql, src/masterbench/migrations/004_song_shape.sql, src/masterbench/migrations/005_vocal_reports.sql, scripts/verify_stack.py, tests/conftest.py, tests/test_audio_io.py, tests/test_config.py, tests/test_db.py, tests/test_projects.py, tests/test_fixtures.py, tests/test_spike.py
 Analysis:
   src/masterbench/analysis/__init__.py, src/masterbench/analysis/compare.py, src/masterbench/analysis/detectors.py, src/masterbench/analysis/flags.py, src/masterbench/analysis/loudness.py, src/masterbench/analysis/lowend.py, src/masterbench/analysis/musical.py, src/masterbench/analysis/report.py, src/masterbench/analysis/sections.py, src/masterbench/analysis/spectrum.py, src/masterbench/analysis/stereo.py, src/masterbench/validate.py, src/masterbench/track.py, tests/test_loudness.py, tests/test_spectrum_stereo.py, tests/test_musical.py, tests/test_sections.py, tests/test_detectors.py, tests/test_lowend.py, tests/test_track.py, tests/test_validate.py
 Mastering & Release:
