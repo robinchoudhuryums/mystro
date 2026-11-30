@@ -30,13 +30,30 @@ The Python suite takes about twenty minutes; `uv run pytest -m "not slow"` skips
 that drives the third-party libraries. `scripts/check_*.js` drive the apps in a headless
 browser; each file's header says how to run it.
 
+## Common gotchas
+
+- **Hosted plugins and threads.** Once a plugin has been hosted on a background thread, the
+  main thread of the same process can no longer load one. Both apps host plugins on
+  background threads, so a test must never reach a real plugin through a request or a job:
+  patch `chain.scan_plugins` (as `tests/test_api_rest.py` does), or the plugin tests that
+  run later on the main thread fail.
+- **Deliberate errors in the API.** Each class in `errors.ENGINE_ERRORS` is registered with
+  the API one by one. A handler for `Exception` is the 500 handler and re-raises, so a
+  catch-all turns every deliberate message into "Internal Server Error".
+- **Saving settings from the app** rewrites `settings.toml` and drops any comments in it.
+- **The watch folder and the MCP server read `settings.toml` once, at start.** A change
+  made in the app reaches them only after a restart.
+- **The formatter reflows code,** imports above all. Look at the real text before a
+  scripted replacement, or it can match nothing and change nothing without saying so.
+
 ## Cycle Workflow Config
 
 Produced by `/setup-cycle` on 2026-11-30, part-way through Phase 10. The file lists were
 extended by hand the same day, after slices 10c to 10e: every new file is assigned, two
 front-end subsystems were added (Run Screens, Vocal) and two invariants (INV-26, INV-27).
-Re-run `/setup-cycle` once the Gradio UI is removed (slice 10f): the boundaries and the
-rotation deserve a fresh look then.
+The new app has been the default since that day; what is left of slice 10f is removing the
+Gradio UI, which waits for the new app to be used on the Mac. Re-run `/setup-cycle` after
+that removal: the boundaries and the rotation deserve a fresh look then.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)

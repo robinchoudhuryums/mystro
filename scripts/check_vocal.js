@@ -1,9 +1,9 @@
-// Browser check for the Vocal tab: report, tune, the A/B player and the pitch editor.
+// Browser check for the old UI's Vocal tab: report, tune, the A/B player and the pitch editor.
 // Needs a running UI on an empty data folder and the fixture vocal.
 //
 //   uv run masterbench fixtures /tmp/fx
-//   MASTERBENCH_HOME=/tmp/mb uv run masterbench ui --no-browser &
-//   node scripts/check_vocal.js http://127.0.0.1:7860 /tmp/fx/vocal.wav
+//   MASTERBENCH_HOME=/tmp/mb uv run masterbench ui --classic --no-browser &
+//   node scripts/check_vocal.js http://127.0.0.1:7861 /tmp/fx/vocal.wav
 //
 // Give a dry vocal and its instrumental as well to check the Vocal Mix sub-tab; add a
 // reference for the genre first (masterbench ref add) to see it through to a master.

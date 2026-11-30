@@ -1,8 +1,8 @@
-// Browser check for the A/B/C player: sources load, switching keeps the playhead, and
+// Browser check for the old UI's A/B/C player: sources load, switching keeps the playhead, and
 // level-matched sources play at one loudness. Needs a running UI and a master run id.
 //
-//   uv run masterbench ui --no-browser &
-//   node scripts/check_player.js http://127.0.0.1:7860 <run-id>
+//   uv run masterbench ui --classic --no-browser &
+//   node scripts/check_player.js http://127.0.0.1:7861 <run-id>
 //
 // Requires Node with Playwright (npm i -g playwright) and its Chromium.
 

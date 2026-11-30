@@ -6,13 +6,16 @@ the machine; the opt-in AI notes send numbers only.
 - `HANDOFF.md` is the plan: goals, feature specs, phases and acceptance criteria.
 - `NOTES.md` records working versions, API differences and what is still unverified.
 
-**Status:** Phases 0 to 6 are done: mastering against a reference or a genre target curve,
+**Status:** Phases 0 to 9 are built: mastering against a reference or a genre target curve,
 processing chains with hosted VST3/AU plugins, stems, batch/EP mode, AI mix notes, and
 analysis of loudness, balance, stereo, key, tempo, song sections, the 808 and common mix
 problems, with streaming previews, speaker simulation, a level-matched A/B/C player with
-blind tests, a progress view, the reference library and the watch folder. Everything is
-tested on generated audio; none of it has met real music yet. Phase 7 (MCP server,
-alternate versions, habit detection) is next.
+blind tests, a progress view, the reference library, the watch folder, an MCP server,
+alternate versions, habit detection, vocal tuning and the vocal mix assistant. Phase 10
+replaced the first UI with a new app, which `masterbench ui` now opens; the old one stays
+behind `--classic` until the new one has been used on the Mac, and is removed after that.
+Everything is tested on generated audio; none of it has met real music or run on the Mac
+yet.
 
 ## Setup (macOS)
 
@@ -194,7 +197,7 @@ uv run masterbench trends --payload
 ```
 
 Set a repeatable listening level: this writes 30 seconds of band-limited pink noise at
--20 dBFS RMS and prints the steps. The UI plays the same file in its Settings tab and
+-20 dBFS RMS and prints the steps. The app plays the same file on its Settings screen and
 reminds you to take a break every 50 minutes.
 
 ```bash
@@ -235,8 +238,8 @@ uv run masterbench vocal tune ~/Music/Bounces/song-lead-vox.wav --track "Song"
 `--preset tight` or `--preset hard-tune` change the character (`masterbench vocal presets`
 lists them); `--amount`, `--retune` and `--humanize` adjust it; `--key "F minor"`,
 `--scale dorian` or `--notes "F G# A# C"` set what counts as in tune; `--bypass 3,7` leaves
-notes alone and `--set 5=G#3` sends one somewhere else. The Vocal tab does the same with an
-A/B player and a piano-roll editor.
+notes alone and `--set 5=G#3` sends one somewhere else. The app's Vocal screen does the same
+with an A/B player and a note editor.
 
 With only a full mix, the vocal is separated first and put back after tuning. That is
 preview quality, for trying ideas:
@@ -324,6 +327,18 @@ uv run masterbench ui --no-build --no-browser
 cd web && npm run dev
 ```
 
+Vite sends `/api` to `http://127.0.0.1:7860`; set `MASTERBENCH_API` to point it at an API
+on another port.
+
+Things to know about the app's state:
+
+- The first `masterbench ui` installs the front end's packages, so it needs the npm
+  registry once. After that the app makes no request to any host but its own.
+- The theme, the run you last opened and the vocal you last opened are remembered by the
+  browser, not in the data folder: another browser starts fresh.
+- A file you drop on the app is staged in `uploads/` in the data folder and removed when
+  its job ends. The copy that is kept is the one in the track's project.
+
 ## Checks
 
 ```bash
@@ -382,13 +397,13 @@ src/masterbench/
   errors.py         the errors the engine raises on purpose
   views.py          runs and analyses as plain data, for the MCP server and the API
   api/              HTTP API, job runner, and server for the new app
-  ui/               Gradio app, charts, Web Audio A/B/C player
+  ui/               the old Gradio app, behind `masterbench ui --classic` until removed
   fixtures.py       synthetic test audio with known ground truth
   migrations/       numbered SQL files, applied in order
 web/                      the new app's front end (Vite, React, TypeScript)
 scripts/verify_stack.py   Phase 0 verification spike
-scripts/check_player.js   browser check of the A/B/C player
-scripts/check_vocal.js    browser check of the Vocal tab and pitch editor
+scripts/check_player.js   browser check of the old app's A/B/C player
+scripts/check_vocal.js    browser check of the old app's Vocal tab and pitch editor
 scripts/check_app.js      browser check of the new app's shell
 scripts/check_master.js   browser check of the new app's Master screen and player
 scripts/check_screens.js  browser check of the new app's Compare and Analyze screens

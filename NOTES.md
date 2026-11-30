@@ -745,6 +745,9 @@ Known gaps:
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
 
+"The app" below is the new one, which `uv run masterbench ui` opens. Where it does not work,
+`uv run masterbench ui --classic` opens the old UI, which has the same things as tabs.
+
 1. **Plugin hosting with your plugins:** VST3 hosting is verified on Linux with free
    plugins. Still to check: an Audio Unit, one of your own plugins in a preset round trip
    (`masterbench preset add-plugin NAME /path/to/Plugin.vst3`, then master twice and compare),
@@ -773,20 +776,22 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    `masterbench stems import`. Check the reported "stems versus bounce" figure first; if it
    is poor, export the stems with the mix-bus processing off or printed.
 6f. **Calibration and breaks:** `masterbench calibrate` with a phone SPL meter, and whether
-   the break notification appears after 50 minutes with the UI open.
+   the break notification appears after 50 minutes with the app open (Settings has the
+   calibration noise and the break switch).
 6g. **Phase 8, the blind test that picks the engine.** Export one dry lead vocal from
    Logic, the same vocal through Waves Tune and through Flex Pitch (same region, same
    sample rate), then:
    `masterbench vocal benchmark vocal.wav --track "Song" --add "Waves=waves.wav" --add "Flex Pitch=flex.wav"`.
-   Open the Vocal tab, choose the vocal under "Or a vocal already here", click Check pitch,
-   then Blind test in the player. The result is logged with the track. Tell the next
+   Open the app's Vocal screen, choose the vocal under "Which vocal", press Check pitch,
+   then Blind test in the player. (Outside versions can also be added there, under "Add a
+   version tuned elsewhere".) The result is logged with the track. Tell the next
    session which engine won and it becomes the presets' default.
 6h. **Phase 8 on a real vocal, before trusting it:** `masterbench vocal report vocal.wav`
    and compare the notes it lists with what you hear; check the first and last consonant of
    a tuned phrase for clicks; try a phrase with breathy or creaky notes.
 6i. **Phase 9 by ear.** Bounce a dry lead and its instrumental from the same point and run
-   `masterbench vocal mix vocal.wav beat.wav --genre hip-hop --title "Song"` (or the Vocal
-   Mix tab). Listen to `lead_vocal.wav` alone first: is the de-esser too much, does the
+   `masterbench vocal mix vocal.wav beat.wav --genre hip-hop --title "Song"` (or the app's
+   Vocal Mix screen). Listen to `lead_vocal.wav` alone first: is the de-esser too much, does the
    corrective cut take something that belongs, do the rider's moves sound natural. Then try
    the three chains. To put a Soundtoys plugin on the vocal: make a chain preset with
    `masterbench preset add-plugin`, copy a vocal chain into `presets/vocal/` and set
@@ -822,7 +827,9 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    it fails, crashes or sounds wrong there but `masterbench master --pre CHAIN` is fine,
    that plugin needs the main thread, and the app will need to run plugin chains in a
    process of their own.
-7. **Phase 2 by ear:** the A/B/C player in Safari or Chrome (switching, loops, blind mode).
-8. **Phase 1 on a real Logic bounce:** master it from the UI, listen to the limiter on
+7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
+   the app that is items 6l and 6m; the old UI's player is only worth checking if you end
+   up using `--classic`.
+8. **Phase 1 on a real Logic bounce:** master it from the app's Master screen, listen to the limiter on
    808-heavy material, and drop a bounce into `~/MasterBench/Inbox/<genre>/` while
    `masterbench watch` runs.

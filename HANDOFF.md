@@ -38,7 +38,8 @@ edited in place below and marked *[P0]*):
   loudness by subtraction.
 - The player is a Gradio 6 `gr.HTML` component with `js_on_load`; blind-test results go back
   through its `server_functions`. All sources play at once and switching is a 15 ms gain
-  crossfade.
+  crossfade. *[P10]* That is the old UI's player; the new app's is a TypeScript module
+  with the same behaviour (`web/src/player/`).
 - Platform normalization is reported as numbers and messages, not rendered as audio.
 - Blind tests are JSON files under `projects/<slug>/blind_tests/`, indexed like runs.
 - Timestamps carry milliseconds so runs made in the same second keep their order.
@@ -70,7 +71,8 @@ edited in place below and marked *[P0]*):
 - The repo carries Robin's cycle workflow commands in `.claude/commands/` (copied from
   `claude-workflow-tools` v1.56.0). They need a "Cycle Workflow Config" in a `CLAUDE.md`,
   which `/setup-cycle` produces. It was written on 2026-11-30, part-way through Phase 10;
-  re-run `/setup-cycle` once the new app is complete and Gradio is removed.
+  the new app is now complete and the default, so re-run `/setup-cycle` once Gradio is
+  removed.
 
 **Decisions made in Phase 6** (marked *[P6]* below):
 - Mixes get the full analysis (key, tempo, sections, detectors, low end); references get
@@ -229,17 +231,17 @@ Working versions are recorded in `NOTES.md` and pinned in `uv.lock`.
 | Database | **SQLite** (stdlib `sqlite3`) with numbered SQL migration files | An index of projects, runs, analyses and blind tests. The JSON run manifests stay the source of truth; `masterbench reindex` rebuilds the DB from them. |
 | Watch folder | **watchdog** | FSEvents backend on macOS. |
 | MCP server | Official **MCP Python SDK** 2.x (`MCPServer`, formerly FastMCP) *[P0]* | stdio transport, for Claude Code and the Claude desktop app. Typed tool returns give structured output. |
-| UI | **Gradio** (Blocks) | Bind to `127.0.0.1` only. Custom `gr.HTML` + Web Audio JS for the A/B player, section markers and the pitch editor. |
+| UI | **FastAPI** + uvicorn serving a **React** front end (Vite, TypeScript) *[P10]* | Bind to `127.0.0.1` only; requests naming another host or origin are refused. Web Audio player, SVG charts, bundled fonts, no request off the machine. Node builds the front end. The first UI, **Gradio** (Blocks) with a custom `gr.HTML` player and pitch editor, is kept behind `masterbench ui --classic` until the new app has run on the Mac, then removed. |
 | CLI | **Typer** | `masterbench master|analyze|batch|separate|tune|versions|reindex|watch|mcp|ui`. |
 | AI notes | **anthropic** SDK | Key from `ANTHROPIC_API_KEY` or macOS Keychain. Default model `claude-sonnet-5-5`; let the user switch to `claude-haiku-5-5` for cheaper runs. |
 | Notifications | `osascript` (display notification) or `pync` | For the watch folder, Quick Action, batch completion and break reminders. |
-| Plots | Plotly | Spectrum overlays, band deltas, loudness-over-time, trends, pitch curves. |
-| System deps | Homebrew: `ffmpeg`, `libsndfile`, `rubberband`; Xcode Command Line Tools | *[P0]* `pyworld` and `diffq` compile from source on macOS arm64. |
+| Plots | SVG drawn by the front end *[P10]* | Spectrum overlays, band deltas, loudness-over-time, trends, pitch curves. Plotly serves the old UI only and goes when it does. |
+| System deps | Homebrew: `ffmpeg`, `libsndfile`, `rubberband`, `node` *[P10]*; Xcode Command Line Tools | *[P0]* `pyworld` and `diffq` compile from source on macOS arm64. |
 | Quality | ruff, pyright (basic), pytest | |
 
 ## 4. Architecture
 
-Keep the **engine** (pure Python, no UI imports) separate from the **interfaces** (Gradio, CLI, Quick Action, watch folder, MCP). Every interface calls the same engine functions.
+Keep the **engine** (pure Python, no UI imports) separate from the **interfaces** (the app, which is an HTTP API and a browser front end; CLI, Quick Action, watch folder, MCP; and the old Gradio UI until it is removed). Every interface calls the same engine functions.
 
 *[P0]* The repo root is the project root. Files that exist today are marked ✓.
 
@@ -247,8 +249,12 @@ Keep the **engine** (pure Python, no UI imports) separate from the **interfaces*
 pyproject.toml           ✓
 uv.lock                  ✓
 scripts/verify_stack.py  ✓ Phase 0 verification spike
-scripts/check_player.js  ✓ [P2] browser check of the player (needs a running UI)
-scripts/check_vocal.js   ✓ [P8] browser check of the Vocal tab, pitch editor and Vocal Mix
+scripts/check_player.js  ✓ [P2] browser check of the old UI's player (needs `ui --classic` running)
+scripts/check_vocal.js   ✓ [P8] browser check of the old UI's Vocal tab, pitch editor and Vocal Mix
+scripts/check_app.js, check_master.js, check_screens.js, check_vocal_stems.js, check_rest.js
+                         ✓ [P10] browser checks of the new app, one group of screens each
+web/                     ✓ [P10] the app's front end: Vite, React, TypeScript (shell, player,
+                         one screen per section, unit tests)
 src/masterbench/
   migrations/            ✓ 001_init.sql, 002_..., applied in order (packaged)
   config.py            ✓ paths, defaults, targets; loads ~/MasterBench/settings.toml
@@ -320,7 +326,12 @@ src/masterbench/
     prompt.md          ✓ versioned prompt template
     trends.py          ✓ [P7] progress summary: payload, API call, cache
     trends_prompt.md   ✓ versioned prompt for the progress summary
-  ui/
+  errors.py            ✓ [P10] the errors the engine raises on purpose, shared by CLI and API
+  views.py             ✓ [P10] runs and analyses as plain data, for the MCP server and the API
+  api/                 ✓ [P10] the app's server: FastAPI app and local-only guard, job runner
+                       #       with progress events, audio route, uploads, front-end build,
+                       #       one routes module per screen
+  ui/                  # the old UI, behind `masterbench ui --classic`; removed at the end of 10f
     app.py             ✓ Gradio Blocks app: every tab in section 6 (Vocal Mix comes in Phase 9)
     vocal_tab.py       ✓ [P8] the Vocal tab: Tune and, from Phase 9, Vocal Mix
     player.py          ✓ [P2] player component, sources per run, blind-test saving
@@ -348,6 +359,8 @@ The root is `$MASTERBENCH_HOME` when set, else the folder saved by `masterbench 
   presets/chains/<name>.toml
   presets/speakers/<name>.toml # your own speaker profiles; same names override packaged ones
   batches/<id>/batch.json      # runs in the set, failures, consistency report
+  uploads/<id>/                # [P10] a file dropped on the app, staged for its job and
+                               # removed when the job ends; never the kept copy
   projects/<track-slug>/
     track.json                 # slug, title, genre; source of truth for the tracks table
     overrides.json             # hand-set key and section markers (with a loudness envelope)
@@ -424,7 +437,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Loudness-matched playback by default** (preview gain only, never applied to exports), with a toggle to hear the real levels.
 - **Synced position**, keyboard shortcuts 1–4, space to play/pause, loop regions, and **jump-to-section** buttons (5.15).
 - **Blind mode:** shuffle the labels, rank them, reveal, and save to `blind_tests`.
-- Implement as a custom `gr.HTML` component with a Web Audio JS player (shared clock, per-source gain nodes).
+- Implement as a custom `gr.HTML` component with a Web Audio JS player (shared clock, per-source gain nodes). *[P10]* In the new app this is `web/src/player/`: the same engine in TypeScript, on the Master and Compare screens.
 
 ### 5.6 Custom chains (Pedalboard)
 - Built-in modules: high-pass, shelves, peak EQ, compressor, gain, saturation, limiter. *[P3]* Saturation is our own level-compensated tanh with a dry/wet mix; the limiter module is the true-peak limiter from 5.2.
@@ -451,7 +464,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 
 ### 5.10 CLI and Finder Quick Action
 - `masterbench master path/to/bounce.wav --ref hiphop/default --preset streaming-safe` writes a run and prints a summary.
-- `masterbench ui` launches Gradio and opens the browser.
+- `masterbench ui` launches Gradio and opens the browser. *[P10]* It now builds the front end when stale and opens the new app; `--classic` opens Gradio.
 - Quick Action: right-click a WAV, choose "Master with MasterBench", and get a macOS notification when done.
 
 ### 5.11 Streaming preview
@@ -610,6 +623,8 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - *[P9]* What differs from the list above: the chain's order is high-pass, corrective cuts, de-esser, compression, tone, saturation, own chain, then the rider, then the sends (so the sends follow the ridden vocal). Reverb and delay tails are cut at the end of the file. Ad-lib width is a short delay on one side, which combs in mono. The reference's vocal-to-instrumental figure is shown only as one number for the whole reference, and only once its stems have been separated; a section-by-section comparison with the reference is not built.
 
 ## 6. UI tabs (Gradio Blocks)
+*[P10]* The new app serves this list as its ten sections, one screen each (Vocal has two: Tune and Vocal Mix); the Gradio tabs are the old UI. What each one holds is unchanged.
+
 1. **Master:** select a mix (or pick from the watch-folder inbox); the suggested reference or genre curve; pre/post presets; target; run; results, flags and the player.
 2. **Compare:** the full A/B/C player across runs, references, stems, streaming previews and speaker sims; blind mode; section jumps.
 3. **Analyze:** spectrum vs reference or curve (with the percentile band), band deltas (full and by section), section markers, detector flags, low-end tools, and "Get AI mix notes."
@@ -709,11 +724,11 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Long work** (master, batch, separation, tuning, vocal mix, encoder previews) goes through one small in-process job runner: a `POST` returns a job id, progress arrives over Server-Sent Events from the engine's existing `(stage, fraction)` callbacks, one heavy job runs at a time and the rest queue. No broker.
 - **One set of JSON shapes:** the view functions the MCP server already has (`summarize`, `run_summary`, `compare`) move to a shared module that the API also uses, so the two cannot drift.
 - **The player keeps its engine:** the Web Audio logic in `ui/ab_player.js` (one clock, a gain node per source, 15 ms crossfade, loudness match, loops, blind mode) is ported to a TypeScript module with the same behaviour; only its DOM is replaced. The pitch editor's interaction is ported the same way.
-- **Gradio stays the default** `masterbench ui` until the last slice. The new app runs as `masterbench app`.
+- **Gradio stays the default** `masterbench ui` until the last slice. The new app runs as `masterbench app`. *(Superseded on 2026-11-30: `masterbench ui` opens the new app, `masterbench app` is gone; see 10f below.)*
 
 *Slices (each is committed when its "done when" is met):*
 - **10a Foundation.** API skeleton, job runner with SSE, audio file route, the shell (tokens, both themes, numbered nav, session meter), routing, lint/type/test setup for `web/`.
-  *Done when:* `masterbench app` serves the shell; a fixture job reports progress to the page; a request for a file outside the data folder is refused (tested).
+  *Done when:* `masterbench app` (now `masterbench ui`) serves the shell; a fixture job reports progress to the page; a request for a file outside the data folder is refused (tested).
 - **10b Master and the player.** Pick or drop a bounce, genre and reference (including the automatic pick), master with progress, results, "worth a listen" with jumps, and the Mix / Master / Reference player with loudness match, keys 1-2-3 and space, the section strip and the blind test.
   *Done when:* a fixture is mastered end to end in a headless-browser check; switching sources moves the playhead by no more than it does today (9 ms) with no level jump; a blind test lands in the database.
 - **10c Compare and Analyze.** All versions on one clock (other masters, encoder previews, speaker simulations, stem solos), loops, the fresh-ears queue; spectrum against the curve, sections, 808 notes, section and key overrides, AI mix notes with the "what would be sent" step.
@@ -723,7 +738,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **10e Batch, Release, Progress, Library, Settings.**
   *Done when:* every action the Gradio tabs offer has a place in the new app; settings round-trip to the same config file.
 - **10f Switch over.** A parity checklist against section 6, then `masterbench ui` opens the new app and Gradio and Plotly are removed.
-  *Done when:* Robin has used the new app on his Mac and agrees to the switch. Not before.
+  *Done when:* originally, Robin has used the new app on his Mac and agrees to the switch. *(Changed on 2026-11-30: Robin asked for the switch before the Mac trial, so the default changed then and only the removal waits for the trial; see 10f below.)*
 
 *What the mock-ups do not cover* (designed in the same language during the slice that needs them, and listed in that slice's summary): section-marker and key editors, the preset editor and plugin scan, adding a reference, the Inbox picker, the notes payload preview and the notes themselves, the AI trend summary, the speaker picker, importing stems from a folder, the advanced tuning controls, the blind-test ranking and reveal states, job progress, and empty, first-run and error states.
 
@@ -731,12 +746,12 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 
 *What this cannot show from here:* everything is built and checked in headless Chromium on Linux. Safari, a real Mac, real files and how the design looks on Robin's screen are unchecked until he runs it.
 
-*Decided by Robin (2026-11-29, "Approved" to the recommendations):* the stack above; Node on the Mac, with `masterbench app` rebuilding the front end when its sources change; the Day theme stays; Gradio and Plotly are removed in 10f.
+*Decided by Robin (2026-11-29, "Approved" to the recommendations):* the stack above; Node on the Mac, with `masterbench app` (now `masterbench ui`) rebuilding the front end when its sources change; the Day theme stays; Gradio and Plotly are removed in 10f.
 
-*Changed while building 10a:* linting is **oxlint**, not ESLint: the current Vite React template ships it, and the plan follows the template. `masterbench app` listens on its own port (`app_port`, 7861) so both apps can run at once.
+*Changed while building 10a:* linting is **oxlint**, not ESLint: the current Vite React template ships it, and the plan follows the template. `masterbench app` listens on its own port (`app_port`, 7861) so both apps can run at once. *(Superseded in 10f: the new app is `masterbench ui` on `ui_port`, 7860; the command and `app_port` are gone, and the old UI takes the next port.)*
 
 **10a Foundation — DONE (2026-11-29)**
-- **Met (tested):** `masterbench app` builds the front end when it is stale and serves the shell; the install check in Settings runs as a job and its stages reach the page over Server-Sent Events, ending in a result; files outside the data root, non-audio files and symlinks that point out of it are refused; requests from another origin or naming another host are refused. 13 API tests, 7 front-end tests, and `scripts/check_app.js` (16 checks in headless Chromium, including "no request to any other host" and no sideways scroll at phone width).
+- **Met (tested):** `masterbench app` (as the command was then called) builds the front end when it is stale and serves the shell; the install check in Settings runs as a job and its stages reach the page over Server-Sent Events, ending in a result; files outside the data root, non-audio files and symlinks that point out of it are refused; requests from another origin or naming another host are refused. 13 API tests, 7 front-end tests, and `scripts/check_app.js` (16 checks in headless Chromium, including "no request to any other host" and no sideways scroll at phone width).
 - **What exists:** the API skeleton (`masterbench/api/`), the job runner, the audio route, the shell (tokens, both themes, numbered nav, session readout), and one real screen, Settings, with Look, Listening (calibration noise, calibrated, breaks) and the install check. The other nine sections show a placeholder that points to `masterbench ui`.
 - **Not checked:** Safari, a real Mac, the break notification itself (stubbed in tests), and the `npm ci` step on a machine with no `node_modules` (only the rebuild path ran here).
 
@@ -783,12 +798,12 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
   - DB migrations and `reindex`
   - MCP tool schemas
 - Golden tests for the pipeline: same input, settings and versions give the same output within a small tolerance.
-- Keep the UI thin and push logic into the engine, so most features can be tested without Gradio.
+- Keep the UI thin and push logic into the engine, so most features can be tested without Gradio. *[P10]* The same holds for the new app: its routes are thin and tested through FastAPI's test client, and the front end has its own unit tests and browser checks.
 - `tests/test_spike.py` (marked `slow`) runs the spike's offline checks, so a dependency bump that breaks an API fails the suite.
 
 ## 9. Risks and open questions
 - ~~**Python version conflicts**~~ *[P0]* Resolved: one uv environment on Python 3.12 holds everything.
-- **Plugin editor windows** under Gradio (5.6).
+- **Plugin editor windows** under Gradio (5.6). *[P10]* Neither app opens them. The related risk now is threads: both apps host plugins on background threads, which has not been tried on macOS (`NOTES.md`, Phase 10e and item 6p).
 - **Pitch tracking on separated vocals** is unreliable; steer toward Logic vocal stems.
 - **Key detection** is ambiguous for some hip-hop beats (modal loops, relative major/minor). Always show the confidence score and allow manual override, which saves per track.
 - **Spotify normalization details** change; verify against Spotify's current documentation.
