@@ -16,6 +16,8 @@ from dataclasses import dataclass, field, fields, is_dataclass, replace
 from pathlib import Path
 from typing import Any
 
+import tomli_w
+
 # Problem regions that do not line up with the named bands.
 REGIONS: dict[str, tuple[float, float]] = {"mud": (200.0, 500.0), "harsh": (2000.0, 5000.0)}
 
@@ -231,3 +233,29 @@ def load_settings(paths: Paths | None = None) -> Settings:
         return Settings()
     with paths.settings.open("rb") as handle:
         return _merge(Settings(), tomllib.load(handle), "")
+
+
+def _layered(base: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in changes.items():
+        both = isinstance(value, dict) and isinstance(merged.get(key), dict)
+        merged[key] = _layered(merged[key], value) if both else value
+    return merged
+
+
+def save_settings(paths: Paths, changes: dict[str, Any]) -> Settings:
+    """Merge changes into settings.toml and return the settings as they now stand.
+
+    Only what the file already said, plus the changes, is written, so defaults stay
+    defaults. Unknown names and wrong types are refused before anything is written.
+    Comments in a hand-edited file are not kept.
+    """
+    stored: dict[str, Any] = {}
+    if paths.settings.exists():
+        with paths.settings.open("rb") as handle:
+            stored = tomllib.load(handle)
+    merged = _layered(stored, changes)
+    settings = _merge(Settings(), merged, "")
+    paths.settings.parent.mkdir(parents=True, exist_ok=True)
+    paths.settings.write_text(tomli_w.dumps(merged), encoding="utf-8")
+    return settings

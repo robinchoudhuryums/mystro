@@ -1,0 +1,130 @@
+.habit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.hook {
+  border-left: 2px solid var(--hook-mark);
+  background: var(--hook);
+  color: var(--hook-ink);
+}
+
+.intro {
+  border-left: 2px solid var(--intro-mark);
+  background: var(--intro);
+  color: var(--intro-ink);
+}
+
+.verse {
+  border-left: 2px solid var(--verse-mark);
+  background: var(--verse);
+  color: var(--verse-ink);
+}
+
+.habitRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.statement {
+  font-size: 16px;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.measures {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.measures button {
+  min-height: var(--control);
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.measures button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.chart {
+  display: flex;
+  gap: 10px;
+}
+
+.column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.plot {
+  position: relative;
+  width: 100%;
+  max-width: 56px;
+  height: 160px;
+  background: linear-gradient(var(--edge), var(--edge)) center / 100% 1px no-repeat;
+}
+
+.bar,
+.barFine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--hook-mark);
+}
+
+.barFine {
+  background: var(--mark);
+}
+
+.title {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.big {
+  font-family: var(--mono);
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.blocks {
+  display: flex;
+  gap: 4px;
+}
+
+.blocks span {
+  flex: 1;
+  max-width: 40px;
+  height: 12px;
+  background: var(--line);
+}
+
+.blocks .won {
+  background: var(--mark);
+}

@@ -1,0 +1,114 @@
+.genres {
+  display: flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.genres button {
+  min-height: var(--control);
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.genres button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.references,
+.chains,
+.chips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.references li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.references .poor {
+  border-left: 2px solid var(--hook-mark);
+  background: var(--hook);
+  color: var(--hook-ink);
+}
+
+.name {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.badge,
+.default {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.default {
+  border-color: var(--intro-mark);
+  background: var(--intro);
+  color: var(--intro-ink);
+}
+
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-control);
+}
+
+.chains button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chains button[aria-pressed='true'] {
+  border-left: 2px solid var(--mark);
+  background: var(--accent-soft);
+}
+
+.chips {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.chips li {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-weight: 500;
+}

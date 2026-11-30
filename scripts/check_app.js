@@ -41,10 +41,10 @@ const check = (ok, message) => {
   check(labels.length === 10 && labels[0] === "01Master" && labels[9] === "10Settings", `nav: ${labels.join(" ")}`);
   check((await nav.locator('[aria-current="page"]').textContent()) === "01Master", "Master is current at /");
   check(await page.evaluate(() => document.fonts.check("15px 'Geist Variable'")), "Geist is loaded");
-  await shot("master-placeholder");
+  await shot("master-start");
 
   await nav.getByRole("link", { name: /Compare/ }).click();
-  await page.getByRole("heading", { level: 1, name: "Compare." }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /side by side\.$|^Nothing to compare yet\.$/ }).waitFor();
   check(page.url() === `${base}/compare`, "nav changes the address and the screen");
 
   await page.goto(`${base}/settings`, { waitUntil: "networkidle" });

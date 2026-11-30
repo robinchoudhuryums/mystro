@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
-import type { Calibration, InstallCheck, Job, System } from '../api/types'
+import type { Calibration, InstallCheck, Job, SettingsView, System } from '../api/types'
+import { ClaudeCode, Files, Mastering, NotesSettings } from '../settings/panels'
+import type { PanelProps } from '../settings/panels'
 import { useSession } from '../shell/sessionContext'
 import { useTheme } from '../theme'
 import type { Theme } from '../theme'
@@ -203,6 +205,42 @@ function Install() {
   )
 }
 
+function Saved() {
+  const [settings, setSettings] = useState<SettingsView | null>(null)
+  const [said, setSaid] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api.get<SettingsView>('/api/settings').then(setSettings, (reason: unknown) => setError(message(reason)))
+  }, [])
+
+  const save: PanelProps['save'] = (change) => {
+    setError(null)
+    setSaid(null)
+    api.put<SettingsView>('/api/settings', change).then(
+      (next) => {
+        setSettings(next)
+        setSaid(`Saved to ${next.settings_file}.`)
+      },
+      (reason: unknown) => setError(message(reason)),
+    )
+  }
+
+  if (!settings) return error ? <p role="alert">{error}</p> : null
+  return (
+    <>
+      <Mastering settings={settings} save={save} />
+      <Files settings={settings} save={save} />
+      <NotesSettings settings={settings} save={save} />
+      <ClaudeCode settings={settings} save={save} />
+      <div aria-live="polite" className={styles.saved}>
+        {said && <p className="small muted">{said}</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </>
+  )
+}
+
 export function Settings() {
   const { hash } = useLocation()
 
@@ -220,14 +258,8 @@ export function Settings() {
       <div className={styles.grid}>
         <Look />
         <Listening />
+        <Saved />
         <Install />
-        <Panel tone="empty" title="Still in the old app">
-          <p className="small">
-            Loudness targets, the watch folder, mix notes and the Claude Code connection have not
-            been moved here yet. Change them in <code>settings.toml</code> or in{' '}
-            <code>masterbench ui</code>.
-          </p>
-        </Panel>
       </div>
     </>
   )

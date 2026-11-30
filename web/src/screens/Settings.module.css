@@ -119,3 +119,8 @@
   flex-direction: column;
   gap: 8px;
 }
+
+.saved {
+  grid-column: 1 / -1;
+  min-height: 20px;
+}

@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
@@ -28,12 +29,16 @@ from masterbench.api.routes import (
     compare,
     files,
     jobs,
+    library,
+    progress,
+    release,
     runs,
     session,
     stems,
     system,
     vocal,
 )
+from masterbench.api.routes import settings as settings_routes
 from masterbench.config import Paths, Settings
 from masterbench.errors import ENGINE_ERRORS
 
@@ -91,7 +96,28 @@ def create_app(paths: Paths, settings: Settings, dist: Path | None = None) -> Fa
     for error in ENGINE_ERRORS:
         app.add_exception_handler(error, not_found if error is LookupError else refused)
 
-    for routes in (system, session, jobs, runs, compare, analysis, stems, vocal, files):
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
+        """A request that does not fit, said in one line the page can show."""
+        first = exc.errors()[0]
+        where = ".".join(str(part) for part in first["loc"] if part != "body")
+        return JSONResponse({"detail": f"{where}: {first['msg']}" if where else first["msg"]}, 422)
+
+    for routes in (
+        system,
+        settings_routes,
+        session,
+        jobs,
+        runs,
+        compare,
+        analysis,
+        stems,
+        vocal,
+        release,
+        progress,
+        library,
+        files,
+    ):
         app.include_router(routes.router)
 
     if dist is not None and (dist / "assets").is_dir():

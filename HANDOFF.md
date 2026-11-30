@@ -5,10 +5,11 @@
 
 **Status:** All ten phases (0 to 9) are built and tested on generated fixtures (2026-11-25). Nothing has been run on Robin's Mac, on real music, with his plugins or against the live Anthropic API; `NOTES.md` lists what to check there, and each phase below says what is unverified.
 
-**In progress: Phase 10** (approved by Robin 2026-11-29), a new front end in the design he
-chose, over the unchanged engine. Slices 10a (foundation), 10b (Master and the
-player), 10c (Compare and Analyze) and 10d (Stems and Vocal) are done; 10e (Batch,
-Release, Progress, Library, Settings) is next. See section 7. `masterbench ui` (Gradio) is still the complete app.
+**Phase 10 is built up to the switch-over** (approved by Robin 2026-11-29; slices 10a to
+10e done 2026-11-30). The new app (`masterbench app`) has all ten sections; `masterbench ui`
+(Gradio) is untouched and still the default. What is left is 10f: Robin uses the new app
+on his Mac, a parity pass against the list at the end of section 7, and then Gradio and
+Plotly are removed. Nothing in the new app has been heard, or seen in Safari. See section 7.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -697,7 +698,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **One click, as far as it can be shown here:** `masterbench vocal mix vocal.wav beat.wav` and the Vocal Mix sub-tab's single button both produce a mastered file at -14 LUFS and -1 dBTP with the full analysis, in 22 s for a 69 s song. With notes requested, the request is built by the real SDK and answered by the test stand-in, and includes the vocal mix's numbers. **No live API call has been made**, in this phase or any other.
 - **What that does not show:** nobody has listened to any of it. The chain presets and genre targets are invented starting points. The corrective EQ acts on whatever the resonance detector reports, and on the synthetic vocal that was one of its formants; on a real voice it may cut something that belongs there (set `corrective_eq = false` in a chain of your own to turn it off). The rider works from levels, so it will lift a quiet breath or a deliberately soft line toward the target like anything else.
 
-**Phase 10: App front end in the "F1 Instrument" design — IN PROGRESS (approved 2026-11-29); 10a to 10d done, 10e next**
+**Phase 10: App front end in the "F1 Instrument" design — BUILT UP TO THE SWITCH-OVER (approved 2026-11-29); 10a to 10e done, 10f waits for Robin**
 
 *Why:* Robin chose a design for the app (Claude Design canvas "MasterBench UI", page "App screens", <https://claude.ai/artifact/VbPi6ftQfDBwx733XNyJDW>; mock-ups only, never rendered or checked). Gradio cannot be restyled into it. The engine, CLI, watch folder and MCP server stay as they are; this phase replaces the UI layer only.
 
@@ -756,6 +757,18 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **What exists:** `api/routes/stems.py` (stem sets and their balance, separation, comparison with the reference's balance, import from Logic by upload, rebalance and master), `api/routes/vocal.py` (sources, pitch report, hand edits, tuning from a style plus changes, the engine benchmark, outside versions, saving a style, and the vocal mix), `api/uploads.py`. In `web/`: the Stems screen, the Vocal Tune screen with the note editor (click to leave a note alone or undo, drag or arrow keys to move it, every note a labelled button), and the Vocal Mix screen with the section-by-section result.
 - **Differences from the Gradio tabs:** Logic stems are chosen as files in the browser instead of typed as a folder path; the scale and custom-note fields of tuning are reachable through the API but not on the screen (the key field covers the usual case); adding an outside version (Waves, Flex Pitch) for the blind test is in the API but has no control on the screen yet.
 - **Not done or not checked:** nobody has listened; the real separation model was not run here (the tests swap in a stand-in, as the engine's own tests do); the vocal mix was run end to end through the API but only opened, not run, in the browser check; Safari and the Mac are unchecked.
+
+**10e Batch, Release, Progress, Library, Settings — DONE on fixtures (2026-11-30)**
+- **Met (tested):** settings changed in the app round-trip through `settings.toml`: the file holds only what was changed, `config.load_settings` reads the same values back, and the running app uses them at once (the Master form's targets, the reference rule, the break interval). Bad values are refused and the file is left as it was. 34 API tests, 32 front-end tests, `scripts/check_rest.js` (19 checks in headless Chromium).
+- **What exists:** `api/routes/release.py` (batches; the release checklist; instrumental and a cappella), `routes/progress.py` (tracks, habits, blind tests, and the trend summary as preview then send), `routes/library.py` (references: add, remove, make default; build a genre's curve; chains as TOML with a check before saving; plugin scan and capture; speaker profiles), `routes/settings.py`, and `config.save_settings`. In `web/`: the five screens, a shared two-step "ask Claude" component, and the rest of Settings (mastering targets and the reference rule, files and the watch folder, mix notes model and cap, the Claude Code connection).
+- **Every action the Gradio tabs offer has a place in the new app, except these, listed for 10f:** the reference suggestion list on the Master tab (the "closest reference" choice replaces it); scale and custom notes for tuning, and adding an outside tuned version, on the Vocal screen (both are in the API); the ad-lib placement, the rider's range, the dip, the duck and "match to the curve" in the vocal mix form (the API takes them; the form uses the defaults); naming a plugin inside a shell such as Waves when adding it to a chain (the API takes it). As before, `mcp_allowed_dirs` and every `[thresholds]` value are edited in `settings.toml`.
+- **Not done or not checked:** nobody has used it; Safari and the Mac are unchecked; plugin scan and capture were not exercised from the app with a real plugin, and how Robin's plugins behave on the background threads both apps use is unknown (see the Phase 10e finding in `NOTES.md`); the watch folder and MCP server read `settings.toml` when they start, so a change made in the app needs them restarted, which the screen says.
+
+**10f Switch over — NOT STARTED; waits for Robin**
+- Robin uses `masterbench app` on his Mac with real music (NOTES.md 6k to 6o).
+- Close or consciously drop each item in the list above.
+- Point the watch folder's and the command line's notification links at the new app (they use `ui_port` and `/?run=`; the new app answers the same `/?run=` address on `app_port`).
+- `masterbench ui` opens the new app; delete `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js`, `scripts/check_vocal.js`; drop `gradio` and `plotly`; re-run `/setup-cycle`.
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

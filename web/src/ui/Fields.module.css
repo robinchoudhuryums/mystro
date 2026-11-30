@@ -1,0 +1,204 @@
+/* Form pieces shared by the screens: a labelled field, a checkbox row, a link drawn as a button. */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field select,
+.field textarea,
+.field input[type='text'],
+.field input[type='number'] {
+  min-height: var(--control);
+  width: 100%;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.field textarea {
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.field input[type='file'] {
+  max-width: 100%;
+  min-height: var(--control);
+  color: var(--muted);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control);
+}
+
+.check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.link,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control);
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--edge);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.link:hover {
+  border-color: var(--text);
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 14px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li,
+.rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rows dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.rows dt {
+  color: var(--muted);
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.flag {
+  padding-left: 10px;
+  border-left: 2px solid var(--hook-mark);
+  font-size: 14px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table caption {
+  padding-bottom: 8px;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: 12px 10px;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+  text-align: right;
+}
+
+.table th:first-child,
+.table td:last-child {
+  text-align: left;
+}
+
+.table tbody th {
+  font-weight: 600;
+}
+
+.table thead th {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.table td {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.table .warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+}
+
+.tiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tiles > div:first-child {
+  border-left: 2px solid var(--mark);
+  background: var(--accent-soft);
+}
+
+.tileValue {
+  font-family: var(--mono);
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}

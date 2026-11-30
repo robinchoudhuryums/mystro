@@ -689,6 +689,46 @@ Known gaps:
 - A tuned version's label comes from the engine ("Natural (rubberband, 90%, 1 edit)"),
   which is long for the player's version switch.
 
+## Phase 10e: Batch, Release, Progress, Library, Settings (2026-11-30)
+
+### Decisions
+
+- **Settings are written by `config.save_settings`**, which merges the change into what
+  `settings.toml` already says, validates the result the way loading does, and only then
+  writes. Defaults are never written out, so a later change of a default still reaches the
+  user. **Comments in a hand-edited `settings.toml` are lost on the first save from the
+  app** (the TOML writer does not keep them).
+- **The app's running settings are swapped in place** after a save. Jobs already queued
+  keep the settings they were given.
+- **Request validation errors are one line of text.** FastAPI's default is a list of
+  objects; the page shows `detail` as a sentence, so the handler flattens the first error
+  ("target_lufs: Input should be less than or equal to -5").
+- **Every request to Claude uses one component** (`ui/AskClaude.tsx`): preview, then send.
+  A preview is tied to the request it was made for, so changing the model or the intent
+  hides it until a new one is fetched.
+- **`CLAUDE.md` was extended by hand** to cover the files added after `/setup-cycle` ran.
+
+### Findings
+
+- **Hosted plugins and threads.** Both apps run plugins on background threads (a web
+  request or a job is never on the main thread). Pedalboard has allowed that since 0.8.8
+  and warns that some plugins misbehave there. Measured here with ZamCompX2 on Linux:
+  scanning, capturing, loading and running all work on one background thread and then on
+  another, but **after any background use the same process's main thread can no longer
+  load a plugin** ("must be reloaded on the main thread"). The servers never host on their
+  main thread, so they are unaffected; the test suite was, when a new API test did a real
+  scan ahead of the engine's own plugin tests (4 failures, fixed by a stand-in scan).
+  Whether Robin's plugins behave on a background thread on macOS is unknown: if a chain
+  with one of them fails from either app, the command line runs it on the main thread.
+
+### Known gaps
+
+- The Progress chart shows a few fixed measures (five bands, hook lift, vocal pitch), not
+  every band or flag frequency over time, which the Gradio tab plotted.
+- The Library's chain editor is a text box. There are no per-parameter controls, as before.
+- A batch's failures name the file and the error class; the stored path is that of the
+  upload, which no longer exists.
+
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
@@ -759,6 +799,16 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    once) and try a rebalance; separate a bounce with the real model; bring in a real dry
    vocal, check it, edit a note, tune it and listen; then run a vocal mix with its beat.
    `scripts/check_vocal_stems.js` runs the same path on your own files.
+6o. **The rest of the new app:** master two or three real bounces as a set in Batch; open
+   Release for one of them and make the instrumental and a cappella from real stems; look
+   at Progress once a few tracks are in; in Library add references, build a curve, open a
+   chain and use "Find my plugins" to add one of yours; in Settings change a target and
+   check `settings.toml` (any comments you had in it will be gone after the first save).
+6p. **A plugin chain from the app:** master a bounce through a chain that hosts one of your
+   plugins from the new app (and from the old one). Both run it on a background thread. If
+   it fails, crashes or sounds wrong there but `masterbench master --pre CHAIN` is fine,
+   that plugin needs the main thread, and the app will need to run plugin chains in a
+   process of their own.
 7. **Phase 2 by ear:** the A/B/C player in Safari or Chrome (switching, loops, blind mode).
 8. **Phase 1 on a real Logic bounce:** master it from the UI, listen to the limiter on
    808-heavy material, and drop a bounce into `~/MasterBench/Inbox/<genre>/` while

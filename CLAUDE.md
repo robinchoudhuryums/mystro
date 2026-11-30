@@ -32,9 +32,11 @@ browser; each file's header says how to run it.
 
 ## Cycle Workflow Config
 
-Produced by `/setup-cycle` on 2026-11-30, part-way through Phase 10. Re-run it once the new
-app's remaining screens are built and the Gradio UI is removed: the file lists will have
-moved.
+Produced by `/setup-cycle` on 2026-11-30, part-way through Phase 10. The file lists were
+extended by hand the same day, after slices 10c to 10e: every new file is assigned, two
+front-end subsystems were added (Run Screens, Vocal) and two invariants (INV-26, INV-27).
+Re-run `/setup-cycle` once the Gradio UI is removed (slice 10f): the boundaries and the
+rotation deserve a fresh look then.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -70,11 +72,15 @@ Learning Loop:
 Interfaces:
   src/masterbench/cli.py, src/masterbench/mcp_server.py, src/masterbench/watch.py, src/masterbench/summary.py, src/masterbench/views.py, quick_action/README.md, quick_action/master-with-masterbench.sh, tests/test_cli.py, tests/test_mcp.py, tests/test_watch.py
 App API:
-  src/masterbench/api/__init__.py, src/masterbench/api/app.py, src/masterbench/api/context.py, src/masterbench/api/frontend.py, src/masterbench/api/jobs.py, src/masterbench/api/routes/__init__.py, src/masterbench/api/routes/files.py, src/masterbench/api/routes/jobs.py, src/masterbench/api/routes/runs.py, src/masterbench/api/routes/session.py, src/masterbench/api/routes/system.py, tests/test_api.py, tests/test_api_runs.py
+  src/masterbench/api/__init__.py, src/masterbench/api/app.py, src/masterbench/api/context.py, src/masterbench/api/frontend.py, src/masterbench/api/jobs.py, src/masterbench/api/routes/__init__.py, src/masterbench/api/routes/files.py, src/masterbench/api/routes/jobs.py, src/masterbench/api/routes/runs.py, src/masterbench/api/routes/session.py, src/masterbench/api/routes/system.py, tests/test_api.py, tests/test_api_runs.py, src/masterbench/api/pages.py, src/masterbench/api/uploads.py, src/masterbench/api/routes/analysis.py, src/masterbench/api/routes/compare.py, src/masterbench/api/routes/library.py, src/masterbench/api/routes/progress.py, src/masterbench/api/routes/release.py, src/masterbench/api/routes/settings.py, src/masterbench/api/routes/stems.py, src/masterbench/api/routes/vocal.py, tests/test_api_screens.py, tests/test_api_stems_vocal.py, tests/test_api_rest.py
 App Front End: Shell & Kit:
-  web/package.json, web/package-lock.json, web/vite.config.ts, web/tsconfig.json, web/tsconfig.app.json, web/tsconfig.node.json, web/.oxlintrc.json, web/.gitignore, web/index.html, web/public/favicon.svg, web/src/main.tsx, web/src/App.tsx, web/src/theme.ts, web/src/api/client.ts, web/src/api/jobs.ts, web/src/api/types.ts, web/src/shell/Nav.tsx, web/src/shell/Nav.module.css, web/src/shell/SessionProvider.tsx, web/src/shell/Shell.tsx, web/src/shell/Shell.module.css, web/src/shell/meter.ts, web/src/shell/sections.ts, web/src/shell/sessionContext.ts, web/src/styles/base.css, web/src/styles/tokens.css, web/src/ui/Button.tsx, web/src/ui/Button.module.css, web/src/ui/Panel.tsx, web/src/ui/Panel.module.css, web/src/ui/Progress.tsx, web/src/ui/Progress.module.css, web/src/ui/ScreenHeader.tsx, web/src/ui/ScreenHeader.module.css, web/src/ui/Segments.tsx, web/src/ui/Segments.module.css, web/src/screens/ComingSoon.tsx, web/src/screens/Settings.tsx, web/src/screens/Settings.module.css, web/src/__tests__/jobs.test.ts, web/src/__tests__/shell.test.tsx, scripts/check_app.js
+  web/package.json, web/package-lock.json, web/vite.config.ts, web/tsconfig.json, web/tsconfig.app.json, web/tsconfig.node.json, web/.oxlintrc.json, web/.gitignore, web/index.html, web/public/favicon.svg, web/src/main.tsx, web/src/App.tsx, web/src/theme.ts, web/src/api/client.ts, web/src/api/jobs.ts, web/src/api/types.ts, web/src/shell/Nav.tsx, web/src/shell/Nav.module.css, web/src/shell/SessionProvider.tsx, web/src/shell/Shell.tsx, web/src/shell/Shell.module.css, web/src/shell/meter.ts, web/src/shell/sections.ts, web/src/shell/sessionContext.ts, web/src/styles/base.css, web/src/styles/tokens.css, web/src/ui/Button.tsx, web/src/ui/Button.module.css, web/src/ui/Panel.tsx, web/src/ui/Panel.module.css, web/src/ui/Progress.tsx, web/src/ui/Progress.module.css, web/src/ui/ScreenHeader.tsx, web/src/ui/ScreenHeader.module.css, web/src/ui/Segments.tsx, web/src/ui/Segments.module.css, web/src/screens/Settings.tsx, web/src/screens/Settings.module.css, web/src/__tests__/jobs.test.ts, web/src/__tests__/shell.test.tsx, scripts/check_app.js, web/src/ui/AskClaude.tsx, web/src/ui/Fields.module.css, web/src/run/currentRun.ts, web/src/run/RunPicker.tsx, web/src/run/RunPicker.module.css, web/src/run/NoRun.tsx, web/src/settings/panels.tsx
 App Front End: Master & Player:
   web/src/player/engine.ts, web/src/player/levels.ts, web/src/player/usePlayer.ts, web/src/player/Waveform.tsx, web/src/player/Waveform.module.css, web/src/player/PlayerPanel.tsx, web/src/player/PlayerPanel.module.css, web/src/master/BounceForm.tsx, web/src/master/BounceForm.module.css, web/src/master/panels.tsx, web/src/master/panels.module.css, web/src/master/words.ts, web/src/screens/Master.tsx, web/src/screens/Master.module.css, web/src/__tests__/player.test.ts, web/src/__tests__/master.test.ts, scripts/check_master.js
+App Front End: Run Screens:
+  web/src/screens/Compare.tsx, web/src/screens/Compare.module.css, web/src/screens/Analyze.tsx, web/src/analyze/chart.ts, web/src/analyze/Spectrum.tsx, web/src/analyze/Spectrum.module.css, web/src/analyze/panels.tsx, web/src/analyze/panels.module.css, web/src/analyze/MixNotes.tsx, web/src/analyze/MixNotes.module.css, web/src/screens/Stems.tsx, web/src/screens/Stems.module.css, web/src/screens/Batch.tsx, web/src/screens/Release.tsx, web/src/screens/Release.module.css, web/src/screens/Progress.tsx, web/src/screens/Progress.module.css, web/src/screens/Library.tsx, web/src/screens/Library.module.css, web/src/__tests__/chart.test.ts, scripts/check_screens.js, scripts/check_rest.js
+App Front End: Vocal:
+  web/src/screens/Vocal.tsx, web/src/screens/Vocal.module.css, web/src/screens/VocalMix.tsx, web/src/screens/VocalMix.module.css, web/src/vocal/notes.ts, web/src/vocal/NoteEditor.tsx, web/src/vocal/NoteEditor.module.css, web/src/vocal/Tabs.tsx, web/src/vocal/Tabs.module.css, web/src/__tests__/notes.test.ts, scripts/check_vocal_stems.js
 Gradio UI:
   src/masterbench/ui/__init__.py, src/masterbench/ui/app.py, src/masterbench/ui/vocal_tab.py, src/masterbench/ui/player.py, src/masterbench/ui/charts.py, src/masterbench/ui/ab_player.js, src/masterbench/ui/pitch_editor.js, tests/test_ui.py, scripts/check_player.js, scripts/check_vocal.js
 
@@ -104,6 +110,8 @@ INV-22 | The API serves only audio files that resolve inside the data root: no t
 INV-23 | Only lossless uploads are accepted, an upload is removed when its job ends either way, heavy jobs run one at a time in order, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked
 INV-24 | With matching on, the player turns every version down to the quietest and boosts none, and switching version neither restarts playback nor moves the playhead | Subsystem: App Front End: Master & Player | Verify: web/src/__tests__/player.test.ts ("matching turns every source down...", "switching keeps every node running..."); scripts/check_master.js
 INV-25 | The app's page makes no request to any host but its own | Subsystem: App Front End: Shell & Kit | Verify: scripts/check_app.js and scripts/check_master.js "no requests to other hosts"
+INV-26 | A request to Claude from the app is two steps: a preview that sends nothing and returns the exact payload and its cost, then a send whose request is that payload | Subsystem: App API | Verify: tests/test_api_screens.py::test_notes_show_what_would_be_sent_before_anything_is, ::test_notes_past_the_cap_are_refused; tests/test_api_rest.py::test_progress_gathers_tracks_tests_and_a_trend_summary
+INV-27 | A setting changed in the app is written to settings.toml only after it validates, and settings the file did not name stay unnamed | Subsystem: App API | Verify: tests/test_api_rest.py::test_settings_round_trip_through_the_file
 
 ### Policy Configuration
 Policy threshold: 5/10
@@ -142,6 +150,16 @@ S6 | Watch folder analyzes a dropped bounce | Subsystem: Interfaces
     - uv run masterbench watch
     - Copy a bounce into Inbox/hip-hop
   Expected: one analysis run appears and a notification is shown; nothing is mastered unless watch_auto_master is on
+S7 | Tune a vocal in the new app | Subsystem: App Front End: Vocal
+  Steps:
+    - Open Vocal, bring in a dry vocal, press Check pitch
+    - Click one note to leave it alone, then press Tune and play original against tuned
+  Expected: the notes are drawn with sung line and target bar; the edited note is left alone; the tuned file starts and ends with the original
+S8 | Library and Settings changes stick | Subsystem: App Front End: Run Screens
+  Steps:
+    - In Library, add a reference, make it the default, and build the genre's curve
+    - In Settings, change the loudness target, reload the page
+  Expected: the reference list, default and curve update without a reload; the new target is still there after one
 
 ### Frozen Subsystems
 - Gradio UI — being replaced by App API and the two App Front End subsystems (Phase 10); unfreeze if Phase 10 is abandoned or a bug in it blocks real use before the new app reaches parity; deleted in slice 10f
