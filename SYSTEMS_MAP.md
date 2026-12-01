@@ -107,13 +107,18 @@ There is no sign-in; the boundary inward is `LocalOnly` and the boundary outward
 path.
 
 1. `POST /api/runs/{id}/notes/preview` builds the payload from the stored reports,
-   estimates the cost and sends nothing.
-2. `POST /api/runs/{id}/notes` submits a job that calls `mix_notes.generate`.
-3. `generate` rebuilds the payload and hashes it with the model and prompt version. A
-   stored answer with that hash is reused at no cost.
+   estimates the cost and sends nothing. It returns the payload and its hash.
+2. `POST /api/runs/{id}/notes` must carry that hash; it submits a job that calls
+   `mix_notes.generate`.
+3. `generate` rebuilds the payload and hashes it with the model and prompt version. If the
+   hash is not the previewed one, nothing is sent. A stored answer with that hash is
+   reused at no cost.
 4. Otherwise it checks the monthly cap, finds a key (variable, Keychain, then SDK profile),
    and calls the API.
-5. The reply is written to `notes.json` and `notes.md` in the run folder, then indexed.
+5. The reply is written to `notes.json` and `notes.md` in the run folder, what it cost to a
+   file of its own in `spend/`, and the notes are indexed.
+
+(Steps 1 to 3 and 5 as changed on 2026-12-01, after the map was drawn.)
 
 ## 4. Dependency map
 

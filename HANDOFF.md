@@ -12,6 +12,10 @@ a fallback until the new app has been used on the Mac; deleting it and dropping 
 Plotly is the last step of 10f. Nothing in the new app has been heard, or seen in Safari.
 See section 7.
 
+**Broad scan (2026-12-01):** a whole-codebase audit found 64 issues, none critical, twelve
+high. The first batch (what leaves the machine) is fixed; the rest are listed with their
+batch plan in `NOTES.md` under "Broad scan". Read that before building on any screen.
+
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
 - MCP SDK 2.x: `FastMCP` is now `MCPServer`; tools need typed returns for structured output.
@@ -364,6 +368,11 @@ The root is `$MASTERBENCH_HOME` when set, else the folder saved by `masterbench 
   presets/chains/<name>.toml
   presets/speakers/<name>.toml # your own speaker profiles; same names override packaged ones
   batches/<id>/batch.json      # runs in the set, failures, consistency report
+  trends/<stamp>-<hash>.json   # one AI trend summary each
+  spend/<id>.json              # one paid AI request each, never rewritten; the monthly
+                               # cap is counted from these
+  sessions/<id>.json           # listening sessions; fresh_ears.json is the queue
+  calibration/                 # the calibration noise, written on first use
   uploads/<id>/                # [P10] a file dropped on the app, staged for its job and
                                # removed when the job ends; never the kept copy
   projects/<track-slug>/
@@ -549,7 +558,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - Watches `~/MasterBench/Inbox/` (and optionally Robin's Logic bounce folder). The subfolder name sets the genre.
 - Debounce until the file size is stable (Logic writes in chunks), then validate and analyze automatically. Optionally auto-master with the genre's default reference or curve (off by default).
 - macOS notification with the headline flags and a link that opens the run in the UI.
-- Run it with `masterbench watch`, or install it as a LaunchAgent (plist in `launchd/`).
+- Run it with `masterbench watch`, or install it as a LaunchAgent (plist in `launchd/`; not written yet, and there is no such folder).
 
 ### 5.20 Alternate versions (instrumental / a cappella)
 - Requires stems from Logic (preferred) or separated stems (flagged as lower quality).
@@ -791,6 +800,11 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
   - `masterbench ui` opens the new app on `ui_port` (7860), so the watch folder's and the command line's notification links (`/?run=<id>`) now land in it. `masterbench app` and the `app_port` setting are gone. `masterbench ui --classic` opens the old Gradio UI on the next port.
   - Tested: 35 API tests, a command test for the switch and the fallback, and all five browser checks against the app as `masterbench ui` starts it (104 checks).
 - **Deliberately not done yet:** deleting `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js` and `scripts/check_vocal.js`, and dropping `gradio` and `plotly`. Robin asked for the new app to be the default, not for the old one to go, and the new one has not run on his Mac or in Safari; the old UI is the fallback if it does not. Do this once he has used it (NOTES.md 6k to 6p), then re-run `/setup-cycle`.
+
+**Broad scan and its fix batches — BATCH 1 DONE (2026-12-01); batches 2 to 9 open**
+- A three-stage scan of the whole codebase (four independent readers for the engine and the front end, the rest read directly, every finding re-checked against the code). The findings, their batch plan, the expansion ideas and the follow-on items are in `NOTES.md` under "Broad scan".
+- **Batch 1, what leaves the machine (F36, F2, F37, F4, F11, F7, F12):** stems go to Claude by role, not file name; every paid request is recorded under `spend/`; a send from the app must carry its preview's hash; Vocal Mix no longer sends in one step; the MCP `reference` is held to the allowed folders; requests the browser marks as cross-site are refused. 433 Python tests, 34 front-end tests, 104 browser checks.
+- **Open:** batches 2 to 9, and the Mac trial. Which comes first is Robin's call.
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

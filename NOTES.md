@@ -286,11 +286,14 @@ the Analyze tab, `quick_action/`. Robin's cycle workflow commands were added und
 - **What is sent:** track title and genre, targets and chain module names, loudness, band
   levels and deltas, a third-octave spectrum, stereo figures, a short loudness curve, the
   flags, and stem and streaming figures when they exist. Paths, hashes and file names are
-  left out.
+  left out. *(2026-12-01: that was untrue for stems, whose names are file names; they now
+  go by role. See "Broad scan".)*
 - **Cost control:** an offline estimate before sending, the real cost from the response's
   token counts, a monthly cap (`notes_monthly_cap_usd`, default $5) checked against the
   notes stored on disk, and reuse of a stored answer when measurements, intent, model and
-  prompt version are all unchanged.
+  prompt version are all unchanged. *(2026-12-01: the cap is now counted from one record
+  per paid request in `spend/`, because a run's single `notes.json` is replaced by the
+  next question.)*
 - **Prices are a table in the code** (`PRICES`), from the published per-token rates on
   2026-11-24. They need updating by hand if rates change.
 - **Batch consistency** compares each master with the set's median: loudness beyond 0.7 LU,
@@ -704,9 +707,11 @@ Known gaps:
 - **Request validation errors are one line of text.** FastAPI's default is a list of
   objects; the page shows `detail` as a sentence, so the handler flattens the first error
   ("target_lufs: Input should be less than or equal to -5").
-- **Every request to Claude uses one component** (`ui/AskClaude.tsx`): preview, then send.
-  A preview is tied to the request it was made for, so changing the model or the intent
-  hides it until a new one is fetched.
+- **Every request to Claude is a preview, then a send.** A preview is tied to the request
+  it was made for, so changing the model or the intent hides it until a new one is
+  fetched. *(Corrected 2026-12-01: this said one component does it. There are two,
+  `ui/AskClaude.tsx` for trends and `analyze/MixNotes.tsx` with its own copy for mix notes,
+  and until that day Vocal Mix had a third path that sent with no preview at all.)*
 - **`CLAUDE.md` was extended by hand** to cover the files added after `/setup-cycle` ran.
 
 ### Findings
@@ -803,6 +808,173 @@ not Robin's Mac.
   plus the spike's codec check. They were left as they are: the setup now provides the
   encoders.
 
+## Broad scan (2026-12-01)
+
+A three-stage audit of the whole codebase at `9d41c51`. Four independent readers took the
+engine and the front end (the session that wrote the code would have read it with its own
+assumptions), the API, command line, watch folder, MCP server and docs were read directly,
+and every finding was re-checked against the code before it was listed. "Reproduced" below
+means an experiment showed it. Nothing ran on a Mac, in a real browser, or on real audio.
+
+**Result:** 64 findings, none critical, twelve high. The mastering core held under
+measurement: true peak at or under the ceiling on this project's meter and on ffmpeg's,
+loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceiling after
+dither, the same master from the same input. The defects are in the layers around it.
+
+### Fixed: batch 1, what leaves the machine
+
+- **F36** Stem file names went to Claude. A stem is named after its file, and the notes
+  payload carried `roles` and `levels_db` keyed by those names. Stems now go by role
+  (`mix_notes.stem_labels`), and a reference's balance keeps only a model's stem names.
+- **F37** The monthly cap undercounted: a second paid request on a run replaced the record
+  of the first. Each paid request now writes `spend/<id>.json`, and the cap sums those.
+- **F11** A send was not tied to its preview. The preview returns `payload_hash`; the
+  app's send must carry it (`previewed`), and `generate` refuses a different payload.
+- **F2** Vocal Mix could send notes inside the mix job, unseen. Removed from the app; the
+  command line's `vocal mix --notes` is unchanged.
+- **F4** The MCP `reference` argument took any file path. It now passes the same check as
+  every other path.
+- **F7** Cross-site requests with no `Origin` (an image, audio or frame on another site's
+  page) were served. Requests the browser marks `cross-site` or `same-site` are refused,
+  except following a link to a page of the app.
+- **F12** The key order was documented wrongly; it is variable, Keychain, SDK profile.
+
+### Open, by batch
+
+Severity in brackets. H is high, M medium, L low.
+
+**Batch 2, runs that will not open or play**
+- F1 [H] A run returns 500 on Master and Compare when its reference file is outside the
+  data folder, or after the data folder is moved or opened under another path
+  (`api/pages.py` `sources`, `api/context.py` `file_url`). Reproduced.
+- F50 [H] One version that fails to load takes the whole player down; removing a
+  reference in Library does that to every earlier run that used it (`player/engine.ts`).
+- F51 [H] A `#`, `?` or `%` in a file name breaks its audio URL (`file_url` is unencoded).
+- F61 [M] Failed first loads are swallowed on eight call sites: "Loading" for ever.
+- F62 [M] No error boundary: an exception during render leaves a blank page.
+
+**Batch 3, app flows that break**
+- F46 [H] After "Separate this bounce" or "Make them" finishes, the screen loops: hundreds
+  of requests a second (`Stems.tsx` `Separate`, `Release.tsx` `Versions`). Reproduced.
+- F47 [H] After a vocal is brought in, choosing another vocal snaps back (`Vocal.tsx`).
+- F48 [H] Check pitch and Tune reset style, scale and advanced settings, so the next Tune
+  uses defaults: the editor shows one scale, the file is tuned to another (`Vocal.tsx`
+  `Loaded` key).
+- F52 [H] A blind test with more than nine versions shows "undefined" and cannot be
+  saved; Compare with both previews has twelve (`player/levels.ts` `LETTERS`).
+- F53 [M] A job is known only to the component that started it; the Vocal Mix result, the
+  only list of the files for Logic, is lost on leaving the screen.
+- F54 [M] Reference suggestions outlive the genre and file they were made for.
+- F55 [M] The engine benchmark never puts its versions in the player.
+- F57 [L] "N of M preferred a master" counts tests with no master in them.
+- F58 [L] Per-run state survives a run change made through the address.
+
+**Batch 4, the index and where data lives**
+- F14 [H] If the first fill of a new index fails on one unreadable file, every later open
+  skips the fill and returns an empty index; the watch folder then re-analyzes everything
+  (`index.open_index`). Reproduced. This is the iCloud "another Mac" case.
+- F15 [M] Two simultaneous first opens race in `db.migrate`. Reproduced.
+- F19 [M] One test reaches the real iCloud Drive (`config.ICLOUD_DRIVE` is fixed at
+  import): on a Mac with iCloud on, `pytest` creates `MasterBench` there and that test
+  fails. See item 6r below.
+- F20 [L] Synced-folder detection matches five exact names; `~/Documents` under iCloud,
+  "Dropbox (Personal)" and symlinks are missed.
+- F21 [L] Titles with no Latin letters all become the project "untitled".
+- F24 [L] A run whose index step fails is reported failed although its files exist.
+
+**Batch 5, vocal engine**
+- F39 [M] The vocal-level target can come from another reference's stems: the newest set
+  in the genre's `.stems` is used whichever reference was chosen. Reproduced.
+- F40 [M] After stems are re-imported, the old vocal entry still loads with the previous
+  take's cached pitch. Reproduced.
+- F41 [M] Tracker dropouts inside a note are bridged for planning and then zeroed
+  (`tuning.plan`, last line): a 5 to 20 ms pitch blip mid-note.
+- F42 [L] A note set to "leave alone" still moves, by up to 35 cents, after a corrected
+  note in the same phrase. Reproduced.
+- F22 [L] A low-confidence key drives bass and vocal reports with no "uncertain" flag.
+- F45 [L] `blind.record` accepts records that break its own rule; one breaks Progress.
+
+**Batch 6, stems, versions, previews**
+- F25 [M] Alternate versions use the oldest stem set (`versions._pick_set`). Reproduced.
+- F30 [M] A codec skipped once stays skipped in the app: previews made with plain
+  `ffmpeg` keep Vorbis missing after `ffmpeg-full` is installed, until
+  `masterbench preview RUN_ID --force`. Reproduced.
+- F32 [L] Versions of a rebalanced or vocal-mix master use the unmodified stems.
+- F27 [L] Version grading: "problem" is never raised when the stems differ from the mix.
+- F33 [L] Stem import deletes the old set before validating the new one, names a set
+  from two hashes only, and does not check the bounce's sample rate.
+- F31 [L] Speaker previews are written up to +3.4 dBFS; their cache ignores profile edits.
+
+**Batch 7, mastering and analysis correctness**
+- F26 [M] With no loudness target (`--match-loudness`) the 6 dB limiting cap does not
+  apply; 9.65 dB measured.
+- F16 [M] A mono file reads 3.01 dB over a stereo reference in every band. Reproduced.
+- F17 [M] When a hand-set marker no longer fits, all hand-set section labels are replaced
+  by guesses and still shown as manual. Reproduced.
+- F18 [L] Inputs under about 2 s crash with an index error; silence gets nonsense flags.
+- F28 [L] Curve mode ignores a named reference and records the genre default.
+- F23 [L] Lossy and truncated files are judged by extension only.
+- F9 [L] The release checklist judges a `--match-loudness` master against the settings.
+
+**Batch 8, player, interfaces, housekeeping**
+- F49 [H] A second Play while the audio context starts doubles the audio and leaves a set
+  Pause cannot stop (`engine.play`). How often a real browser is slow enough is unknown.
+- F3 [M] The watch folder does not notice a bounce written over an existing file name
+  (created and moved events only). Reproduced on Linux; see item 6s below.
+- F64 [M] The note editor cannot zoom or scroll: on a long vocal, notes overlap.
+- F63, F56 [L] Pause, seek and loop are hard cuts; a loop past a shorter version's end
+  parts audio and playhead.
+- F5 [L] Uploads are left behind when the app stops mid-job; nothing sweeps at start.
+- F6 [L] A typo in `settings.toml` gives a traceback on every command.
+- F10 [L] Lists take the newest 200 runs, then filter by track.
+- F65 [L] Three keyboard and assistive gaps (theme swatch focus ring, silent route
+  changes, "follow the Mac" only live on Settings).
+
+**Batch 9, tests that guard the invariants (after batches 5 to 7)**
+- F60 [M] Tests named in Verify lines would pass with the invariant broken: INV-07 (passes
+  with rectangular dither), INV-08 (the 16-bit file's peak is never measured, and every
+  ceiling check uses the limiter's own meter), INV-09 and INV-11 (the reporting flags are
+  never asserted), INV-13 (the "named" reference is always the default), INV-15 (every
+  splice in the fixture lands in silence), INV-16 (measured by the function the rider
+  optimizes). INV-11 and INV-13 are also untrue as written until F27 and F28 are fixed.
+
+**Not batched: each needs a decision or a measurement**
+- F29 [L] The ceiling holds on a 4x meter and on ffmpeg's, but a finer interpolator reads
+  up to 0.3 dB over under heavy limiting; the Phase 1 note above says under 0.1 dB. Raise
+  the oversampling (slower) or correct the claim.
+- F34 [L] "Closest reference" ranks by angle, not distance. What should "closest" mean?
+- F38 [M] The corrective EQ, on by default, notches the voice's own harmonics on
+  synthetic input. Needs a real voice; whether it stays on by default is Robin's call.
+- F43 [M] One mix fault is reported as many habits, the real one fourth.
+- F44 [L] A session lasts as long as the app process. What should end one?
+- F35 [L] Leftovers on failure (run folders with no manifest, a reference with no
+  sidecar, reference stems after removal).
+- F59 [L] Compare decodes every version in full: about 1.1 GB for twelve by arithmetic.
+  Measure on the Mac first.
+- F13 was a doc line (`launchd/`), corrected in `HANDOFF.md`. F8 was retracted.
+
+### Follow-on items from batch 1
+
+- FO-1 A reply that was billed but unusable (cut off, refused after output, invalid JSON)
+  is not counted as spend. Decision: counting it changes INV-18's "a failed request
+  stores nothing".
+- FO-2 Cost is priced by the requested model even when a fallback model served it.
+- FO-3 A run keeps one set of notes, so a second question replaces the first answer and
+  asking the first again costs again.
+- FO-4 `masterbench notes` and `vocal mix --notes` send without a preview unless
+  `--payload` is used. Decision: should the command line ask first?
+- FO-5 `analyze/MixNotes.tsx` duplicates the preview-and-send code of `ui/AskClaude.tsx`.
+
+### Ideas, not fixes
+
+Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
+Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test
+and which stem set versions come from (G3); a repair command for leftovers and index
+drift (G4); the browser checks in CI, with the flows they skip (G5). Larger: a
+calibration pass over a private folder of real tracks (ST1); independent meters and
+trackers as test oracles (ST2); heavy jobs in a worker process (ST3); habits by root cause
+(ST4); run records with paths relative to the data folder (ST5).
+
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
@@ -893,6 +1065,18 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    it fails, crashes or sounds wrong there but `masterbench master --pre CHAIN` is fine,
    that plugin needs the main thread, and the app will need to run plugin chains in a
    process of their own.
+6q. **Safari and the cross-site guard:** the app refuses requests the browser marks as
+   coming from another site (`Sec-Fetch-Site`). Chromium was checked; Safari was not. If
+   the app loads but nothing in it works in Safari, that guard is the first suspect
+   (`api/app.py` `LocalOnly`).
+6r. **Before running `uv run pytest` on the Mac:** with iCloud Drive on, one test
+   (`test_init_home_is_remembered_and_a_new_index_fills_itself`) creates a `MasterBench`
+   folder in the real iCloud Drive and then fails (F19 above). Nothing is overwritten, but
+   skip it until that is fixed: `uv run pytest --deselect
+   tests/test_cli.py::test_init_home_is_remembered_and_a_new_index_fills_itself`.
+6s. **Re-bouncing over the same file name:** with `masterbench watch` running, bounce a
+   song into the Inbox, then bounce it again with Logic's "Replace". Does a second
+   analysis appear? On Linux an in-place overwrite is not noticed (F3 above).
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.
