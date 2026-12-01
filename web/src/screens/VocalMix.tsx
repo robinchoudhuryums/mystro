@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
-import type { Job, MixChoices, SectionRatio, VocalMixView } from '../api/types'
+import type { Job, MixChoices, SectionRatio, StoredMixView, VocalMixView } from '../api/types'
 import { remember } from '../run/currentRun'
 import { Button } from '../ui/Button'
 import { Panel } from '../ui/Panel'
@@ -122,6 +122,50 @@ function Result({ result }: { result: VocalMixView }) {
   )
 }
 
+/**
+ * Mixes made before, with the files each wrote for Logic. A mix job's result is only held
+ * by the screen while it stays open; this is where the files are found again.
+ */
+function Earlier({ mixes }: { mixes: StoredMixView[] }) {
+  if (mixes.length === 0) return null
+  return (
+    <Panel title="Mixes already made" status={`${mixes.length}`}>
+      <ul className={mix.earlier}>
+        {mixes.map((made) => (
+          <li key={made.id}>
+            <div className={styles.strong}>{made.title}</div>
+            <div className="small muted">
+              {made.created_at ? new Date(made.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Its run is gone'}
+              , {made.chain} chain, vocal {signed(made.final_ratio_db ?? made.target_db)} LU against the beat
+              {made.mastered ? '' : ', not mastered'}
+            </div>
+            {made.run_id && (
+              <div className={styles.actions}>
+                <Link to={`/compare?run=${made.run_id}`} className={styles.link}>
+                  Listen and compare
+                </Link>
+                <Link to={`/analyze?run=${made.run_id}`} className={styles.link}>
+                  See the analysis
+                </Link>
+              </div>
+            )}
+            <ul className={mix.files}>
+              {made.files.map((file) => (
+                <li key={file.name}>
+                  <span>{file.label}</span>
+                  <a href={file.url} download className={styles.link}>
+                    Save a copy
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
 export function VocalMix() {
   const id = useId()
   const job = useJob<VocalMixView>()
@@ -149,6 +193,19 @@ export function VocalMix() {
   const level = target ?? usual
   const chosen = chain ?? choices?.default_chain ?? ''
   const result = job.job?.result ?? null
+  const [earlier, setEarlier] = useState<StoredMixView[]>([])
+  const made = result?.id
+
+  useEffect(() => {
+    let current = true
+    api.get<StoredMixView[]>('/api/vocal/mixes').then(
+      (found) => current && setEarlier(found),
+      (reason: unknown) => current && setProblem(message(reason)),
+    )
+    return () => {
+      current = false
+    }
+  }, [made])
 
   const start = () => {
     const form = new FormData()
@@ -310,6 +367,7 @@ export function VocalMix() {
               </p>
             </Panel>
           )}
+          <Earlier mixes={earlier.filter((found) => found.id !== made)} />
         </div>
       </div>
     </>

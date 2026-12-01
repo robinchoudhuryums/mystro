@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, message } from '../api/client'
-import { useJob } from '../api/jobs'
+import { useJob, useResult } from '../api/jobs'
 import type { Job, ReleasePage, VersionsView } from '../api/types'
 import { NoRun } from '../run/NoRun'
 import { RunPicker } from '../run/RunPicker'
@@ -40,11 +40,7 @@ function Mark({ passed }: { passed: boolean | null }) {
 function Versions({ page, onMade }: { page: ReleasePage; onMade: () => void }) {
   const job = useJob<VersionsView>()
   const made = job.job?.result ?? page.versions
-  const done = job.job?.result
-
-  useEffect(() => {
-    if (done) onMade()
-  }, [done, onMade])
+  useResult(job.job?.result, onMade)
 
   return (
     <Panel title="Instrumental and a cappella" status={made ? `From ${made.separated ? 'separated' : 'Logic'} stems` : undefined}>

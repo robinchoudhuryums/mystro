@@ -2,7 +2,7 @@
 // own gain node, and only the selected one is audible. Switching is a short gain crossfade,
 // so the playhead never moves and, with loudness matching on, neither does the level.
 
-import { blindResult, gainFor, loopFrom, peaks, shuffled, wrap } from './levels'
+import { LETTERS, blindResult, gainFor, loopFrom, peaks, shuffled, wrap } from './levels'
 import type { BlindResult } from './levels'
 
 const FADE_S = 0.015
@@ -230,7 +230,7 @@ export class Player {
   }
 
   startBlind(): void {
-    if (this.state.sources.length < 2) return
+    if (this.state.sources.length < 2 || this.state.sources.length > LETTERS.length) return
     const order = shuffled(this.state.sources.length, this.random)
     this.set({ blind: { order, ranking: [], revealed: false }, active: order[0] })
     this.applyGains(false)

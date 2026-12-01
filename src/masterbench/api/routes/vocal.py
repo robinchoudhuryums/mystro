@@ -314,6 +314,38 @@ def mix_view(result: VocalMix, ctx: Context) -> dict[str, Any]:
     }
 
 
+def stored_mix_view(found: mix_assistant.StoredMix, ctx: Context) -> dict[str, Any]:
+    try:
+        run = pipeline.load_run(ctx.paths, found.run_id)
+    except LookupError:
+        run = None
+    return {
+        "id": found.id,
+        "run_id": run.manifest.id if run else None,
+        "title": run.manifest.track.title if run else found.folder.parent.parent.name,
+        "created_at": run.manifest.created_at if run else None,
+        "mastered": bool(run and run.manifest.outputs),
+        "chain": found.chain,
+        "target_db": found.result["target_db"],
+        "final_ratio_db": found.result["final_vocal_to_instrumental_db"],
+        "files": [
+            {
+                "name": name,
+                "label": MIX_FILES.get(name, name),
+                "url": ctx.file_url(found.path(name)),
+            }
+            for name in found.files
+        ],
+    }
+
+
+@router.get("/mixes")
+def mixes(ctx: Ctx, limit: int = 5) -> list[dict[str, Any]]:
+    """Vocal mixes already made, newest first, with the files each wrote for Logic."""
+    kept = mix_assistant.stored(ctx.paths)[: max(1, min(limit, 50))]
+    return [stored_mix_view(found, ctx) for found in kept]
+
+
 @router.get("/mix/choices")
 def mix_choices(ctx: Ctx) -> dict[str, Any]:
     chains = [

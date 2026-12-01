@@ -127,7 +127,9 @@ export function Progress() {
 
   const chosen = model ?? page.notes_setup.default_model
   const tests = [...page.blind_tests].reverse()
-  const masterWins = page.blind_wins.Master ?? 0
+  const isMaster = (label: string) => label.startsWith('Master')
+  const withMaster = tests.filter((test) => test.ranking.some(isMaster))
+  const masterWins = withMaster.filter((test) => isMaster(test.winner)).length
   const withVocal = page.tracks.filter((track) => track.vocal_in_tune_share !== null).length
   const lede = page.habits.length
     ? `${WORDS[page.habits.length] ?? page.habits.length} habit${page.habits.length === 1 ? '' : 's'} across your last ${page.considered} tracks. Fixing one of these in the mix does more than any mastering setting.`
@@ -183,12 +185,15 @@ export function Progress() {
             ) : (
               <>
                 <div className={styles.big}>
-                  {masterWins} of {tests.length}
+                  {masterWins} of {withMaster.length}
                 </div>
-                <div className="muted">times you preferred a master without knowing which was which.</div>
+                <div className="muted">
+                  times you preferred a master without knowing which was which.
+                  {tests.length > withMaster.length && ` ${tests.length - withMaster.length} more had no master in them.`}
+                </div>
                 <div className={styles.blocks} role="img" aria-label={`Winners, oldest first: ${tests.map((test) => test.winner).join(', ')}`}>
                   {tests.map((test) => (
-                    <span key={test.created_at} className={test.winner.startsWith('Master') ? styles.won : undefined} title={`${test.title}: ${test.ranking.join(' over ')}`} />
+                    <span key={test.created_at} className={isMaster(test.winner) ? styles.won : undefined} title={`${test.title}: ${test.ranking.join(' over ')}`} />
                   ))}
                 </div>
                 <ul className={ui.rows}>

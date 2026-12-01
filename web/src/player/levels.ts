@@ -1,6 +1,7 @@
 // The arithmetic of the player, kept apart from Web Audio so it can be tested as numbers.
 
-export const LETTERS = 'ABCDEFGHI'
+/** One letter per slot of a blind test. Compare can hold a dozen versions or more. */
+export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 export interface Level {
   /** Integrated loudness of the file, in LUFS. */

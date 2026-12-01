@@ -4,6 +4,7 @@ import type { BlindSaved, SectionView } from '../api/types'
 import { Button } from '../ui/Button'
 import type { Failed, Player, PlayerState } from './engine'
 import { LETTERS, clock } from './levels'
+import type { BlindResult } from './levels'
 import styles from './PlayerPanel.module.css'
 import { usePosition } from './usePlayer'
 import { Waveform } from './Waveform'
@@ -65,18 +66,26 @@ function Versions({ player, state, layout }: { player: Player; state: PlayerStat
 function BlindTest({ player, state, track }: { player: Player; state: PlayerState; track: string }) {
   const [saved, setSaved] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // The result is kept once revealed: a reveal cannot be undone, so a save that fails has
+  // to be able to go again.
+  const [result, setResult] = useState<BlindResult | null>(null)
   const blind = state.blind
   if (blind === null) return null
   const ready = blind.ranking.length === state.sources.length
 
-  const reveal = () => {
-    const result = player.reveal(track)
-    if (result === null) return
-    const winner = state.sources.find((source) => source.id === result.revealed[result.ranking[0]])
+  const save = (found: BlindResult) => {
+    const winner = state.sources.find((source) => source.id === found.revealed[found.ranking[0]])
+    setError(null)
     api
-      .post<BlindSaved>('/api/blind-tests', result)
+      .post<BlindSaved>('/api/blind-tests', found)
       .then(() => setSaved(`Saved. You preferred ${winner?.label ?? 'that one'}.`))
       .catch((reason: unknown) => setError(`Not saved: ${message(reason)}`))
+  }
+  const reveal = () => {
+    const found = player.reveal(track)
+    if (found === null) return
+    setResult(found)
+    save(found)
   }
 
   return (
@@ -101,6 +110,11 @@ function BlindTest({ player, state, track }: { player: Player; state: PlayerStat
       </div>
       {saved && <p role="status">{saved}</p>}
       {error && <p role="alert">{error}</p>}
+      {error && result && !saved && (
+        <Button mono onClick={() => save(result)}>
+          Try saving again
+        </Button>
+      )}
     </div>
   )
 }
@@ -131,7 +145,7 @@ export function PlayerPanel({ player, state, track, sections, layout = 'row', fr
           <Button
             mono
             aria-pressed={blind !== null}
-            disabled={!ready || state.sources.length < 2}
+            disabled={!ready || state.sources.length < 2 || state.sources.length > LETTERS.length}
             onClick={() => (blind ? player.endBlind() : player.startBlind())}
           >
             {blind ? 'Leave blind test' : 'Blind test'}

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, message } from '../api/client'
-import { useJob } from '../api/jobs'
+import { useJob, useResult } from '../api/jobs'
 import type { DiagnosisView, Job, MasterChoices, RunStarted, StemsPage } from '../api/types'
 import { NoRun } from '../run/NoRun'
 import { RunPicker } from '../run/RunPicker'
@@ -172,11 +172,7 @@ function Balance({ page, onCompared }: { page: StemsPage; onCompared: (found: Di
 function Separate({ page, onDone }: { page: StemsPage; onDone: () => void }) {
   const job = useJob<{ set: string }>()
   const [model, setModel] = useState(page.default_model)
-  const done = job.job?.result?.set
-
-  useEffect(() => {
-    if (done) onDone()
-  }, [done, onDone])
+  useResult(job.job?.result, onDone)
 
   return (
     <Panel title="No stems for this track?" tone="empty">
@@ -270,7 +266,9 @@ export function ImportStems({ genres }: { genres: string[] }) {
 
 export function Stems() {
   const { runId, recent, ready, error, choose } = useCurrentRun()
-  const [setName, setSetName] = useState<string | null>(null)
+  // The stem set picked, with the run it was picked for: another run has other sets.
+  const [picked, setPicked] = useState<{ run: string | null; set: string } | null>(null)
+  const setName = picked && picked.run === runId ? picked.set : null
   const [version, setVersion] = useState(0)
   const [choices, setChoices] = useState<MasterChoices | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -321,10 +319,7 @@ export function Stems() {
           <RunPicker
             runId={page.run.id}
             recent={recent}
-            onChoose={(id) => {
-              setSetName(null)
-              choose(id)
-            }}
+            onChoose={choose}
           />
         }
       />
@@ -332,7 +327,7 @@ export function Stems() {
       {page.sets.length > 1 && (
         <div role="group" aria-label="Stem source" className={styles.sets}>
           {page.sets.map((found) => (
-            <button key={found.name} type="button" aria-pressed={found.name === page.selected} onClick={() => setSetName(found.name)}>
+            <button key={found.name} type="button" aria-pressed={found.name === page.selected} onClick={() => setPicked({ run: runId, set: found.name })}>
               {found.separated ? `Separated (${found.name})` : 'From Logic'}
             </button>
           ))}

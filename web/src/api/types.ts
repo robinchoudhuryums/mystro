@@ -483,6 +483,19 @@ export interface MixChoices {
   tuned: { id: string; label: string }[]
 }
 
+/** A vocal mix made earlier, found again on disk. */
+export interface StoredMixView {
+  id: string
+  run_id: string | null
+  title: string
+  created_at: string | null
+  mastered: boolean
+  chain: string
+  target_db: number
+  final_ratio_db: number | null
+  files: RunFile[]
+}
+
 export interface SectionRatio {
   label: string
   start_s: number

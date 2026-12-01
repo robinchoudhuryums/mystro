@@ -244,6 +244,28 @@ test('a loop is set on every node and holds the playhead inside it', async () =>
   expect(player.getState().loop).toBeNull()
 })
 
+test('a blind test has a letter for every version a comparison can hold', async () => {
+  const many = (count: number): Source[] =>
+    Array.from({ length: count }, (_, index) => ({ id: `v${index}`, label: `Version ${index}`, url: `/v${index}`, lufs: -14 }))
+  const fetcher = async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(60) }) as Response
+
+  // Mix, master and reference, three encodings and six speakers: twelve, on one Compare screen.
+  const player = new Player(() => new FakeContext() as unknown as AudioContext, fetcher)
+  await player.load(many(12))
+  player.startBlind()
+  player.order().forEach((index) => player.rank(index))
+  const result = player.reveal('night-drive')
+  expect(result?.ranking).toHaveLength(12)
+  expect(result?.ranking.every((letter) => /^[A-L]$/.test(letter))).toBe(true)
+  expect(Object.keys(result?.revealed ?? {}).sort().join('')).toBe('ABCDEFGHIJKL')
+  expect(new Set(Object.values(result?.revealed ?? {})).size).toBe(12)
+
+  const tooMany = new Player(() => new FakeContext() as unknown as AudioContext, fetcher)
+  await tooMany.load(many(27))
+  tooMany.startBlind()
+  expect(tooMany.getState().blind).toBeNull()
+})
+
 test('a blind test shuffles, matches levels, and reveals only when all are ranked', async () => {
   // random() = 0 turns [0, 1, 2] into [1, 2, 0].
   const { ctx, player } = await loaded(() => 0)

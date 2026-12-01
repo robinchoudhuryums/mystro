@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, message } from '../api/client'
@@ -207,7 +207,10 @@ function Loaded({ page, children }: { page: ComparePage; children: ReactNode }) 
 
 export function Compare() {
   const { runId, recent, ready, error, choose } = useCurrentRun()
-  const [extras, setExtras] = useState<string[]>([])
+  // The other masters added, with the run they were added to: another run has other masters.
+  const [added, setAdded] = useState<{ run: string | null; ids: string[] }>({ run: null, ids: [] })
+  const extras = useMemo(() => (added.run === runId ? added.ids : []), [added, runId])
+  const setExtras = useCallback((ids: string[]) => setAdded({ run: runId, ids }), [runId])
   const [params] = useSearchParams()
   const [stems, setStems] = useState(params.get('stems') !== null)
   const [version, setVersion] = useState(0)
@@ -232,7 +235,6 @@ export function Compare() {
 
   const pick = useCallback(
     (id: string) => {
-      setExtras([])
       setStems(false)
       choose(id)
     },
@@ -247,7 +249,7 @@ export function Compare() {
 
   const openCheck = (check: FreshEarsDue) => {
     setStems(false)
-    setExtras(check.run_ids.slice(1))
+    setAdded({ run: check.run_ids[0], ids: check.run_ids.slice(1) })
     choose(check.run_ids[0])
   }
 
