@@ -2,7 +2,8 @@
 
 A personal, local-first mastering, mix-analysis and learning workbench. Read `HANDOFF.md`
 (the plan and its decisions) and `NOTES.md` (findings, measurements, and what is still
-unverified on the Mac) before changing anything.
+unverified on the Mac) before changing anything. `SYSTEMS_MAP.md` is the architecture at a
+glance; its summary is what the audit, plan and implement commands ask to have pasted in.
 
 ## Standing rules
 
@@ -32,7 +33,8 @@ browser; each file's header says how to run it.
 
 `main` is the branch that holds finished work; changes reach it by pull request.
 `.github/workflows/ci.yml` runs the three command groups above on every pull request and on
-each push to `main`, on Linux. The browser checks are not part of it.
+each push to `main`, on Linux, and the Python suite again on a macOS runner. The browser
+checks are not part of it.
 
 ## Common gotchas
 

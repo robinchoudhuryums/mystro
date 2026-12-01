@@ -5,6 +5,8 @@ the machine; the opt-in AI notes send numbers only.
 
 - `HANDOFF.md` is the plan: goals, feature specs, phases and acceptance criteria.
 - `NOTES.md` records working versions, API differences and what is still unverified.
+- `SYSTEMS_MAP.md` is the architecture at a glance: entry points, modules, three data paths
+  and what depends on what.
 
 **Status:** Phases 0 to 9 are built: mastering against a reference or a genre target curve,
 processing chains with hosted VST3/AU plugins, stems, batch/EP mode, AI mix notes, and
@@ -24,8 +26,17 @@ xcode-select --install
 ```
 
 ```bash
-brew install uv ffmpeg libsndfile rubberband node
+brew install uv ffmpeg-full libsndfile rubberband node
 ```
+
+```bash
+brew link ffmpeg-full
+```
+
+It has to be `ffmpeg-full`: Homebrew's plain `ffmpeg` is built without the Vorbis encoder, so
+the Spotify-like preview would be skipped. Homebrew does not always put `ffmpeg-full` on the
+path by itself; the second command makes sure, and says "Already linked" when there was
+nothing to do. If plain `ffmpeg` is already installed, run `brew unlink ffmpeg` first.
 
 Node builds the app's front end the first time `masterbench ui` runs, and again after a
 pull that changes `web/`.
@@ -368,8 +379,10 @@ third-party libraries.
 model (about 65 MB) the first time.
 
 GitHub runs the same Python and front-end checks on every pull request and on each push to
-`main` (`.github/workflows/ci.yml`), on Linux. It does not run the browser checks, and it
-says nothing about the Mac.
+`main` (`.github/workflows/ci.yml`), on Linux. A third job installs the project on a macOS
+runner the way the setup above does and runs the Python suite there. CI does not run the
+browser checks, and a hosted macOS runner is not your Mac: no Safari, no plugins of yours,
+no real audio, nobody listening.
 
 ## Layout
 

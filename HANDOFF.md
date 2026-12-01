@@ -74,8 +74,10 @@ edited in place below and marked *[P0]*):
   the new app is now complete and the default, so re-run `/setup-cycle` once Gradio is
   removed.
 - *[P10]* `main` holds finished work from 2026-11-30 and changes reach it by pull request.
-  `.github/workflows/ci.yml` runs lint, types and both test suites on Linux for each one;
-  the browser checks and the Mac are outside it (`NOTES.md`, "Branches and CI").
+  `.github/workflows/ci.yml` runs lint, types and both test suites on Linux for each one,
+  and the Python suite on a macOS runner; the browser checks and Robin's own Mac are
+  outside it (`NOTES.md`, "Branches and CI"). `SYSTEMS_MAP.md` (2026-11-30) maps the
+  architecture and is the summary to paste into audit sessions.
 
 **Decisions made in Phase 6** (marked *[P6]* below):
 - Mixes get the full analysis (key, tempo, sections, detectors, low end); references get
@@ -230,7 +232,7 @@ Working versions are recorded in `NOTES.md` and pinned in `uv.lock`.
 | Pitch tracking | **pYIN** (librosa) to start; evaluate **torchcrepe** (or another maintained CREPE port) for vocals | Used for 808 pitch detection and vocal tuning. *[P0]* For 808s, refine each note with a spectral peak (see 5.17). |
 | Pitch shifting | **pyworld** (WORLD vocoder) and/or **pyrubberband** + `brew install rubberband` (R3 engine, formant preservation) | Benchmark both on vocals; formant preservation is required. *[P0]* pyworld needs `setuptools<81` and pads its output; Rubber Band R3 is `rbargs={"--fine": "", "--formant": ""}`. |
 | Stem separation | **audio-separator** (`audio-separator[cpu]` on Apple Silicon; CoreML accel via onnxruntime) | Wraps the UVR models (MDX-Net, VR, Demucs, MDXC/Roformer). Benchmark a Roformer vocal model vs `htdemucs_ft`. The original facebookresearch/demucs repo is archived; the maintained fork is adefossez/demucs. Optional Apple-native alternative: `mlx-audio-separator`. *[P0]* Needs `audioread` declared explicitly. |
-| Codec previews | **ffmpeg** (Homebrew) | Ogg Vorbis (Spotify-like), AAC 256 (Apple-like), Opus. Check which encoders the Homebrew build includes; prefer `aac_at` when present. |
+| Codec previews | **ffmpeg** (Homebrew) | Ogg Vorbis (Spotify-like), AAC 256 (Apple-like), Opus. Check which encoders the Homebrew build includes; prefer `aac_at` when present. *[P10]* Checked on a macOS runner: Homebrew's `ffmpeg` has `aac_at` and `libopus` but no `libvorbis`; `ffmpeg-full` has all three, so the setup installs that one. |
 | Database | **SQLite** (stdlib `sqlite3`) with numbered SQL migration files | An index of projects, runs, analyses and blind tests. The JSON run manifests stay the source of truth; `masterbench reindex` rebuilds the DB from them. |
 | Watch folder | **watchdog** | FSEvents backend on macOS. |
 | MCP server | Official **MCP Python SDK** 2.x (`MCPServer`, formerly FastMCP) *[P0]* | stdio transport, for Claude Code and the Claude desktop app. Typed tool returns give structured output. |
@@ -239,7 +241,7 @@ Working versions are recorded in `NOTES.md` and pinned in `uv.lock`.
 | AI notes | **anthropic** SDK | Key from `ANTHROPIC_API_KEY` or macOS Keychain. Default model `claude-sonnet-5-5`; let the user switch to `claude-haiku-5-5` for cheaper runs. |
 | Notifications | `osascript` (display notification) or `pync` | For the watch folder, Quick Action, batch completion and break reminders. |
 | Plots | SVG drawn by the front end *[P10]* | Spectrum overlays, band deltas, loudness-over-time, trends, pitch curves. Plotly serves the old UI only and goes when it does. |
-| System deps | Homebrew: `ffmpeg`, `libsndfile`, `rubberband`, `node` *[P10]*; Xcode Command Line Tools | *[P0]* `pyworld` and `diffq` compile from source on macOS arm64. |
+| System deps | Homebrew: `ffmpeg-full` (linked; plain `ffmpeg` lacks the Vorbis encoder) *[P10]*, `libsndfile`, `rubberband`, `node` *[P10]*; Xcode Command Line Tools | *[P0]* `pyworld` and `diffq` compile from source on macOS arm64. |
 | Quality | ruff, pyright (basic), pytest | |
 
 ## 4. Architecture
@@ -810,7 +812,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Pitch tracking on separated vocals** is unreliable; steer toward Logic vocal stems.
 - **Key detection** is ambiguous for some hip-hop beats (modal loops, relative major/minor). Always show the confidence score and allow manual override, which saves per track.
 - **Spotify normalization details** change; verify against Spotify's current documentation.
-- **Codec availability** in the Homebrew ffmpeg build (libvorbis/libopus/AAC). Ubuntu's build has all three; the Mac is unchecked.
+- **Codec availability** in the Homebrew ffmpeg build (libvorbis/libopus/AAC). Ubuntu's build has all three. *[P10]* On a macOS runner Homebrew's `ffmpeg` lacked `libvorbis`; the setup now uses `ffmpeg-full`. Robin's own Mac is still unchecked.
 - **Separated vocals** *[P4]*: every vocal figure from a model is an estimate until checked on real songs.
 - **Final limiter** *[P0]*: Pedalboard's `Limiter` overshoots the ceiling, so the true-peak guarantee is ours to build (5.2).
 - **Robin's answers (2026-11-24):**
