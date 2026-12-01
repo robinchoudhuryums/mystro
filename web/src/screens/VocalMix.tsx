@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
 import type { Job, MixChoices, SectionRatio, VocalMixView } from '../api/types'
 import { remember } from '../run/currentRun'
@@ -133,6 +133,7 @@ export function VocalMix() {
   const [title, setTitle] = useState('')
   const [genre, setGenre] = useState('')
   const [chain, setChain] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [target, setTarget] = useState<number | null>(null)
   const [placement, setPlacement] = useState('tucked')
   const [ride, setRide] = useState(6)
@@ -141,7 +142,7 @@ export function VocalMix() {
   const [byCurve, setByCurve] = useState(false)
 
   useEffect(() => {
-    api.get<MixChoices>('/api/vocal/mix/choices').then(setChoices, () => undefined)
+    api.get<MixChoices>('/api/vocal/mix/choices').then(setChoices, (reason: unknown) => setProblem(message(reason)))
   }, [])
 
   const usual = choices ? (choices.genre_targets_db[genre] ?? choices.default_target_db) : -3
@@ -175,6 +176,7 @@ export function VocalMix() {
         lede="A fast way from a rough to a release candidate. The creative decisions stay yours, and the processed vocal and beat come back as separate files for Logic."
         actions={<VocalTabs />}
       />
+      {problem && <p role="alert">{problem}</p>}
       <div className={styles.columns}>
         <Panel title="What goes in">
           <label htmlFor={`${id}-vocal`} className={styles.field}>

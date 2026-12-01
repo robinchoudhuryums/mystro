@@ -407,6 +407,7 @@ function Loaded({ page, overview, onChanged }: { page: VocalPage; overview: Voca
 export function Vocal() {
   const [params, setParams] = useSearchParams()
   const [overview, setOverview] = useState<VocalOverview | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState<{ key: string; page: VocalPage | null; error: string | null } | null>(null)
   const sourceId = params.get('vocal') ?? remembered()
@@ -414,7 +415,10 @@ export function Vocal() {
 
   useEffect(() => {
     let current = true
-    api.get<VocalOverview>('/api/vocal').then((found) => current && setOverview(found), () => undefined)
+    api.get<VocalOverview>('/api/vocal').then(
+      (found) => current && setOverview(found),
+      (reason: unknown) => current && setProblem(message(reason)),
+    )
     return () => {
       current = false
     }
@@ -461,6 +465,7 @@ export function Vocal() {
         lede="Checking the pitch changes nothing. Tuning writes a new file with the same length and start, ready to drag back into Logic."
         actions={<VocalTabs />}
       />
+      {!overview && problem && <p role="alert">{problem}</p>}
       {overview && (
         <Panel title="Which vocal" tone={page ? 'plain' : 'empty'}>
           <Source overview={overview} sourceId={page?.source.id ?? null} onOpen={open} />

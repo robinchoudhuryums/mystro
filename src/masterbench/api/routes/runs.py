@@ -87,7 +87,7 @@ def run_page(run: RunResult, ctx: Context) -> dict[str, Any]:
     """One run as the Master screen shows it. The numbers come from `views.run_summary`."""
     summary = views.run_summary(run, detail=True)
     analyses = summary["analyses"]
-    listed = pages.sources(run, ctx)
+    listed, missing = pages.listen(run, ctx)
     return {
         "id": summary["run_id"],
         "track": summary["track"],
@@ -112,6 +112,7 @@ def run_page(run: RunResult, ctx: Context) -> dict[str, Any]:
         "limiter_db": run.manifest.stats.get("max_reduction_db"),
         "reference": reference_used(run),
         "sources": listed,
+        "unavailable": missing,
         "selected": "master" if any(source["id"] == "master" for source in listed) else "mix",
         "sections": pages.sections(run),
         "findings": pages.findings(run),

@@ -130,6 +130,12 @@ export interface PlayerSource {
   lufs: number
 }
 
+export interface Unavailable {
+  id: string
+  label: string
+  reason: string
+}
+
 export interface RunView {
   id: string
   track: string
@@ -146,6 +152,8 @@ export interface RunView {
   limiter_db: number | null
   reference: ReferenceUsed | null
   sources: PlayerSource[]
+  /** Versions the run has but the player cannot be given, and why. */
+  unavailable: Unavailable[]
   selected: string
   sections: SectionView[]
   findings: Finding[]
@@ -196,6 +204,7 @@ export interface StreamingView {
 export interface ComparePage {
   run: RunHead
   sources: ComparedSource[]
+  unavailable: Unavailable[]
   selected: string
   sections: SectionView[]
   has_master: boolean

@@ -22,7 +22,7 @@ const session = (changes: Partial<Session> = {}): Session => ({
 })
 
 function renderNav(at: string, current: Session | null) {
-  const state = { session: current, markCalibrated: async () => undefined, tookBreak: async () => undefined }
+  const state = { session: current, problem: null, markCalibrated: async () => undefined, tookBreak: async () => undefined }
   return render(
     <MemoryRouter initialEntries={[at]}>
       <SessionContext.Provider value={state}>

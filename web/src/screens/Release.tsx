@@ -93,7 +93,7 @@ function Versions({ page, onMade }: { page: ReleasePage; onMade: () => void }) {
 }
 
 export function Release() {
-  const { runId, recent, ready, choose } = useCurrentRun()
+  const { runId, recent, ready, error, choose } = useCurrentRun()
   const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState<{ id: string; page: ReleasePage | null; error: string | null } | null>(null)
 
@@ -109,7 +109,7 @@ export function Release() {
     }
   }, [runId, version])
 
-  if (ready && !runId) return <NoRun title="Nothing to release yet." />
+  if (ready && !runId) return <NoRun title="Nothing to release yet." unread={error} />
   if (loaded?.id === runId && loaded?.error) return <NoRun title="That run is not here." problem={loaded.error} />
   const page = loaded?.id === runId ? loaded.page : null
   if (!page) return <ScreenHeader meta={['Loading']} title="Going through the checks." lede="Opening the run." />

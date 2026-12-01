@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, message } from '../api/client'
 import type { BlindSaved, SectionView } from '../api/types'
 import { Button } from '../ui/Button'
-import type { Player, PlayerState } from './engine'
+import type { Failed, Player, PlayerState } from './engine'
 import { LETTERS, clock } from './levels'
 import styles from './PlayerPanel.module.css'
 import { usePosition } from './usePlayer'
@@ -18,6 +18,8 @@ interface Props {
   layout?: 'row' | 'list'
   /** Offer loop points at the playhead, as well as looping a section. */
   freeLoop?: boolean
+  /** Versions the server could not offer at all, shown with the ones that failed to load. */
+  unavailable?: Failed[]
 }
 
 const TONE: Record<string, string> = { hook: styles.hook, verse: styles.verse }
@@ -103,7 +105,7 @@ function BlindTest({ player, state, track }: { player: Player; state: PlayerStat
   )
 }
 
-export function PlayerPanel({ player, state, track, sections, layout = 'row', freeLoop = false }: Props) {
+export function PlayerPanel({ player, state, track, sections, layout = 'row', freeLoop = false, unavailable = [] }: Props) {
   const position = usePosition(player, state)
   const { duration, loop, blind, status } = state
   const ready = status === 'ready'
@@ -141,6 +143,11 @@ export function PlayerPanel({ player, state, track, sections, layout = 'row', fr
 
       {status === 'loading' && <p className="label">Loading audio</p>}
       {status === 'error' && <p role="alert">{state.error}</p>}
+      {[...unavailable, ...(ready ? state.failed : [])].map((miss) => (
+        <p key={miss.label} role="alert" className="small">
+          {miss.label} is not in the player: {miss.reason}.
+        </p>
+      ))}
 
       <Waveform player={player} state={state} position={position} />
 

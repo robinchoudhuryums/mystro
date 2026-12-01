@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
 import type { BatchView, Job, MasterChoices } from '../api/types'
 import { Button } from '../ui/Button'
@@ -93,14 +93,16 @@ export function Batch() {
   const job = useJob<BatchView>()
   const [choices, setChoices] = useState<MasterChoices | null>(null)
   const [latest, setLatest] = useState<BatchView | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [name, setName] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const [reference, setReference] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    api.get<MasterChoices>('/api/master/choices').then(setChoices, () => undefined)
-    api.get<BatchView[]>('/api/batches').then((found) => setLatest(found[0] ?? null), () => undefined)
+    const failed = (reason: unknown) => setProblem(message(reason))
+    api.get<MasterChoices>('/api/master/choices').then(setChoices, failed)
+    api.get<BatchView[]>('/api/batches').then((found) => setLatest(found[0] ?? null), failed)
   }, [])
 
   const genre = picked ?? choices?.default_genre ?? ''
@@ -126,6 +128,7 @@ export function Batch() {
         title={tracks >= 2 ? `${tracks} tracks that sit together.` : 'Master a set.'}
         lede="Played as an album, Spotify applies one gain to the whole set, so the differences between tracks are what listeners hear."
       />
+      {problem && <p role="alert">{problem}</p>}
       {shown && <Result batch={shown} />}
       <Panel title="Master a set" tone={shown ? 'plain' : 'empty'}>
         <div className={ui.grid}>

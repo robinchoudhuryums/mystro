@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, message } from '../api/client'
 import type { RunRow } from '../api/types'
 
 const KEY = 'masterbench.run'
@@ -28,6 +28,8 @@ export interface CurrentRun {
   recent: RunRow[]
   /** False until the list of runs has arrived. */
   ready: boolean
+  /** Why the list of runs could not be read, if it could not. */
+  error: string | null
   choose: (runId: string) => void
 }
 
@@ -35,13 +37,18 @@ export interface CurrentRun {
 export function useCurrentRun(): CurrentRun {
   const [params, setParams] = useSearchParams()
   const [recent, setRecent] = useState<RunRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const inAddress = params.get('run')
 
   useEffect(() => {
     let current = true
     api.get<RunRow[]>('/api/runs').then(
       (rows) => current && setRecent(rows),
-      () => current && setRecent([]),
+      (reason: unknown) => {
+        if (!current) return
+        setRecent([])
+        setError(message(reason))
+      },
     )
     return () => {
       current = false
@@ -57,5 +64,5 @@ export function useCurrentRun(): CurrentRun {
   const known = new Set((recent ?? []).map((run) => run.id))
   const last = remembered()
   const fallback = last && known.has(last) ? last : (recent?.[0]?.id ?? null)
-  return { runId: inAddress ?? fallback, recent: recent ?? [], ready: recent !== null, choose }
+  return { runId: inAddress ?? fallback, recent: recent ?? [], ready: recent !== null, error, choose }
 }

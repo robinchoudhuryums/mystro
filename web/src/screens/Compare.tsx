@@ -80,7 +80,10 @@ function FreshEars({ page, extras, onOpen }: FreshProps) {
 
   useEffect(() => {
     let current = true
-    api.get<FreshEarsDue[]>('/api/fresh-ears').then((found) => current && setDue(found), () => undefined)
+    api.get<FreshEarsDue[]>('/api/fresh-ears').then(
+      (found) => current && setDue(found),
+      (reason: unknown) => current && setSaid(message(reason)),
+    )
     return () => {
       current = false
     }
@@ -94,7 +97,7 @@ function FreshEars({ page, extras, onOpen }: FreshProps) {
   }
 
   const open = (check: FreshEarsDue) => {
-    api.delete(`/api/fresh-ears/${check.track}`).catch(() => undefined)
+    api.delete(`/api/fresh-ears/${check.track}`).catch((reason: unknown) => setSaid(message(reason)))
     setDue(due.filter((other) => other.track !== check.track))
     onOpen(check)
   }
@@ -184,7 +187,15 @@ function Loaded({ page, children }: { page: ComparePage; children: ReactNode }) 
     <div className={styles.columns}>
       <div className={styles.main}>
         <Panel hero>
-          <PlayerPanel player={player} state={state} track={page.run.track} sections={page.sections} layout="list" freeLoop />
+          <PlayerPanel
+            player={player}
+            state={state}
+            track={page.run.track}
+            sections={page.sections}
+            layout="list"
+            freeLoop
+            unavailable={page.unavailable}
+          />
         </Panel>
         <AfterStreaming page={page} />
         <Speakers page={page} />
@@ -195,7 +206,7 @@ function Loaded({ page, children }: { page: ComparePage; children: ReactNode }) 
 }
 
 export function Compare() {
-  const { runId, recent, ready, choose } = useCurrentRun()
+  const { runId, recent, ready, error, choose } = useCurrentRun()
   const [extras, setExtras] = useState<string[]>([])
   const [params] = useSearchParams()
   const [stems, setStems] = useState(params.get('stems') !== null)
@@ -229,7 +240,7 @@ export function Compare() {
   )
   const rendered = useCallback(() => setVersion((count) => count + 1), [])
 
-  if (ready && !runId) return <NoRun title="Nothing to compare yet." />
+  if (ready && !runId) return <NoRun title="Nothing to compare yet." unread={error} />
   const page = loaded?.page
   if (loaded?.error && !page) return <NoRun title="That run is not here." problem={loaded.error} />
   if (!page) return <ScreenHeader meta={['Loading']} title="Lining the versions up." lede="Reading the run and its audio." />

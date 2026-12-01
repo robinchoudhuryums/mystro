@@ -61,7 +61,8 @@ def master_source(other: RunResult, ctx: Context) -> dict[str, Any]:
 
 
 def compare_page(run: RunResult, ctx: Context, extra: list[str], stems: bool) -> dict[str, Any]:
-    listed = [{**source, "group": "run"} for source in pages.sources(run, ctx)]
+    own, missing = pages.listen(run, ctx)
+    listed = [{**source, "group": "run"} for source in own]
     listed += [master_source(pipeline.load_run(ctx.paths, run_id), ctx) for run_id in extra]
     preview = streaming.load(run) if run.manifest.outputs else None
     listed += [
@@ -103,6 +104,7 @@ def compare_page(run: RunResult, ctx: Context, extra: list[str], stems: bool) ->
     return {
         "run": pages.head(run),
         "sources": listed,
+        "unavailable": missing,
         "selected": "master" if run.manifest.outputs else "mix",
         "sections": pages.sections(run),
         "has_master": bool(run.manifest.outputs),

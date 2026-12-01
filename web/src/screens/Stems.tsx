@@ -269,15 +269,16 @@ export function ImportStems({ genres }: { genres: string[] }) {
 }
 
 export function Stems() {
-  const { runId, recent, ready, choose } = useCurrentRun()
+  const { runId, recent, ready, error, choose } = useCurrentRun()
   const [setName, setSetName] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   const [choices, setChoices] = useState<MasterChoices | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ key: string; page: StemsPage | null; error: string | null } | null>(null)
   const key = `${runId}|${setName}|${version}`
 
   useEffect(() => {
-    api.get<MasterChoices>('/api/master/choices').then(setChoices, () => undefined)
+    api.get<MasterChoices>('/api/master/choices').then(setChoices, (reason: unknown) => setProblem(message(reason)))
   }, [])
 
   useEffect(() => {
@@ -299,7 +300,7 @@ export function Stems() {
   if (ready && !runId) {
     return (
       <>
-        <NoRun title="No stems yet." />
+        <NoRun title="No stems yet." unread={error} />
         <ImportStems genres={genres} />
       </>
     )
@@ -327,6 +328,7 @@ export function Stems() {
           />
         }
       />
+      {problem && <p role="alert">{problem}</p>}
       {page.sets.length > 1 && (
         <div role="group" aria-label="Stem source" className={styles.sets}>
           {page.sets.map((found) => (

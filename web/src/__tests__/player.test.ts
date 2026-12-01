@@ -133,7 +133,33 @@ test('sources load together and the asked-for one is selected', async () => {
   )
   await failing.load(SOURCES)
   expect(failing.getState().status).toBe('error')
-  expect(failing.getState().error).toContain('Mix: HTTP 404')
+  expect(failing.getState().error).toContain('Mix: its file is missing')
+})
+
+test('a version that cannot be loaded is left out and named, and the rest still play', async () => {
+  const ctx = new FakeContext()
+  ctx.decodeAudioData = async (data: ArrayBuffer) => {
+    if (data.byteLength === 1) throw new Error('Unable to decode audio data')
+    return { duration: data.byteLength, numberOfChannels: 1, getChannelData: () => new Float32Array(4) }
+  }
+  const fetcher = async (url: string) =>
+    ({ ok: url !== '/reference', status: 404, arrayBuffer: async () => new ArrayBuffer(url === '/odd' ? 1 : 60) }) as Response
+  const player = new Player(() => ctx as unknown as AudioContext, fetcher)
+  await player.load([...SOURCES, { id: 'odd', label: 'Odd file', url: '/odd', lufs: -20 }], 'reference')
+
+  const state = player.getState()
+  expect(state.status).toBe('ready')
+  expect(state.sources.map((source) => source.id)).toEqual(['mix', 'master'])
+  expect(state.failed).toEqual([
+    { label: 'Reference', reason: 'its file is missing' },
+    { label: 'Odd file', reason: 'Unable to decode audio data' },
+  ])
+  expect(state.active).toBe(0)
+  expect(player.order()).toEqual([0, 1])
+  // Matching is worked out over what loaded: the mix is the quietest of the two left.
+  expect([player.gain(0), player.gain(1)]).toEqual([1, 10 ** (-4 / 20)])
+  await player.play()
+  expect(ctx.live()).toHaveLength(2)
 })
 
 test('all sources start on one clock and only the selected one is heard', async () => {

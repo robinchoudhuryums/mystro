@@ -24,10 +24,17 @@ export interface Blind {
   revealed: boolean
 }
 
+export interface Failed {
+  label: string
+  reason: string
+}
+
 export interface PlayerState {
   status: 'empty' | 'loading' | 'ready' | 'error'
   error: string | null
+  /** The versions that loaded. One that did not is in `failed`, and the rest play without it. */
   sources: Source[]
+  failed: Failed[]
   active: number
   playing: boolean
   matched: boolean
@@ -40,6 +47,7 @@ const EMPTY: PlayerState = {
   status: 'empty',
   error: null,
   sources: [],
+  failed: [],
   active: 0,
   playing: false,
   matched: true,
@@ -54,6 +62,10 @@ interface Voice {
 }
 
 type Fetch = (url: string) => Promise<Response>
+
+function why(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason)
+}
 
 export class Player {
   private makeContext: () => AudioContext
@@ -90,7 +102,11 @@ export class Player {
     this.listeners.forEach((listener) => listener())
   }
 
-  /** Fetch and decode every source. A later call replaces an earlier one still loading. */
+  /**
+   * Fetch and decode every source. One that cannot be fetched or decoded is left out and
+   * named in `failed`; only when none loads is the player in error. A later call replaces
+   * an earlier one still loading.
+   */
   async load(sources: Source[], selectedId?: string): Promise<void> {
     const loadId = ++this.loadId
     this.halt()
@@ -103,27 +119,38 @@ export class Player {
     this.set({ ...EMPTY, matched: this.state.matched, status: 'loading' })
     this.ctx ??= this.makeContext()
     const ctx = this.ctx
-    try {
-      const buffers = await Promise.all(
-        sources.map(async (source) => {
-          const response = await this.fetcher(source.url)
-          if (!response.ok) throw new Error(`${source.label}: HTTP ${response.status}`)
-          return ctx.decodeAudioData(await response.arrayBuffer())
-        }),
-      )
-      if (loadId !== this.loadId) return
-      this.buffers = buffers
-      this.set({
-        status: 'ready',
-        sources,
-        duration: Math.max(...buffers.map((buffer) => buffer.duration)),
-        active: Math.max(0, sources.findIndex((source) => source.id === selectedId)),
-      })
-    } catch (error) {
-      if (loadId !== this.loadId) return
-      const reason = error instanceof Error ? error.message : String(error)
-      this.set({ status: 'error', error: `Could not load the audio: ${reason}` })
+    const outcomes = await Promise.allSettled(
+      sources.map(async (source) => {
+        const response = await this.fetcher(source.url)
+        if (!response.ok) throw new Error(response.status === 404 ? 'its file is missing' : `HTTP ${response.status}`)
+        return ctx.decodeAudioData(await response.arrayBuffer())
+      }),
+    )
+    if (loadId !== this.loadId) return
+    const loaded: Source[] = []
+    const buffers: AudioBuffer[] = []
+    const failed: Failed[] = []
+    outcomes.forEach((outcome, index) => {
+      if (outcome.status === 'fulfilled') {
+        loaded.push(sources[index])
+        buffers.push(outcome.value)
+      } else {
+        failed.push({ label: sources[index].label, reason: why(outcome.reason) })
+      }
+    })
+    if (loaded.length === 0) {
+      const reasons = failed.map((miss) => `${miss.label}: ${miss.reason}`).join('; ')
+      this.set({ status: 'error', error: `Could not load the audio. ${reasons}.`, failed })
+      return
     }
+    this.buffers = buffers
+    this.set({
+      status: 'ready',
+      sources: loaded,
+      failed,
+      duration: Math.max(...buffers.map((buffer) => buffer.duration)),
+      active: Math.max(0, loaded.findIndex((source) => source.id === selectedId)),
+    })
   }
 
   /** The slots as shown: shuffled during a blind test, otherwise as loaded. */
