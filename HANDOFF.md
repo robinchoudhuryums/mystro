@@ -465,7 +465,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Never upload audio.** Show the exact payload in a "what gets sent" panel.
 - Output as structured JSON, then rendered: top 3–5 issues ranked by impact, each with *what / evidence / fix in the mix (Logic-specific where reasonable) / fix in the master*, plus "what's already good."
 - Cache by payload hash, show the estimated cost, apply a monthly spend cap, and keep the prompt versioned. Tell the model not to invent measurements.
-- *[P5]* Implemented in `notes/mix_notes.py`; `masterbench notes RUN_ID --payload` prints exactly what would be sent. The key comes from `ANTHROPIC_API_KEY`, an `ant auth login` profile, or the Keychain item `masterbench-anthropic`. Never run against the live API yet.
+- *[P5]* Implemented in `notes/mix_notes.py`; `masterbench notes RUN_ID --payload` prints exactly what would be sent. The key comes from `ANTHROPIC_API_KEY`, else the Keychain item `masterbench-anthropic`. Never run against the live API yet.
 
 ### 5.10 CLI and Finder Quick Action
 - `masterbench master path/to/bounce.wav --ref hiphop/default --preset streaming-safe` writes a run and prints a summary.

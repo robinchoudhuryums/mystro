@@ -1,6 +1,6 @@
 """AI mix notes: send a run's measurements to Claude and get back prioritized feedback.
 
-Only numbers and short text labels leave the machine. No audio, no file paths.
+Only numbers and short text labels leave the machine. No audio, no file paths, no file names.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import asdict, dataclass
 from importlib import resources
 from pathlib import Path
@@ -24,7 +25,8 @@ from masterbench.analysis.report import AnalysisReport
 from masterbench.config import Paths, Settings
 from masterbench.master.pipeline import RunResult
 from masterbench.preview import streaming
-from masterbench.stems import workflow
+from masterbench.stems import separate, workflow
+from masterbench.stems.separate import StemSet
 
 # USD per million tokens (input, output).
 PRICES = {
@@ -207,6 +209,42 @@ def _processing(run: RunResult) -> dict[str, Any]:
     }
 
 
+_RATIOS = ("vocal_to_instrumental_db", "drums_to_total_db", "bass_to_total_db")
+# What a separation model calls its stems: a fixed vocabulary, safe to send.
+_MODEL_STEMS = frozenset(stem for model in separate.MODELS.values() for stem in model.stems)
+
+
+def stem_labels(stem_set: StemSet) -> dict[str, str]:
+    """What each stem is, for the request: its role, numbered when several share one.
+
+    A stem is named after the file it came from, and a file name can say anything (a
+    singer, a producer, a sample pack), so the name itself is never sent.
+    """
+    roles = {name: stem_set.roles.get(name, "other") for name in sorted(stem_set.stems)}
+    shared, seen = Counter(roles.values()), Counter[str]()
+    labels = {}
+    for name, role in roles.items():
+        seen[role] += 1
+        labels[name] = role if shared[role] == 1 else f"{role} {seen[role]}"
+    return labels
+
+
+def _balance(found: dict[str, Any] | None, labels: dict[str, str] | None) -> dict[str, Any] | None:
+    """A stored stem balance with its levels keyed by label. No labels: a model's stem names."""
+    if found is None:
+        return None
+    levels = {
+        labels[name] if labels else name: level
+        for name, level in found["levels_db"].items()
+        if (name in labels if labels else name in _MODEL_STEMS)
+    }
+    return {
+        "levels_db": levels,
+        **{key: found.get(key) for key in _RATIOS},
+        "reconstruction_db": found.get("reconstruction_db"),
+    }
+
+
 def _stems(run: RunResult) -> dict[str, Any] | None:
     for stem_set in workflow.sets_for_run(run):
         diagnosis_file = stem_set.dir / "diagnosis.json"
@@ -215,9 +253,8 @@ def _stems(run: RunResult) -> dict[str, Any] | None:
             return {
                 "separated": stem_set.separated,
                 "source": "model" if stem_set.separated else "exported from the DAW",
-                "roles": dict(stem_set.roles),
-                "balance": diagnosis["balance"],
-                "reference_balance": diagnosis["reference"],
+                "balance": _balance(diagnosis["balance"], stem_labels(stem_set)),
+                "reference_balance": _balance(diagnosis["reference"], None),
             }
     return None
 
@@ -283,10 +320,38 @@ def stored_trends(paths: Paths) -> list[dict[str, Any]]:
     return [json.loads(f.read_text(encoding="utf-8")) for f in files]
 
 
+def spend_dir(paths: Paths) -> Path:
+    return paths.root / "spend"
+
+
+_SPEND_FIELDS = (
+    "model",
+    "served_by",
+    "input_tokens",
+    "output_tokens",
+    "cost_usd",
+    "payload_hash",
+    "created_at",
+)
+
+
+def record_spend(
+    paths: Paths, kind: str, answer: dict[str, Any], run_id: str | None = None
+) -> None:
+    """Note one paid request (a stored answer, as a dict) in a file nothing rewrites.
+
+    The stored answers cannot be the count: a run keeps one set of notes, so asking again
+    replaces the record of what the earlier request cost.
+    """
+    entry = {"kind": kind, "run_id": run_id, **{key: answer[key] for key in _SPEND_FIELDS}}
+    projects.write_json(spend_dir(paths) / f"{projects.new_run_id()}.json", entry)
+
+
 def spent_this_month(paths: Paths) -> float:
-    """Everything the API was paid this month: mix notes and trend summaries."""
+    """Everything the API was paid this month, for mix notes and trend summaries alike."""
     month = projects.now_iso()[:7]
-    paid = [*_stored_notes(paths), *stored_trends(paths)]
+    files = sorted(spend_dir(paths).glob("*.json")) if spend_dir(paths).is_dir() else []
+    paid = [json.loads(f.read_text(encoding="utf-8")) for f in files]
     return round(sum(n["cost_usd"] for n in paid if n["created_at"][:7] == month), 5)
 
 
@@ -327,7 +392,7 @@ def key_status() -> str:
 
 
 def make_client() -> anthropic.Anthropic:
-    """The environment variable or an SDK login profile, else the macOS Keychain."""
+    """The environment variable, else the macOS Keychain item, else an SDK login profile."""
     if not os.environ.get("ANTHROPIC_API_KEY"):
         key = _keychain_key()
         if key:
@@ -406,15 +471,19 @@ def generate(
     model: str | None = None,
     client: anthropic.Anthropic | None = None,
     force: bool = False,
+    previewed: str | None = None,
 ) -> MixNotes:
     """Notes for a run. Identical measurements, model and prompt reuse the stored answer.
 
-    force sends the request even when it would pass the monthly spend cap.
+    force sends the request even when it would pass the monthly spend cap. previewed is the
+    hash of a payload the user was shown: when what would be sent is no longer that payload,
+    nothing is sent.
     """
     model = model or settings.notes_model
     payload = build_payload(run, intent)
     _, version = system_prompt()
     digest = payload_hash(payload, model, version)
+    check_previewed(previewed, digest)
 
     earlier = next((n for n in _stored_notes(paths) if n["payload_hash"] == digest), None)
     if earlier is not None:
@@ -448,7 +517,16 @@ def generate(
         body=body,
     )
     _save(run, notes)
+    record_spend(paths, "mix_notes", asdict(notes), run.manifest.id)
     return notes
+
+
+def check_previewed(previewed: str | None, digest: str) -> None:
+    if previewed is not None and previewed != digest:
+        raise NotesError(
+            "What would be sent has changed since you looked at it, so nothing was sent. "
+            "Look at it again, then send."
+        )
 
 
 def _save(run: RunResult, notes: MixNotes) -> None:

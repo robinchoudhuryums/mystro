@@ -111,7 +111,7 @@ path.
 2. `POST /api/runs/{id}/notes` submits a job that calls `mix_notes.generate`.
 3. `generate` rebuilds the payload and hashes it with the model and prompt version. A
    stored answer with that hash is reused at no cost.
-4. Otherwise it checks the monthly cap, finds a key (variable, SDK profile, then Keychain),
+4. Otherwise it checks the monthly cap, finds a key (variable, Keychain, then SDK profile),
    and calls the API.
 5. The reply is written to `notes.json` and `notes.md` in the run folder, then indexed.
 

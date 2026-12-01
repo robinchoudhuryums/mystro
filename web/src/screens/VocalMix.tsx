@@ -99,13 +99,12 @@ function Result({ result }: { result: VocalMixView }) {
       <Panel title="Result" tone="accent" status={result.mastered ? 'Mixed and mastered' : 'Mixed, not mastered'}>
         {!result.mastered && <p className="small">There is no reference or curve for this genre, so the mix was measured but not mastered.</p>}
         {result.preview_quality && <p className="small">Made with a separated vocal: preview quality.</p>}
-        {result.notes_error && <p className="small">Mix notes were not written: {result.notes_error}</p>}
         <div className={styles.actions}>
           <Link to={`/compare?run=${result.run_id}`} className={mix.primary}>
             Listen and compare
           </Link>
           <Link to={`/analyze?run=${result.run_id}`} className={styles.link}>
-            {result.notes_written ? 'Read the mix notes' : 'See the analysis'}
+            See the analysis, or ask for mix notes
           </Link>
         </div>
         <ul className={mix.files}>
@@ -135,8 +134,6 @@ export function VocalMix() {
   const [genre, setGenre] = useState('')
   const [chain, setChain] = useState<string | null>(null)
   const [target, setTarget] = useState<number | null>(null)
-  const [notes, setNotes] = useState(false)
-  const [intent, setIntent] = useState('')
   const [placement, setPlacement] = useState('tucked')
   const [ride, setRide] = useState(6)
   const [dip, setDip] = useState(3)
@@ -167,8 +164,6 @@ export function VocalMix() {
     form.set('carve_db', String(dip))
     form.set('duck_db', String(duck))
     form.set('by_curve', String(byCurve))
-    form.set('notes', String(notes))
-    form.set('intent', intent)
     job.start(() => api.post<Job<VocalMixView>>('/api/vocal/mix', form))
   }
 
@@ -294,17 +289,6 @@ export function VocalMix() {
               Master toward the genre's curve, not a reference
             </label>
           </details>
-          <label className={styles.check}>
-            <input type="checkbox" checked={notes} onChange={(event) => setNotes(event.target.checked)} />
-            Ask Claude for mix notes too (numbers only)
-          </label>
-          {notes && (
-            <label className={styles.field}>
-              <span className="label">What are you going for?</span>
-              <input type="text" value={intent} onChange={(event) => setIntent(event.target.value)} />
-              <span className="small muted">API key: {choices?.notes_key}. The cost is counted against the monthly cap.</span>
-            </label>
-          )}
           <div className={styles.actions}>
             <Button variant="primary" disabled={job.busy || !beat || (!vocal && !tuned)} onClick={start}>
               Mix and master

@@ -101,13 +101,18 @@ def generate(
     model: str | None = None,
     client: anthropic.Anthropic | None = None,
     force: bool = False,
+    previewed: str | None = None,
 ) -> TrendSummary:
-    """A trend summary for a payload. The same numbers, model and prompt reuse a stored answer."""
+    """A trend summary for a payload. The same numbers, model and prompt reuse a stored answer.
+
+    previewed is the hash of a payload the user was shown; a different payload is not sent.
+    """
     if not payload["tracks"]:
         raise NotesError("there are no analyzed tracks to summarize yet")
     model = model or settings.notes_model
     prompt, version = mix_notes.load_prompt(PROMPT_FILE)
     digest = mix_notes.payload_hash(payload, model, version)
+    mix_notes.check_previewed(previewed, digest)
     earlier = next((t for t in mix_notes.stored_trends(paths) if t["payload_hash"] == digest), None)
     if earlier is not None:
         return TrendSummary(**{**earlier, "cost_usd": 0.0, "cached": True})
@@ -138,6 +143,7 @@ def generate(
     )
     stamp = summary.created_at[:19].replace(":", "").replace("-", "")
     projects.write_json(mix_notes.trends_dir(paths) / f"{stamp}-{digest[:8]}.json", asdict(summary))
+    mix_notes.record_spend(paths, "trends", asdict(summary))
     return summary
 
 

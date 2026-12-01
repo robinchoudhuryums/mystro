@@ -173,7 +173,15 @@ def test_notes_show_what_would_be_sent_before_anything_is(
         and run.manifest.input_sha256 not in quote["payload"]
     )
 
-    done = finish(client, client.post(f"/api/runs/{run_id}/notes", json=asked))
+    unseen = client.post(f"/api/runs/{run_id}/notes", json=asked)
+    assert unseen.status_code == 422 and "what would be sent first" in unseen.json()["detail"]
+    other = {**asked, "intent": "Bright and wide", "previewed": quote["payload_hash"]}
+    changed = finish(client, client.post(f"/api/runs/{run_id}/notes", json=other))
+    assert changed["state"] == "failed" and "has changed since you looked" in changed["error"]
+    assert api.requests == [], "nothing is sent without its own preview"
+
+    seen = {**asked, "previewed": quote["payload_hash"]}
+    done = finish(client, client.post(f"/api/runs/{run_id}/notes", json=seen))
     assert done["state"] == "done" and done["result"]["body"] == REPLY, done
     assert len(api.requests) == 1
     assert json.loads(api.body()["messages"][0]["content"]) == sent
@@ -191,7 +199,9 @@ def test_notes_past_the_cap_are_refused(
     monkeypatch.setattr(mix_notes, "make_client", api.client)
     client = TestClient(create_app(paths, Settings(notes_monthly_cap_usd=0.0)), base_url=HOME)
     run_id = run.manifest.id
-    assert client.post(f"/api/runs/{run_id}/notes/preview", json={}).json()["over_cap"] is True
-    refused = finish(client, client.post(f"/api/runs/{run_id}/notes", json={}))
+    quote = client.post(f"/api/runs/{run_id}/notes/preview", json={}).json()
+    assert quote["over_cap"] is True
+    seen = {"previewed": quote["payload_hash"]}
+    refused = finish(client, client.post(f"/api/runs/{run_id}/notes", json=seen))
     assert refused["state"] == "failed" and "monthly cap" in refused["error"]
     assert api.requests == []

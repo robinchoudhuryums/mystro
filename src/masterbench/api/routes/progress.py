@@ -5,12 +5,13 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from masterbench import index, progress
 from masterbench.api.context import Context, Ctx
 from masterbench.api.jobs import Progress
+from masterbench.api.routes.analysis import NOT_PREVIEWED
 from masterbench.notes import mix_notes, trends
 from masterbench.notes.trends import TrendSummary
 
@@ -54,6 +55,7 @@ def progress_page(ctx: Context) -> dict[str, Any]:
 class TrendRequest(BaseModel):
     model: str | None = None
     force: bool = False
+    previewed: str | None = None
 
 
 def payload(ctx: Context) -> dict[str, Any]:
@@ -71,23 +73,33 @@ def preview_trends(asked: TrendRequest, ctx: Ctx) -> dict[str, Any]:
     """Exactly what would be sent for a trend summary, and roughly what it would cost."""
     model = asked.model or ctx.settings.notes_model
     sent = payload(ctx)
-    prompt, _ = mix_notes.load_prompt(trends.PROMPT_FILE)
+    prompt, version = mix_notes.load_prompt(trends.PROMPT_FILE)
     quote = mix_notes.estimate(sent, model, ctx.paths, ctx.settings, prompt)
     return {
         **asdict(quote),
         "over_cap": quote.over_cap,
         "key_status": mix_notes.key_status(),
         "payload": mix_notes.payload_json(sent),
+        "payload_hash": mix_notes.payload_hash(sent, model, version),
     }
 
 
 @router.post("/trends", status_code=202)
 def ask_for_trends(asked: TrendRequest, ctx: Ctx) -> dict[str, Any]:
     paths, settings = ctx.paths, ctx.settings
+    if not asked.previewed:
+        raise HTTPException(422, NOT_PREVIEWED)
 
     def work(report: Progress) -> dict[str, Any]:
         report("Sending the numbers", 0.2)
-        written = trends.generate(payload(ctx), paths, settings, asked.model, force=asked.force)
+        written = trends.generate(
+            payload(ctx),
+            paths,
+            settings,
+            asked.model,
+            force=asked.force,
+            previewed=asked.previewed,
+        )
         return trend_view(written) or {}
 
     return ctx.jobs.submit("trends", "Trend summary", work).to_dict()

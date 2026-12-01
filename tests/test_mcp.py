@@ -202,7 +202,9 @@ def test_read_only_by_default_and_limited_to_allowed_folders(
     assert ok(paths, opened, "analyze_file", {"path": str(fx["loop"])})["saved"] is False
 
 
-def test_writing_tools_when_allowed(paths: Paths, settings: Settings, library_with_runs) -> None:
+def test_writing_tools_when_allowed(
+    paths: Paths, settings: Settings, library_with_runs, fx: dict[str, Path]
+) -> None:
     files, _, _ = library_with_runs
     writable = replace(settings, mcp_allow_writes=True)
     mastered = ok(
@@ -217,6 +219,18 @@ def test_writing_tools_when_allowed(paths: Paths, settings: Settings, library_wi
     assert "match must be" in error(
         paths, writable, "master_file", {"path": str(files[1]), "match": "magic"}
     )
+
+    # A reference named as a file is read like any other file: only from an allowed folder.
+    outside = {"path": str(files[1]), "reference": str(fx["reference"])}
+    before = len(list(paths.projects.glob("*/runs/*")))
+    assert "outside the folders this server may read" in error(
+        paths, writable, "master_file", outside
+    )
+    batch = {"file_paths": [str(f) for f in files[:2]], "reference": str(fx["reference"])}
+    assert "outside the folders" in error(paths, writable, "run_batch", batch)
+    assert len(list(paths.projects.glob("*/runs/*"))) == before, "nothing was mastered"
+    opened = replace(writable, mcp_allowed_dirs=(str(fx["reference"].parent),))
+    assert ok(paths, opened, "master_file", outside)["reference"] == str(fx["reference"])
 
     stored = ok(paths, writable, "analyze_file", {"path": str(files[2]), "genre": "hip-hop"})
     assert stored["saved"] is True and stored["kind"] == "analysis_only"

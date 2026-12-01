@@ -14,7 +14,6 @@ from masterbench.api.context import Context, Ctx
 from masterbench.api.jobs import Progress
 from masterbench.api.uploads import Staging
 from masterbench.master import pipeline
-from masterbench.notes import mix_notes
 from masterbench.references import library
 from masterbench.stems import separate
 from masterbench.vocal import mix_assistant, presets, scales, tuning, workflow
@@ -312,8 +311,6 @@ def mix_view(result: VocalMix, ctx: Context) -> dict[str, Any]:
         "preview_quality": result.preview_quality,
         "flags": [views.flag_view(flag) for flag in result.flags],
         "files": files,
-        "notes_written": result.notes is not None,
-        "notes_error": result.notes_error,
     }
 
 
@@ -335,7 +332,6 @@ def mix_choices(ctx: Ctx) -> dict[str, Any]:
         "genre_targets_db": mix_assistant.GENRE_TARGET_DB,
         "default_target_db": mix_assistant.FALLBACK_TARGET_DB,
         "tuned": tuned,
-        "notes_key": mix_notes.key_status(),
     }
 
 
@@ -365,10 +361,12 @@ def start_mix(
     duck_db: Annotated[float, Form()] = 0.0,
     adlib_preset: Annotated[str, Form()] = "tucked",
     by_curve: Annotated[bool, Form()] = False,
-    notes: Annotated[bool, Form()] = False,
-    intent: Annotated[str, Form()] = "",
 ) -> dict[str, Any]:
-    """Mix a dry vocal into an instrumental and master it as a run of the track."""
+    """Mix a dry vocal into an instrumental and master it as a run of the track.
+
+    Mix notes are not asked for here: the mix does not exist yet, so there is nothing to
+    preview. They are asked for on the finished run, like any other.
+    """
     paths, settings = ctx.paths, ctx.settings
     options = MixOptions(
         chain=chain,
@@ -393,9 +391,7 @@ def start_mix(
 
     def work(progress: Progress) -> dict[str, Any]:
         try:
-            result = mix_assistant.mix(
-                paths, settings, lead, beat, options, extra, progress, notes, intent
-            )
+            result = mix_assistant.mix(paths, settings, lead, beat, options, extra, progress)
         finally:
             staging.discard()
         return mix_view(result, ctx)

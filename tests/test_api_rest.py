@@ -154,9 +154,14 @@ def test_progress_gathers_tracks_tests_and_a_trend_summary(
     assert api.requests == [] and quote["cost_usd"] > 0 and not quote["over_cap"]
     sent = json.loads(quote["payload"])
     assert str(paths.root) not in quote["payload"]
-    done = finish(client, client.post("/api/progress/trends", json=asked))
+    assert client.post("/api/progress/trends", json=asked).status_code == 422
+    assert api.requests == [], "a trend summary is only sent after its preview"
+    seen = {**asked, "previewed": quote["payload_hash"]}
+    done = finish(client, client.post("/api/progress/trends", json=seen))
     assert done["state"] == "done" and done["result"]["body"] == TREND, done
     assert json.loads(api.body()["messages"][0]["content"]) == sent
+    spent = client.post("/api/progress/trends/preview", json=asked).json()["spent_this_month_usd"]
+    assert spent == pytest.approx(done["result"]["cost_usd"]) and spent > 0
     assert client.get("/api/progress").json()["trend"]["body"]["summary"] == TREND["summary"]
 
 

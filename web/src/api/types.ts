@@ -285,6 +285,8 @@ export interface NotesQuote {
   key_status: string
   /** The exact JSON that would be sent. */
   payload: string
+  /** Names that payload; the send carries it and is refused if the payload has changed. */
+  payload_hash: string
 }
 
 export interface AnalysisPage {
@@ -470,7 +472,6 @@ export interface MixChoices {
   genre_targets_db: Record<string, number>
   default_target_db: number
   tuned: { id: string; label: string }[]
-  notes_key: string
 }
 
 export interface SectionRatio {
@@ -504,8 +505,6 @@ export interface VocalMixView {
   preview_quality: boolean
   flags: FlagView[]
   files: RunFile[]
-  notes_written: boolean
-  notes_error: string | null
 }
 
 export interface BatchTrack {
