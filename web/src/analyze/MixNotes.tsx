@@ -84,7 +84,9 @@ export function MixNotes({ page }: { page: AnalysisPage }) {
   }
 
   const send = (force: boolean) =>
-    job.start(() => api.post<Job<NotesView>>(`/api/runs/${page.run.id}/notes`, { ...asked, force }))
+    job.start(() =>
+      api.post<Job<NotesView>>(`/api/runs/${page.run.id}/notes`, { ...asked, force, previewed: quote?.payload_hash }),
+    )
 
   return (
     <Panel title="Mix notes from Claude" tone="accent" status={notes ? 'Written' : 'Optional'}>

@@ -130,6 +130,12 @@ export interface PlayerSource {
   lufs: number
 }
 
+export interface Unavailable {
+  id: string
+  label: string
+  reason: string
+}
+
 export interface RunView {
   id: string
   track: string
@@ -146,6 +152,8 @@ export interface RunView {
   limiter_db: number | null
   reference: ReferenceUsed | null
   sources: PlayerSource[]
+  /** Versions the run has but the player cannot be given, and why. */
+  unavailable: Unavailable[]
   selected: string
   sections: SectionView[]
   findings: Finding[]
@@ -196,6 +204,7 @@ export interface StreamingView {
 export interface ComparePage {
   run: RunHead
   sources: ComparedSource[]
+  unavailable: Unavailable[]
   selected: string
   sections: SectionView[]
   has_master: boolean
@@ -285,6 +294,8 @@ export interface NotesQuote {
   key_status: string
   /** The exact JSON that would be sent. */
   payload: string
+  /** Names that payload; the send carries it and is refused if the payload has changed. */
+  payload_hash: string
 }
 
 export interface AnalysisPage {
@@ -470,7 +481,19 @@ export interface MixChoices {
   genre_targets_db: Record<string, number>
   default_target_db: number
   tuned: { id: string; label: string }[]
-  notes_key: string
+}
+
+/** A vocal mix made earlier, found again on disk. */
+export interface StoredMixView {
+  id: string
+  run_id: string | null
+  title: string
+  created_at: string | null
+  mastered: boolean
+  chain: string
+  target_db: number
+  final_ratio_db: number | null
+  files: RunFile[]
 }
 
 export interface SectionRatio {
@@ -504,8 +527,6 @@ export interface VocalMixView {
   preview_quality: boolean
   flags: FlagView[]
   files: RunFile[]
-  notes_written: boolean
-  notes_error: string | null
 }
 
 export interface BatchTrack {

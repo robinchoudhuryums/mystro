@@ -227,6 +227,55 @@ class VocalMix:
         return summarize(asdict(self))
 
 
+@dataclass(frozen=True)
+class StoredMix:
+    """A vocal mix read back from disk: its files and the numbers stored with it."""
+
+    id: str
+    folder: Path
+    files: dict[str, str]
+    run_id: str
+    chain: str
+    result: dict[str, Any]
+
+    def path(self, name: str) -> Path:
+        return self.folder / self.files[name]
+
+
+def stored(paths: Paths) -> list[StoredMix]:
+    """The vocal mixes on disk, newest first.
+
+    The mix job's result is shown once, by the screen that started it. This is how the files
+    it wrote for Logic are found again afterwards.
+    """
+    records = sorted(
+        paths.projects.glob(f"*/{MIX_DIR}/*/vocal_mix.json"),
+        key=lambda file: file.stat().st_mtime,
+        reverse=True,
+    )
+    found = []
+    for record in records:
+        data = json.loads(record.read_text(encoding="utf-8"))
+        names = {
+            "mix": f"vocal-mix-{data['id']}.wav",
+            "lead_vocal": "lead_vocal.wav",
+            "instrumental": "instrumental.wav",
+            "adlibs": "adlibs.wav",
+        }
+        files = {name: file for name, file in names.items() if (record.parent / file).is_file()}
+        found.append(
+            StoredMix(
+                data["id"],
+                record.parent,
+                files,
+                data["run_id"],
+                data["chain"]["name"],
+                data["result"],
+            )
+        )
+    return found
+
+
 def summarize(fields: dict[str, Any]) -> dict[str, Any]:
     """The numbers of a vocal mix, as stored in run.json and sent with AI notes."""
     sections = [s if isinstance(s, dict) else asdict(s) for s in fields["sections"]]

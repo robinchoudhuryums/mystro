@@ -232,9 +232,21 @@ def test_vocal_and_beat_are_mixed_and_mastered(
     assert run["kind"] == "master" and abs(run["loudness"]["master"]["lufs"] - -14.0) <= 0.2
     assert not any((paths.root / "uploads").iterdir())
 
+    # The job's result is shown once. What it wrote can be found again afterwards.
+    (kept,) = client.get("/api/vocal/mixes").json()
+    assert (kept["id"], kept["run_id"], kept["title"]) == (
+        result["id"],
+        result["run_id"],
+        "Night Drive",
+    )
+    assert (kept["chain"], kept["target_db"], kept["mastered"]) == ("gentle", -2.0, True)
+    assert kept["final_ratio_db"] == result["final_ratio_db"] and kept["created_at"]
+    assert kept["files"] == result["files"]
+
     options = MixOptions(chain="gentle", title="Night Drive", genre="hip-hop")
     by_engine = mix_assistant.mix(paths, settings, vocal_file, beat_file, options)
     assert by_engine.id == result["id"]
+    assert len(client.get("/api/vocal/mixes").json()) == 1, "the same mix again is the same mix"
 
     missing = client.post("/api/vocal/mix", files=files[1:], data=asked)
     assert missing.status_code == 422 and missing.json() == {"detail": "Choose a vocal first."}

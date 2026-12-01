@@ -20,7 +20,7 @@ function against(page: AnalysisPage): string {
 }
 
 export function Analyze() {
-  const { runId, recent, ready, choose } = useCurrentRun()
+  const { runId, recent, ready, error, choose } = useCurrentRun()
   const [loaded, setLoaded] = useState<{ id: string; page: AnalysisPage | null; error: string | null } | null>(null)
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export function Analyze() {
     }
   }, [runId])
 
-  if (ready && !runId) return <NoRun title="Nothing to analyze yet." />
+  if (ready && !runId) return <NoRun title="Nothing to analyze yet." unread={error} />
   if (loaded?.id === runId && loaded?.error) return <NoRun title="That run is not here." problem={loaded.error} />
   const page = loaded?.id === runId ? loaded.page : null
   if (!page) return <ScreenHeader meta={['Loading']} title="Reading the measurements." lede="Opening the run." />

@@ -29,6 +29,7 @@ const run = (changes: Partial<RunView> = {}): RunView => ({
   limiter_db: 2.1,
   reference: { spec: 'hip-hop/trap ref', name: 'trap ref', picked: true, why: 'tempo', similarity: 0.97, others: [] },
   sources: [],
+  unavailable: [],
   selected: 'master',
   sections: [],
   findings: [finding('info', 'a'), finding('warn', 'b'), finding('problem', 'c'), finding('warn', 'd')],

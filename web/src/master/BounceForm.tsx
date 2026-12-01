@@ -44,6 +44,10 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
   const [pre, setPre] = useState('')
   const [post, setPost] = useState('')
   const suggest = useJob<{ suggestions: ReferenceSuggestion[] }>()
+  // What the suggestions were asked for. For any other bounce or genre they say nothing.
+  const [askedFor, setAskedFor] = useState<string | null>(null)
+  const asking = `${genre}|${runId}|${file ? `${file.name}|${file.size}|${file.lastModified}` : ''}`
+  const asked = askedFor === asking
 
   const current = choices.genres.find((option) => option.name === genre)
   const references = current?.references ?? []
@@ -76,7 +80,7 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
     form.set('genre', genre)
     return form
   }
-  const suggested = suggest.job?.result?.suggestions
+  const suggested = asked ? suggest.job?.result?.suggestions : undefined
 
   const onDrop = (event: DragEvent<HTMLLabelElement>) => {
     event.preventDefault()
@@ -185,13 +189,16 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
           <div>
             <Button
               disabled={!hasSource || suggest.busy || job.busy}
-              onClick={() => suggest.start(() => api.post<Job<{ suggestions: ReferenceSuggestion[] }>>('/api/master/suggest', source()))}
+              onClick={() => {
+                setAskedFor(asking)
+                suggest.start(() => api.post<Job<{ suggestions: ReferenceSuggestion[] }>>('/api/master/suggest', source()))
+              }}
             >
               Suggest references for this bounce
             </Button>
           </div>
-          {suggest.busy && <Progress job={suggest.job} />}
-          {suggest.error && <p role="alert">{suggest.error}</p>}
+          {asked && suggest.busy && <Progress job={suggest.job} />}
+          {asked && suggest.error && <p role="alert">{suggest.error}</p>}
           {suggested && (
             <ul>
               {suggested.map((found) => (

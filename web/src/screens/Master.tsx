@@ -39,7 +39,7 @@ function Result({ run, choices, recent }: { run: RunView; choices: MasterChoices
       <div className={styles.columns}>
         <div className={styles.main}>
           <Panel hero>
-            <PlayerPanel player={player} state={state} track={run.track} sections={run.sections} />
+            <PlayerPanel player={player} state={state} track={run.track} sections={run.sections} unavailable={run.unavailable} />
           </Panel>
           <Findings findings={run.findings} player={player} />
         </div>
@@ -58,7 +58,7 @@ function Result({ run, choices, recent }: { run: RunView; choices: MasterChoices
   )
 }
 
-function Start({ choices, recent }: { choices: MasterChoices | null; recent: RunRow[] }) {
+function Start({ choices, recent, problem }: { choices: MasterChoices | null; recent: RunRow[]; problem: string | null }) {
   const navigate = useNavigate()
   const job = useJob<RunStarted>()
   const runId = job.job?.result?.run_id
@@ -77,12 +77,19 @@ function Start({ choices, recent }: { choices: MasterChoices | null; recent: Run
       <div className={styles.columns}>
         <div className={styles.main}>
           <Panel hero title="New master">
-            {choices ? <BounceForm choices={choices} recent={recent} job={job} /> : <p className="label">Loading</p>}
+            {choices ? (
+              <BounceForm choices={choices} recent={recent} job={job} />
+            ) : problem ? (
+              <p role="alert">{problem}</p>
+            ) : (
+              <p className="label">Loading</p>
+            )}
           </Panel>
         </div>
         <div className={styles.side}>
           <Panel title="Recent" status={recent.length ? `${recent.length}` : undefined}>
-            {recent.length === 0 && <p className="muted">Nothing yet. Your masters and analyses will be listed here.</p>}
+            {recent.length === 0 && !problem && <p className="muted">Nothing yet. Your masters and analyses will be listed here.</p>}
+            {recent.length === 0 && problem && <p className="muted">Not loaded.</p>}
             <ul className={styles.recent}>
               {recent.slice(0, 8).map((run) => (
                 <li key={run.id}>
@@ -107,12 +114,14 @@ export function Master() {
   const runId = params.get('run')
   const [choices, setChoices] = useState<MasterChoices | null>(null)
   const [recent, setRecent] = useState<RunRow[]>([])
+  const [problem, setProblem] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ id: string; run: RunView | null; error: string | null } | null>(null)
 
   useEffect(() => {
     let current = true
-    api.get<MasterChoices>('/api/master/choices').then((found) => current && setChoices(found), () => undefined)
-    api.get<RunRow[]>('/api/runs').then((found) => current && setRecent(found), () => undefined)
+    const failed = (reason: unknown) => current && setProblem(message(reason))
+    api.get<MasterChoices>('/api/master/choices').then((found) => current && setChoices(found), failed)
+    api.get<RunRow[]>('/api/runs').then((found) => current && setRecent(found), failed)
     if (runId) {
       remember(runId)
       api.get<RunView>(`/api/runs/${runId}`).then(
@@ -125,7 +134,7 @@ export function Master() {
     }
   }, [runId])
 
-  if (runId === null) return <Start choices={choices} recent={recent} />
+  if (runId === null) return <Start choices={choices} recent={recent} problem={problem} />
   if (loaded === null || loaded.id !== runId) {
     return <ScreenHeader meta={['Loading']} title="Opening the run." lede="Reading its measurements and audio." />
   }
@@ -133,7 +142,7 @@ export function Master() {
     return (
       <>
         <ScreenHeader meta={['Not found']} title="That run is not here." lede={loaded.error ?? ''} />
-        <Start choices={choices} recent={recent} />
+        <Start choices={choices} recent={recent} problem={problem} />
       </>
     )
   }

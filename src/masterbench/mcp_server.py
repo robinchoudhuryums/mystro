@@ -75,6 +75,14 @@ def build_server(paths: Paths, settings: Settings) -> MCPServer:
             raise ValueError(f"no such file: {file}")
         return file
 
+    def reference_spec(reference: str | None, genre: str | None) -> str:
+        """A reference as the engine takes it. One named as a file must be a readable file."""
+        if reference is None:
+            return library.default_spec(settings, genre)
+        if Path(reference).expanduser().is_file():
+            return str(readable(reference))
+        return reference
+
     def need_writes() -> None:
         if not settings.mcp_allow_writes:
             raise PermissionError(WRITES_OFF)
@@ -246,15 +254,16 @@ def build_server(paths: Paths, settings: Settings) -> MCPServer:
         post_chain: str | None = None,
     ) -> dict[str, Any]:
         """Master a mix as a new run; the input is never changed. match is 'reference' (one
-        track) or 'curve' (the genre's target curve). reference is 'genre/name', or 'auto' for
-        whichever reference in the genre sits closest to the mix; left out, the user's
-        settings decide between the genre's default and the closest. Needs writes enabled."""
+        track) or 'curve' (the genre's target curve). reference is 'genre/name', a file in a
+        folder this server may read, or 'auto' for whichever reference in the genre sits
+        closest to the mix; left out, the user's settings decide between the genre's default
+        and the closest. Needs writes enabled."""
         need_writes()
         if match not in ("reference", "curve"):
             raise ValueError("match must be 'reference' or 'curve'")
         source = readable(path)
         options = MasterOptions(
-            reference=reference or library.default_spec(settings, genre),
+            reference=reference_spec(reference, genre),
             target_lufs=settings.targets.lufs_i if target_lufs is None else target_lufs,
             ceiling_dbtp=settings.targets.true_peak_dbtp if ceiling_dbtp is None else ceiling_dbtp,
             genre=genre,
@@ -277,7 +286,7 @@ def build_server(paths: Paths, settings: Settings) -> MCPServer:
         need_writes()
         sources = [readable(p) for p in file_paths]
         options = MasterOptions.from_settings(
-            settings, reference or library.default_spec(settings, genre), genre=genre
+            settings, reference_spec(reference, genre), genre=genre
         )
         done = batch.run_batch(sources, options, paths, settings, name)
         return {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, message } from '../api/client'
@@ -80,7 +80,10 @@ function FreshEars({ page, extras, onOpen }: FreshProps) {
 
   useEffect(() => {
     let current = true
-    api.get<FreshEarsDue[]>('/api/fresh-ears').then((found) => current && setDue(found), () => undefined)
+    api.get<FreshEarsDue[]>('/api/fresh-ears').then(
+      (found) => current && setDue(found),
+      (reason: unknown) => current && setSaid(message(reason)),
+    )
     return () => {
       current = false
     }
@@ -94,7 +97,7 @@ function FreshEars({ page, extras, onOpen }: FreshProps) {
   }
 
   const open = (check: FreshEarsDue) => {
-    api.delete(`/api/fresh-ears/${check.track}`).catch(() => undefined)
+    api.delete(`/api/fresh-ears/${check.track}`).catch((reason: unknown) => setSaid(message(reason)))
     setDue(due.filter((other) => other.track !== check.track))
     onOpen(check)
   }
@@ -184,7 +187,15 @@ function Loaded({ page, children }: { page: ComparePage; children: ReactNode }) 
     <div className={styles.columns}>
       <div className={styles.main}>
         <Panel hero>
-          <PlayerPanel player={player} state={state} track={page.run.track} sections={page.sections} layout="list" freeLoop />
+          <PlayerPanel
+            player={player}
+            state={state}
+            track={page.run.track}
+            sections={page.sections}
+            layout="list"
+            freeLoop
+            unavailable={page.unavailable}
+          />
         </Panel>
         <AfterStreaming page={page} />
         <Speakers page={page} />
@@ -195,8 +206,11 @@ function Loaded({ page, children }: { page: ComparePage; children: ReactNode }) 
 }
 
 export function Compare() {
-  const { runId, recent, ready, choose } = useCurrentRun()
-  const [extras, setExtras] = useState<string[]>([])
+  const { runId, recent, ready, error, choose } = useCurrentRun()
+  // The other masters added, with the run they were added to: another run has other masters.
+  const [added, setAdded] = useState<{ run: string | null; ids: string[] }>({ run: null, ids: [] })
+  const extras = useMemo(() => (added.run === runId ? added.ids : []), [added, runId])
+  const setExtras = useCallback((ids: string[]) => setAdded({ run: runId, ids }), [runId])
   const [params] = useSearchParams()
   const [stems, setStems] = useState(params.get('stems') !== null)
   const [version, setVersion] = useState(0)
@@ -221,7 +235,6 @@ export function Compare() {
 
   const pick = useCallback(
     (id: string) => {
-      setExtras([])
       setStems(false)
       choose(id)
     },
@@ -229,14 +242,14 @@ export function Compare() {
   )
   const rendered = useCallback(() => setVersion((count) => count + 1), [])
 
-  if (ready && !runId) return <NoRun title="Nothing to compare yet." />
+  if (ready && !runId) return <NoRun title="Nothing to compare yet." unread={error} />
   const page = loaded?.page
   if (loaded?.error && !page) return <NoRun title="That run is not here." problem={loaded.error} />
   if (!page) return <ScreenHeader meta={['Loading']} title="Lining the versions up." lede="Reading the run and its audio." />
 
   const openCheck = (check: FreshEarsDue) => {
     setStems(false)
-    setExtras(check.run_ids.slice(1))
+    setAdded({ run: check.run_ids[0], ids: check.run_ids.slice(1) })
     choose(check.run_ids[0])
   }
 

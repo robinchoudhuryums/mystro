@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, message } from '../api/client'
-import { useJob } from '../api/jobs'
+import { useJob, useResult } from '../api/jobs'
 import type { BenchmarkRow, Job, NoteEdits, PitchReportView, TunedView, TuningPresetView, VocalOverview, VocalPage } from '../api/types'
 import { PlayerPanel } from '../player/PlayerPanel'
 import { usePlayer } from '../player/usePlayer'
@@ -36,11 +36,8 @@ function Source({ overview, sourceId, onOpen }: OpenProps) {
   const [file, setFile] = useState<File | null>(null)
   const [fullMix, setFullMix] = useState(false)
   const [title, setTitle] = useState('')
-  const opened = job.job?.result?.source_id
-
-  useEffect(() => {
-    if (opened) onOpen(opened)
-  }, [opened, onOpen])
+  // Once per vocal brought in: afterwards the picker, not this job, says which vocal is open.
+  useResult(job.job?.result, (result) => onOpen(result.source_id))
 
   const open = (form: FormData) => job.start(() => api.post<Job<{ source_id: string }>>('/api/vocal/open', form))
   const bring = () => {
@@ -110,18 +107,37 @@ interface ControlsProps {
   engines: string[]
   scales: string[]
   startPreset: string
+  choices: Choices
+  onChoose: (change: Partial<Choices>) => void
   onReport: (report: PitchReportView) => void
   onTuned: (version: TunedView) => void
 }
 
-function Controls({ page, presets, engines, scales, startPreset, onReport, onTuned }: ControlsProps) {
+/**
+ * What has been set for a vocal. It is kept above the part of the screen that is rebuilt
+ * after every check and every tune, so neither puts the form back to its defaults: the
+ * next Tune has to use the style and the scale that are on screen.
+ */
+interface Choices {
+  /** Null until the field is touched; it then shows the key the report was measured in. */
+  key: string | null
+  /** Null for the default style. */
+  preset: string | null
+  scale: string
+  only: string
+  changed: Partial<TuningPresetView['settings']>
+  advanced: boolean
+  benchmark: BenchmarkRow[] | null
+}
+
+const UNTOUCHED: Choices = { key: null, preset: null, scale: '', only: '', changed: {}, advanced: false, benchmark: null }
+
+function Controls({ page, presets, engines, scales, startPreset, choices, onChoose, onReport, onTuned }: ControlsProps) {
   const report = useJob<PitchReportView>()
   const tune = useJob<TunedView>()
-  const [key, setKey] = useState(page.report?.key ?? '')
-  const [preset, setPreset] = useState(startPreset)
-  const [scale, setScale] = useState('')
-  const [only, setOnly] = useState('')
-  const [changed, setChanged] = useState<Partial<TuningPresetView['settings']>>({})
+  const key = choices.key ?? page.report?.key ?? ''
+  const preset = choices.preset ?? startPreset
+  const { scale, only, changed } = choices
   const base = presets.find((option) => option.name === preset)?.settings
   const settings = base ? { ...base, ...changed } : null
   const checked = report.job?.result
@@ -136,7 +152,7 @@ function Controls({ page, presets, engines, scales, startPreset, onReport, onTun
     if (tuned) onTuned(tuned)
   }, [tuned, onTuned])
 
-  const set = (change: Partial<TuningPresetView['settings']>) => setChanged({ ...changed, ...change })
+  const set = (change: Partial<TuningPresetView['settings']>) => onChoose({ changed: { ...changed, ...change } })
   // What the notes are measured against and tuned to: the key, another scale on its tonic, or a hand-picked set.
   const against = { key: key.trim() || null, scale: scale || null, custom_notes: only.split(/[\s,]+/).filter(Boolean) }
 
@@ -144,7 +160,7 @@ function Controls({ page, presets, engines, scales, startPreset, onReport, onTun
     <>
       <label className={styles.field}>
         <span className="label">Key</span>
-        <input type="text" value={key} placeholder="From the track, or guessed from the notes" onChange={(event) => setKey(event.target.value)} />
+        <input type="text" value={key} placeholder="From the track, or guessed from the notes" onChange={(event) => onChoose({ key: event.target.value })} />
         {page.report && <span className="small muted">Now measured in {page.report.key} ({page.report.key_source}).</span>}
       </label>
       <fieldset className={styles.styles}>
@@ -155,10 +171,7 @@ function Controls({ page, presets, engines, scales, startPreset, onReport, onTun
               type="radio"
               name="style"
               checked={option.name === preset}
-              onChange={() => {
-                setPreset(option.name)
-                setChanged({})
-              }}
+              onChange={() => onChoose({ preset: option.name, changed: {} })}
             />
             <span>
               <span className={styles.strong}>{option.name}</span>
@@ -176,11 +189,11 @@ function Controls({ page, presets, engines, scales, startPreset, onReport, onTun
             </span>
             <input type="range" min={0} max={100} value={Math.round(settings.amount * 100)} onChange={(event) => set({ amount: Number(event.target.value) / 100 })} />
           </label>
-          <details className={styles.more}>
+          <details className={styles.more} open={choices.advanced} onToggle={(event) => onChoose({ advanced: event.currentTarget.open })}>
             <summary>Advanced: scale, retune speed, humanize, engine</summary>
             <label className={styles.field}>
               <span className="label">Scale</span>
-              <select value={scale} onChange={(event) => setScale(event.target.value)}>
+              <select value={scale} onChange={(event) => onChoose({ scale: event.target.value })}>
                 <option value="">The one the key names</option>
                 {scales.map((name) => (
                   <option key={name}>{name}</option>
@@ -189,7 +202,7 @@ function Controls({ page, presets, engines, scales, startPreset, onReport, onTun
             </label>
             <label className={styles.field}>
               <span className="label">Or only these notes</span>
-              <input type="text" value={only} placeholder="F G# A# C D#" onChange={(event) => setOnly(event.target.value)} />
+              <input type="text" value={only} placeholder="F G# A# C D#" onChange={(event) => onChoose({ only: event.target.value })} />
               <span className="small muted">Leave it empty to use the scale. Check the pitch again after changing either.</span>
             </label>
             <label className={styles.field}>
@@ -241,9 +254,11 @@ function Controls({ page, presets, engines, scales, startPreset, onReport, onTun
   )
 }
 
-function Benchmark({ page }: { page: VocalPage }) {
+function Benchmark({ page, kept, onDone }: { page: VocalPage; kept: BenchmarkRow[] | null; onDone: (rows: BenchmarkRow[]) => void }) {
   const job = useJob<{ rows: BenchmarkRow[] }>()
-  const rows = job.job?.result?.rows
+  const rows = job.job?.result?.rows ?? kept
+  // The versions it made are on disk; the page has to be read again for the player to have them.
+  useResult(job.job?.result, (result) => onDone(result.rows))
   return (
     <>
       <div>
@@ -318,14 +333,21 @@ function Outside({ page, onAdded }: { page: VocalPage; onAdded: () => void }) {
   )
 }
 
-function Listen({ page, onChanged }: { page: VocalPage; onChanged: () => void }) {
+interface ListenProps {
+  page: VocalPage
+  benchmark: BenchmarkRow[] | null
+  onBenchmark: (rows: BenchmarkRow[]) => void
+  onChanged: () => void
+}
+
+function Listen({ page, benchmark, onBenchmark, onChanged }: ListenProps) {
   const latest = page.tuned[0]
   const selected = latest ? (latest.preview_url ? `preview_${latest.id}` : `tuned_${latest.id}`) : 'original'
   const { player, state } = usePlayer(page.sources, selected)
   return (
     <Panel title="Listen" status="Same length and start as the original">
       <PlayerPanel player={player} state={state} track={page.source.track} sections={[]} layout={page.sources.length > 3 ? 'list' : 'row'} />
-      <Benchmark page={page} />
+      <Benchmark page={page} kept={benchmark} onDone={onBenchmark} />
       <Outside page={page} onAdded={onChanged} />
       <div>
         <Link to="/vocal/mix" className={styles.link}>
@@ -336,7 +358,15 @@ function Listen({ page, onChanged }: { page: VocalPage; onChanged: () => void })
   )
 }
 
-function Loaded({ page, overview, onChanged }: { page: VocalPage; overview: VocalOverview; onChanged: () => void }) {
+interface LoadedProps {
+  page: VocalPage
+  overview: VocalOverview
+  choices: Choices
+  onChoose: (change: Partial<Choices>) => void
+  onChanged: () => void
+}
+
+function Loaded({ page, overview, choices, onChoose, onChanged }: LoadedProps) {
   const [edits, setEdits] = useState<NoteEdits>(page.edits)
   const [error, setError] = useState<string | null>(null)
   const latest = page.tuned[0]
@@ -356,7 +386,7 @@ function Loaded({ page, overview, onChanged }: { page: VocalPage; overview: Voca
             {page.source.title}, {page.source.kind === 'separated' ? 'separated from a mix' : page.source.kind === 'stem' ? 'a stem' : 'a dry vocal'}
           </div>
         </div>
-        <Controls page={page} presets={overview.presets} engines={overview.engines} scales={overview.scales} startPreset={overview.default_preset} onReport={onChanged} onTuned={onChanged} />
+        <Controls page={page} presets={overview.presets} engines={overview.engines} scales={overview.scales} startPreset={overview.default_preset} choices={choices} onChoose={onChoose} onReport={onChanged} onTuned={onChanged} />
       </Panel>
       <div className={styles.main}>
         {latest && (
@@ -398,7 +428,16 @@ function Loaded({ page, overview, onChanged }: { page: VocalPage; overview: Voca
             <p className="muted">Check the pitch to see the notes that were sung and where tuning would send them.</p>
           )}
         </Panel>
-        <Listen key={page.sources.map((source) => source.id).join()} page={page} onChanged={onChanged} />
+        <Listen
+          key={page.sources.map((source) => source.id).join()}
+          page={page}
+          benchmark={choices.benchmark}
+          onBenchmark={(rows) => {
+            onChoose({ benchmark: rows })
+            onChanged()
+          }}
+          onChanged={onChanged}
+        />
       </div>
     </div>
   )
@@ -407,6 +446,7 @@ function Loaded({ page, overview, onChanged }: { page: VocalPage; overview: Voca
 export function Vocal() {
   const [params, setParams] = useSearchParams()
   const [overview, setOverview] = useState<VocalOverview | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState<{ key: string; page: VocalPage | null; error: string | null } | null>(null)
   const sourceId = params.get('vocal') ?? remembered()
@@ -414,7 +454,10 @@ export function Vocal() {
 
   useEffect(() => {
     let current = true
-    api.get<VocalOverview>('/api/vocal').then((found) => current && setOverview(found), () => undefined)
+    api.get<VocalOverview>('/api/vocal').then(
+      (found) => current && setOverview(found),
+      (reason: unknown) => current && setProblem(message(reason)),
+    )
     return () => {
       current = false
     }
@@ -447,6 +490,13 @@ export function Vocal() {
     [setParams],
   )
   const refresh = useCallback(() => setVersion((count) => count + 1), [])
+  const [kept, setKept] = useState<{ of: string | null; choices: Choices }>({ of: null, choices: UNTOUCHED })
+  const choices = kept.of === sourceId ? kept.choices : UNTOUCHED
+  const choose = useCallback(
+    (change: Partial<Choices>) =>
+      setKept((was) => ({ of: sourceId, choices: { ...(was.of === sourceId ? was.choices : UNTOUCHED), ...change } })),
+    [sourceId],
+  )
 
   const page = sourceId && loaded?.page?.source.id === sourceId ? loaded.page : null
   const report = page?.report
@@ -461,13 +511,14 @@ export function Vocal() {
         lede="Checking the pitch changes nothing. Tuning writes a new file with the same length and start, ready to drag back into Logic."
         actions={<VocalTabs />}
       />
+      {!overview && problem && <p role="alert">{problem}</p>}
       {overview && (
         <Panel title="Which vocal" tone={page ? 'plain' : 'empty'}>
           <Source overview={overview} sourceId={page?.source.id ?? null} onOpen={open} />
           {sourceId && loaded?.key === key && loaded.error && <p role="alert">{loaded.error}</p>}
         </Panel>
       )}
-      {page && overview && <Loaded key={`${page.source.id}-${page.tuned.length}-${report?.key}`} page={page} overview={overview} onChanged={refresh} />}
+      {page && overview && <Loaded key={`${page.source.id}-${page.tuned.length}-${report?.key}`} page={page} overview={overview} choices={choices} onChoose={choose} onChanged={refresh} />}
     </>
   )
 }

@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
-import type { Job, MixChoices, SectionRatio, VocalMixView } from '../api/types'
+import type { Job, MixChoices, SectionRatio, StoredMixView, VocalMixView } from '../api/types'
 import { remember } from '../run/currentRun'
 import { Button } from '../ui/Button'
 import { Panel } from '../ui/Panel'
@@ -99,13 +99,12 @@ function Result({ result }: { result: VocalMixView }) {
       <Panel title="Result" tone="accent" status={result.mastered ? 'Mixed and mastered' : 'Mixed, not mastered'}>
         {!result.mastered && <p className="small">There is no reference or curve for this genre, so the mix was measured but not mastered.</p>}
         {result.preview_quality && <p className="small">Made with a separated vocal: preview quality.</p>}
-        {result.notes_error && <p className="small">Mix notes were not written: {result.notes_error}</p>}
         <div className={styles.actions}>
           <Link to={`/compare?run=${result.run_id}`} className={mix.primary}>
             Listen and compare
           </Link>
           <Link to={`/analyze?run=${result.run_id}`} className={styles.link}>
-            {result.notes_written ? 'Read the mix notes' : 'See the analysis'}
+            See the analysis, or ask for mix notes
           </Link>
         </div>
         <ul className={mix.files}>
@@ -123,6 +122,50 @@ function Result({ result }: { result: VocalMixView }) {
   )
 }
 
+/**
+ * Mixes made before, with the files each wrote for Logic. A mix job's result is only held
+ * by the screen while it stays open; this is where the files are found again.
+ */
+function Earlier({ mixes }: { mixes: StoredMixView[] }) {
+  if (mixes.length === 0) return null
+  return (
+    <Panel title="Mixes already made" status={`${mixes.length}`}>
+      <ul className={mix.earlier}>
+        {mixes.map((made) => (
+          <li key={made.id}>
+            <div className={styles.strong}>{made.title}</div>
+            <div className="small muted">
+              {made.created_at ? new Date(made.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Its run is gone'}
+              , {made.chain} chain, vocal {signed(made.final_ratio_db ?? made.target_db)} LU against the beat
+              {made.mastered ? '' : ', not mastered'}
+            </div>
+            {made.run_id && (
+              <div className={styles.actions}>
+                <Link to={`/compare?run=${made.run_id}`} className={styles.link}>
+                  Listen and compare
+                </Link>
+                <Link to={`/analyze?run=${made.run_id}`} className={styles.link}>
+                  See the analysis
+                </Link>
+              </div>
+            )}
+            <ul className={mix.files}>
+              {made.files.map((file) => (
+                <li key={file.name}>
+                  <span>{file.label}</span>
+                  <a href={file.url} download className={styles.link}>
+                    Save a copy
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
 export function VocalMix() {
   const id = useId()
   const job = useJob<VocalMixView>()
@@ -134,9 +177,8 @@ export function VocalMix() {
   const [title, setTitle] = useState('')
   const [genre, setGenre] = useState('')
   const [chain, setChain] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [target, setTarget] = useState<number | null>(null)
-  const [notes, setNotes] = useState(false)
-  const [intent, setIntent] = useState('')
   const [placement, setPlacement] = useState('tucked')
   const [ride, setRide] = useState(6)
   const [dip, setDip] = useState(3)
@@ -144,13 +186,26 @@ export function VocalMix() {
   const [byCurve, setByCurve] = useState(false)
 
   useEffect(() => {
-    api.get<MixChoices>('/api/vocal/mix/choices').then(setChoices, () => undefined)
+    api.get<MixChoices>('/api/vocal/mix/choices').then(setChoices, (reason: unknown) => setProblem(message(reason)))
   }, [])
 
   const usual = choices ? (choices.genre_targets_db[genre] ?? choices.default_target_db) : -3
   const level = target ?? usual
   const chosen = chain ?? choices?.default_chain ?? ''
   const result = job.job?.result ?? null
+  const [earlier, setEarlier] = useState<StoredMixView[]>([])
+  const made = result?.id
+
+  useEffect(() => {
+    let current = true
+    api.get<StoredMixView[]>('/api/vocal/mixes').then(
+      (found) => current && setEarlier(found),
+      (reason: unknown) => current && setProblem(message(reason)),
+    )
+    return () => {
+      current = false
+    }
+  }, [made])
 
   const start = () => {
     const form = new FormData()
@@ -167,8 +222,6 @@ export function VocalMix() {
     form.set('carve_db', String(dip))
     form.set('duck_db', String(duck))
     form.set('by_curve', String(byCurve))
-    form.set('notes', String(notes))
-    form.set('intent', intent)
     job.start(() => api.post<Job<VocalMixView>>('/api/vocal/mix', form))
   }
 
@@ -180,6 +233,7 @@ export function VocalMix() {
         lede="A fast way from a rough to a release candidate. The creative decisions stay yours, and the processed vocal and beat come back as separate files for Logic."
         actions={<VocalTabs />}
       />
+      {problem && <p role="alert">{problem}</p>}
       <div className={styles.columns}>
         <Panel title="What goes in">
           <label htmlFor={`${id}-vocal`} className={styles.field}>
@@ -294,17 +348,6 @@ export function VocalMix() {
               Master toward the genre's curve, not a reference
             </label>
           </details>
-          <label className={styles.check}>
-            <input type="checkbox" checked={notes} onChange={(event) => setNotes(event.target.checked)} />
-            Ask Claude for mix notes too (numbers only)
-          </label>
-          {notes && (
-            <label className={styles.field}>
-              <span className="label">What are you going for?</span>
-              <input type="text" value={intent} onChange={(event) => setIntent(event.target.value)} />
-              <span className="small muted">API key: {choices?.notes_key}. The cost is counted against the monthly cap.</span>
-            </label>
-          )}
           <div className={styles.actions}>
             <Button variant="primary" disabled={job.busy || !beat || (!vocal && !tuned)} onClick={start}>
               Mix and master
@@ -324,6 +367,7 @@ export function VocalMix() {
               </p>
             </Panel>
           )}
+          <Earlier mixes={earlier.filter((found) => found.id !== made)} />
         </div>
       </div>
     </>

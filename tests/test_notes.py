@@ -7,13 +7,16 @@ from pathlib import Path
 import pytest
 
 from conftest import FakeAPI
-from masterbench import index
+from masterbench import fixtures, index
 from masterbench.config import Paths, Settings
 from masterbench.master import pipeline
 from masterbench.master.pipeline import MasterOptions, RunResult
 from masterbench.notes import mix_notes
 from masterbench.notes.mix_notes import NotesError
+from masterbench.preview import streaming
+from masterbench.references import library, target_curve
 from masterbench.references.library import Reference
+from masterbench.stems import workflow
 
 REPLY = {
     "summary": "A balanced mix that is light in the sub.",
@@ -64,6 +67,61 @@ def test_payload_is_measurements_and_labels_only(run: RunResult, paths: Paths) -
     )
     assert "intent" not in mix_notes.build_payload(run)
     assert len(text) < 20_000, "small enough to cost about a cent to send"
+
+
+def test_no_file_name_reaches_the_payload(
+    paths: Paths, settings: Settings, reference: Reference, tmp_path: Path
+) -> None:
+    """INV-17 where file names are closest to hand: stems, a curve master and its previews.
+
+    A stem keeps the name of the file it came from, and that can name a person.
+    """
+    stems, _ = fixtures.song_stems()
+    named = {
+        "drums": "Drums_JSmith_session4.wav",
+        "bass": "808 Bass (Marcus beat pack).wav",
+        "other": "Pads Zephyrine.wav",
+        "vocals": "Lead Vox - Aaliyah Jones take7.wav",
+    }
+    for role, audio in stems.items():
+        fixtures.write_wav(tmp_path / "stems" / named[role], audio)
+    fixtures.write_wav(tmp_path / "stems" / "Texture Okonkwo.wav", stems["other"] * 0.5)
+    project, stem_set = workflow.import_logic_stems(
+        paths, tmp_path / "stems", "Night Drive", "hip-hop"
+    )
+    workflow.diagnose(stem_set, project.input_path, settings)
+    second = fixtures.write_wav(tmp_path / "Quorra master.wav", fixtures.reference_master())
+    library.add(paths, second, "hip-hop", settings)
+    target_curve.build(paths, "hip-hop")
+    options = MasterOptions.from_settings(
+        settings, "hip-hop/default", title="Night Drive", genre="hip-hop", mode="curve"
+    )
+    run = pipeline.master(project.input_path, options, paths, settings)
+    streaming.render(run, settings)
+
+    payload = mix_notes.build_payload(run)
+    text = mix_notes.payload_json(payload).lower()
+    for token in ("jsmith", "marcus", "zephyrine", "aaliyah", "okonkwo", "quorra", "stem sum"):
+        assert token not in text, f"'{token}' is part of a file name"
+    assert ".wav" not in text and str(paths.root).lower() not in text and "sha256" not in text
+    told = payload["stems"]
+    assert set(told) == {"separated", "source", "balance", "reference_balance"}
+    assert set(told["balance"]["levels_db"]) == {"bass", "drums", "vocals", "other 1", "other 2"}
+    assert told["balance"]["vocal_to_instrumental_db"] is not None
+    assert told["source"] == "exported from the DAW" and told["reference_balance"] is None
+    assert payload["genre_curve"] == {"genre": "hip-hop", "references": 2}
+    assert set(payload["streaming"]["codec_true_peaks_dbtp"]) <= {"vorbis", "aac", "opus"}
+    assert "Spotify Normal" in payload["streaming"]["platform_gain_db"]
+
+    # A reference's stems come from a model, whose stem names are a fixed vocabulary.
+    theirs = {"levels_db": {"vocals": -3.0, "Marcus": -9.0}, "bass_to_total_db": -8.0}
+    assert mix_notes._balance(theirs, None) == {
+        "levels_db": {"vocals": -3.0},
+        "vocal_to_instrumental_db": None,
+        "drums_to_total_db": None,
+        "bass_to_total_db": -8.0,
+        "reconstruction_db": None,
+    }
 
 
 def test_request_goes_out_as_structured_output_with_refusal_fallback(
@@ -132,6 +190,55 @@ def test_monthly_cap_blocks_before_anything_is_sent(run: RunResult, paths: Paths
     assert quote.over_cap and 0.02 < quote.cost_usd < 0.08 and quote.spent_this_month_usd > 0
     with pytest.raises(NotesError, match="no price known for model 'gpt-9'"):
         mix_notes.generate(run, paths, settings, model="gpt-9", client=api.client())
+
+
+def test_every_paid_request_counts_toward_the_cap(run: RunResult, paths: Paths, settings) -> None:
+    """INV-18: a run keeps one set of notes, so the notes cannot be the count of what was paid."""
+    api = FakeAPI(REPLY)
+    first = mix_notes.generate(run, paths, settings, "One.", client=api.client())
+    second = mix_notes.generate(run, paths, settings, "Two.", client=api.client())
+    stored = mix_notes.load(run)
+    assert stored is not None and stored.payload_hash == second.payload_hash
+    both = first.cost_usd + second.cost_usd
+    assert first.cost_usd > 0 and mix_notes.spent_this_month(paths) == pytest.approx(both)
+    (run.run_dir / mix_notes.NOTES_FILE).unlink()
+    assert mix_notes.spent_this_month(paths) == pytest.approx(both), (
+        "deleting notes refunds nothing"
+    )
+
+    # A cap with room for one earlier request and this one, but not for two earlier ones.
+    third = mix_notes.build_payload(run, "Three.")
+    quote = mix_notes.estimate(third, settings.notes_model, paths, settings)
+    tight = replace(settings, notes_monthly_cap_usd=quote.cost_usd + first.cost_usd + 0.001)
+    assert first.cost_usd + quote.cost_usd <= tight.notes_monthly_cap_usd
+    with pytest.raises(NotesError, match="would pass the monthly cap"):
+        mix_notes.generate(run, paths, tight, "Three.", client=api.client())
+    assert len(api.requests) == 2
+
+    again = mix_notes.generate(run, paths, settings, "Two.", client=api.client())
+    assert again.cost_usd > 0 and len(api.requests) == 3, "the notes file was deleted above"
+    assert mix_notes.generate(run, paths, settings, "Two.", client=api.client()).cached
+    assert mix_notes.spent_this_month(paths) == pytest.approx(both + again.cost_usd)
+
+
+def test_a_send_must_be_the_payload_that_was_previewed(
+    run: RunResult, paths: Paths, settings
+) -> None:
+    api = FakeAPI(REPLY)
+    _, version = mix_notes.system_prompt()
+    shown = mix_notes.payload_hash(
+        mix_notes.build_payload(run, "Dark."), settings.notes_model, version
+    )
+    with pytest.raises(NotesError, match="has changed since you looked at it"):
+        mix_notes.generate(run, paths, settings, "Brighter.", client=api.client(), previewed=shown)
+    with pytest.raises(NotesError, match="has changed since you looked at it"):
+        mix_notes.generate(
+            run, paths, settings, "Dark.", "claude-haiku-5-5", api.client(), previewed=shown
+        )
+    assert api.requests == [] and mix_notes.load(run) is None
+    assert mix_notes.spent_this_month(paths) == 0.0
+    sent = mix_notes.generate(run, paths, settings, "Dark.", client=api.client(), previewed=shown)
+    assert sent.payload_hash == shown and len(api.requests) == 1
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,9 @@
 
 The server listens on 127.0.0.1 only, but a browser on this machine will still send it
 requests on behalf of any web page. The guard refuses requests that name another host
-(DNS rebinding) or that come from another origin (cross-site form posts and fetches).
+(DNS rebinding) or that come from another origin: cross-site form posts and fetches, which
+carry an Origin, and cross-site images, audio and frames, which carry none but are marked
+by the browser as coming from another site.
 """
 
 from __future__ import annotations
@@ -50,21 +52,35 @@ NOT_BUILT = (
 )
 
 
+def is_api(path: str) -> bool:
+    return path == "/api" or path.startswith("/api/")
+
+
 class LocalOnly:
     """Refuse requests addressed to another host or sent from another site's page."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    def allowed(self, headers: Headers) -> bool:
+    def allowed(self, headers: Headers, path: str) -> bool:
         host = headers.get("host", "")
         if urlsplit(f"//{host}").hostname not in LOCAL_HOSTS:
             return False
         origin = headers.get("origin")
-        return origin is None or urlsplit(origin).netloc == host
+        if origin is not None and urlsplit(origin).netloc != host:
+            return False
+        # Sec-Fetch-Site is set by the browser and a page cannot change it. Absent, the
+        # request is from an older browser or not from a browser at all.
+        site = headers.get("sec-fetch-site")
+        if site in (None, "same-origin", "none"):
+            return True
+        # From another site, only following a link to a page of the app is let through:
+        # the other site learns nothing from that, and nothing under /api is a page.
+        followed = headers.get("sec-fetch-mode") == "navigate"
+        return followed and headers.get("sec-fetch-dest") == "document" and not is_api(path)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and not self.allowed(Headers(scope=scope)):
+        if scope["type"] == "http" and not self.allowed(Headers(scope=scope), scope["path"]):
             refusal = JSONResponse({"detail": "Requests from other sites are refused."}, 403)
             await refusal(scope, receive, send)
             return
@@ -125,7 +141,7 @@ def create_app(paths: Paths, settings: Settings, dist: Path | None = None) -> Fa
 
     @app.get("/{path:path}", include_in_schema=False)
     def front_end(path: str) -> Response:
-        if path == "api" or path.startswith("api/"):
+        if is_api(f"/{path}"):
             raise HTTPException(404, "no such route")
         if dist is None or not (dist / "index.html").is_file():
             return HTMLResponse(NOT_BUILT, 503)

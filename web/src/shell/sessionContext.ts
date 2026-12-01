@@ -3,6 +3,8 @@ import type { Session } from '../api/types'
 
 export interface SessionState {
   session: Session | null
+  /** Why the last heartbeat failed, while it does: the server is not answering. */
+  problem: string | null
   markCalibrated: () => Promise<void>
   tookBreak: () => Promise<void>
 }

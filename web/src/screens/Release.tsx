@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, message } from '../api/client'
-import { useJob } from '../api/jobs'
+import { useJob, useResult } from '../api/jobs'
 import type { Job, ReleasePage, VersionsView } from '../api/types'
 import { NoRun } from '../run/NoRun'
 import { RunPicker } from '../run/RunPicker'
@@ -40,11 +40,7 @@ function Mark({ passed }: { passed: boolean | null }) {
 function Versions({ page, onMade }: { page: ReleasePage; onMade: () => void }) {
   const job = useJob<VersionsView>()
   const made = job.job?.result ?? page.versions
-  const done = job.job?.result
-
-  useEffect(() => {
-    if (done) onMade()
-  }, [done, onMade])
+  useResult(job.job?.result, onMade)
 
   return (
     <Panel title="Instrumental and a cappella" status={made ? `From ${made.separated ? 'separated' : 'Logic'} stems` : undefined}>
@@ -93,7 +89,7 @@ function Versions({ page, onMade }: { page: ReleasePage; onMade: () => void }) {
 }
 
 export function Release() {
-  const { runId, recent, ready, choose } = useCurrentRun()
+  const { runId, recent, ready, error, choose } = useCurrentRun()
   const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState<{ id: string; page: ReleasePage | null; error: string | null } | null>(null)
 
@@ -109,7 +105,7 @@ export function Release() {
     }
   }, [runId, version])
 
-  if (ready && !runId) return <NoRun title="Nothing to release yet." />
+  if (ready && !runId) return <NoRun title="Nothing to release yet." unread={error} />
   if (loaded?.id === runId && loaded?.error) return <NoRun title="That run is not here." problem={loaded.error} />
   const page = loaded?.id === runId ? loaded.page : null
   if (!page) return <ScreenHeader meta={['Loading']} title="Going through the checks." lede="Opening the run." />

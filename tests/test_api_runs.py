@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from masterbench import progress
+from masterbench import fixtures, progress
 from masterbench.api.app import create_app
 from masterbench.config import Paths, Settings
 from masterbench.index import open_index
+from masterbench.master import pipeline
+from masterbench.master.pipeline import MasterOptions
+from masterbench.references import library
 from masterbench.references.library import Reference
 
 HOME = "http://127.0.0.1:7860"
@@ -114,6 +118,70 @@ def test_a_dropped_bounce_is_mastered_and_read_back(
         assert [test.winner for test in progress.blind_results(conn)] == ["Master"]
     assert client.post("/api/blind-tests", json={**result, "ranking": ["A"]}).status_code == 422
     assert client.post("/api/blind-tests", json={**result, "track": "nope"}).status_code == 404
+
+
+def opened(client: TestClient, run_id: str) -> tuple[dict, dict]:
+    """A run as Master and as Compare show it. Both have to open, whatever became of its files."""
+    master, compare = client.get(f"/api/runs/{run_id}"), client.get(f"/api/runs/{run_id}/compare")
+    assert (master.status_code, compare.status_code) == (200, 200), (master.text, compare.text)
+    assert master.json()["unavailable"] == compare.json()["unavailable"]
+    for source in master.json()["sources"]:
+        assert client.get(source["url"], headers={"Range": "bytes=0-9"}).status_code == 206
+    return master.json(), compare.json()
+
+
+def test_a_run_opens_whatever_became_of_its_reference(
+    client: TestClient,
+    paths: Paths,
+    settings: Settings,
+    reference: Reference,
+    fx: dict[str, Path],
+    tmp_path: Path,
+) -> None:
+    elsewhere = fixtures.write_wav(tmp_path / "Other ref.wav", fixtures.reference_master() * 0.8)
+    options = MasterOptions.from_settings(settings, str(elsewhere))
+    outside = pipeline.master(fx["loop"], options, paths, settings).manifest.id
+    page, compare = opened(client, outside)
+    assert [source["id"] for source in page["sources"]] == ["mix", "master"]
+    (missing,) = page["unavailable"]
+    assert (missing["id"], missing["label"]) == ("reference", "Reference")
+    assert "Other ref.wav is outside the MasterBench folder" in missing["reason"]
+    assert [source["id"] for source in compare["sources"]] == ["mix", "master"]
+    assert page["loudness"]["reference"]["lufs"] < 0, "its measurements are still shown"
+
+    options = MasterOptions.from_settings(settings, "hip-hop/default")
+    kept = pipeline.master(fx["loop"], options, paths, settings).manifest.id
+    page, _ = opened(client, kept)
+    assert [source["id"] for source in page["sources"]] == ["mix", "master", "reference"]
+    assert page["unavailable"] == []
+
+    # The data folder is moved: the run still names the reference by its old path.
+    moved = Paths(tmp_path / "Moved")
+    shutil.copytree(paths.root, moved.root)
+    there = TestClient(create_app(moved, settings), base_url=HOME)
+    page, _ = opened(there, kept)
+    assert [source["id"] for source in page["sources"]] == ["mix", "master", "reference"]
+    assert page["unavailable"] == []
+    served = moved.root / page["sources"][2]["url"].removeprefix("/api/files/")
+    assert served == moved.references / "hip-hop" / reference.path.name
+
+    library.remove(paths, "hip-hop", reference.name)
+    page, _ = opened(client, kept)
+    assert [source["id"] for source in page["sources"]] == ["mix", "master"]
+    assert page["unavailable"][0]["reason"] == "reference.wav is no longer in the library"
+
+
+def test_a_file_name_with_url_characters_still_plays(
+    client: TestClient, paths: Paths, settings: Settings, reference: Reference, tmp_path: Path
+) -> None:
+    audio, _ = fixtures.drum_808_loop()
+    bounce = fixtures.write_wav(tmp_path / "Beat #4? 100% done.wav", audio)
+    run = pipeline.analyze(bounce, paths, settings, genre="hip-hop")
+    page, _ = opened(client, run.manifest.id)
+    mix = page["sources"][0]["url"]
+    assert mix.endswith("/Beat%20%234%3F%20100%25%20done.wav") and "#" not in mix and "?" not in mix
+    whole = client.get(mix)
+    assert whole.status_code == 200 and len(whole.content) == run.mix_path.stat().st_size
 
 
 def test_the_closest_reference_can_be_asked_for(

@@ -171,8 +171,10 @@ Master an EP the same way and check that the tracks sit together:
 uv run masterbench batch ~/Music/Bounces/EP/*.wav --genre hip-hop --name "My EP"
 ```
 
-Ask Claude for mix notes on a run. Only measurements are sent, never audio; `--payload`
-prints exactly what would go out, with a cost estimate, and sends nothing.
+Ask Claude for mix notes on a run. Only measurements are sent, never audio, and no file
+names: a stem goes by what it is ("vocals"), not by what its file was called. `--payload`
+prints exactly what would go out, with a cost estimate, and sends nothing. In the app the
+preview always comes first, and a send is tied to the preview it follows.
 
 ```bash
 uv run masterbench notes 20261124-185126-7f55cf --payload
@@ -181,6 +183,9 @@ uv run masterbench notes 20261124-185126-7f55cf --payload
 ```bash
 uv run masterbench notes 20261124-185126-7f55cf --intent "Dark and heavy, vocal up front"
 ```
+
+Every paid request is counted toward `notes_monthly_cap_usd` (5 dollars a month unless you
+change it), from a small record of its own in `spend/` in the data folder.
 
 The key is read from `ANTHROPIC_API_KEY`, or from the macOS Keychain if you store it there:
 
@@ -224,7 +229,7 @@ claude mcp add masterbench -- uv run --project "$PWD" masterbench mcp
 The tools are `list_tracks`, `list_runs`, `get_analysis`, `compare_runs`, `analyze_file`,
 `suggest_reference`, `pitch_report`, `get_progress_trends`, `get_habits`, and, with writes on,
 `master_file` and `run_batch`. Files outside the data folder are refused unless their
-folder is listed in `mcp_allowed_dirs`. For the Claude desktop app, add this under
+folder is listed in `mcp_allowed_dirs`; that goes for a reference given as a file too. For the Claude desktop app, add this under
 `mcpServers` in its config file:
 
 ```json
@@ -278,7 +283,8 @@ uv run masterbench vocal mix ~/Music/Bounces/song-lead-vox.wav ~/Music/Bounces/s
 
 `--target -1` sets how loud the vocal sits against the beat (in LU), `--ride` how far the
 rider may move, `--carve` and `--duck` how much room is made in the beat, `--adlib FILE`
-adds ad-libs, and `--notes` asks for AI mix notes on the result. Your own vocal chains are
+adds ad-libs, and `--notes` asks for AI mix notes on the result (in the app, ask for them
+on the finished run's Analyze screen, where the preview is). Your own vocal chains are
 TOML files in `~/MasterBench/presets/vocal/`; `insert = "name"` in one runs a chain preset
 of yours (a Soundtoys plugin, say) after the built-in steps.
 

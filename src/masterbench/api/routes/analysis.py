@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from masterbench import index, projects
@@ -24,6 +24,7 @@ from masterbench.references import target_curve
 
 router = APIRouter(prefix="/api/runs/{run_id}")
 APPLY_LATER = "Analyze or master the track again to apply it."
+NOT_PREVIEWED = "Look at what would be sent first; a request is only sent after its preview."
 
 
 def band_figures(report: AnalysisReport, name: str) -> dict[str, float | None]:
@@ -131,6 +132,9 @@ class NotesRequest(BaseModel):
     intent: str = ""
     model: str | None = None
     force: bool = False
+    # The hash a preview returned. A send must carry it, and is refused if what would be
+    # sent is no longer what that preview showed.
+    previewed: str | None = None
 
 
 @router.put("/sections")
@@ -171,22 +175,32 @@ def preview_notes(run_id: str, asked: NotesRequest, ctx: Ctx) -> dict[str, Any]:
     model = asked.model or ctx.settings.notes_model
     payload = mix_notes.build_payload(run, asked.intent)
     quote = mix_notes.estimate(payload, model, ctx.paths, ctx.settings)
+    _, version = mix_notes.system_prompt()
     return {
         **asdict(quote),
         "over_cap": quote.over_cap,
         "key_status": mix_notes.key_status(),
         "payload": mix_notes.payload_json(payload),
+        "payload_hash": mix_notes.payload_hash(payload, model, version),
     }
 
 
 @router.post("/notes", status_code=202)
 def ask_for_notes(run_id: str, asked: NotesRequest, ctx: Ctx) -> dict[str, Any]:
     run, paths, settings = pipeline.load_run(ctx.paths, run_id), ctx.paths, ctx.settings
+    if not asked.previewed:
+        raise HTTPException(422, NOT_PREVIEWED)
 
     def work(progress: Progress) -> dict[str, Any]:
         progress("Sending the measurements", 0.2)
         written = mix_notes.generate(
-            run, paths, settings, asked.intent, asked.model, force=asked.force
+            run,
+            paths,
+            settings,
+            asked.intent,
+            asked.model,
+            force=asked.force,
+            previewed=asked.previewed,
         )
         with index.open_index(paths) as conn:
             index.sync_notes(conn, paths)

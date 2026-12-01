@@ -40,7 +40,8 @@ export function AskClaude<Written>({ previewUrl, sendUrl, request, stale, childr
       .then((found) => setQuote({ of: stale, quote: found }))
       .catch((reason: unknown) => setError(message(reason)))
   }
-  const send = (force: boolean) => job.start(() => api.post<Job<Written>>(sendUrl, { ...request, force }))
+  const send = (force: boolean) =>
+    job.start(() => api.post<Job<Written>>(sendUrl, { ...request, force, previewed: current?.payload_hash }))
 
   return (
     <>

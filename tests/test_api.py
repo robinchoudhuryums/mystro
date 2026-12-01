@@ -178,6 +178,22 @@ def test_requests_from_other_sites_and_hosts_are_refused(client: TestClient) -> 
         assert refused.status_code == 403, headers
         assert client.get("/api/system", headers=headers).status_code == 403, headers
 
+    # An image, audio or frame on another site's page sends no Origin; the browser marks it.
+    for site in ("cross-site", "same-site"):
+        embedded = {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "audio"}
+        assert client.get("/api/system", headers=embedded).status_code == 403, site
+        followed = {
+            "Sec-Fetch-Site": site,
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Dest": "document",
+        }
+        assert client.get("/api/system", headers=followed).status_code == 403, site
+        assert client.get("/compare", headers=followed).status_code != 403, "a link to a page"
+        framed = {**followed, "Sec-Fetch-Dest": "iframe"}
+        assert client.get("/compare", headers=framed).status_code == 403, site
+    for site in ("same-origin", "none"):
+        assert client.get("/api/system", headers={"Sec-Fetch-Site": site}).status_code == 200
+
 
 def test_session_tracks_level_and_breaks(
     client: TestClient, paths: Paths, monkeypatch: pytest.MonkeyPatch
