@@ -84,6 +84,15 @@ def test_compare_gathers_every_version_of_a_track(
         and "approximations" in full["speaker_notice"]
     )
 
+    # "Encode again" and "Simulate again" do the work again: a preview made before ffmpeg had
+    # an encoder, or before a speaker profile was edited, must not be handed back.
+    previews = pipeline.load_run(paths, run_id).run_dir / "previews"
+    made = {file.name: file.stat().st_mtime_ns for file in previews.iterdir()}
+    assert finish(client, client.post(f"/api/runs/{run_id}/previews/streaming"))["state"] == "done"
+    assert finish(client, client.post(f"/api/runs/{run_id}/previews/speakers"))["state"] == "done"
+    again = {file.name: file.stat().st_mtime_ns for file in previews.iterdir()}
+    assert set(again) == set(made) and all(again[name] > made[name] for name in made)
+
     assert client.get("/api/runs/nope/compare").status_code == 404
     assert client.get(f"/api/runs/{run_id}/compare", params={"extra": "nope"}).status_code == 404
 

@@ -100,8 +100,16 @@ def test_release_checks_and_alternate_versions(
     assert any("Streaming previews not rendered" in text for text in waiting)
     assert [file["name"] for file in page["files"]] == ["master_24", "master_16"]
 
+    (offered,) = page["sets"]
+    assert not offered["separated"] and offered["source"] == "logic" and offered["created_at"]
+
     made = finish(client, client.post(f"/api/runs/{run.manifest.id}/versions"))
     versions = made["result"]
+    assert versions["stem_set"] == offered["name"]
+    named = client.post(f"/api/runs/{run.manifest.id}/versions", json={"set": offered["name"]})
+    assert finish(client, named)["result"] == versions, "the set can be named"
+    wrong = client.post(f"/api/runs/{run.manifest.id}/versions", json={"set": "logic-nope"})
+    assert finish(client, wrong)["state"] == "failed"
     assert made["state"] == "done" and not versions["separated"], made
     assert {v["name"] for v in versions["versions"]} == {"instrumental", "acapella"}
     assert versions["sum_error_db"] <= -25

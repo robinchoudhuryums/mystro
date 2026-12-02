@@ -14,7 +14,6 @@ import json
 import math
 import subprocess
 from dataclasses import asdict, dataclass
-from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -92,8 +91,9 @@ class PreviewError(RuntimeError):
     pass
 
 
-@cache
 def available_encoders() -> frozenset[str]:
+    """The encoders of the ffmpeg on the path, asked each time: the app runs for days, and
+    an ffmpeg installed meanwhile has to be noticed."""
     try:
         cmd = ["ffmpeg", "-hide_banner", "-encoders"]
         listing = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
@@ -179,13 +179,23 @@ def _codec_flags(codecs: list[CodecPreview], ceiling: float, limit: float) -> li
     return [Flag("codec_peak_over", severity, message, worst.true_peak_dbtp)]
 
 
+def _can_do_more(preview: StreamingPreview, encoders: frozenset[str]) -> bool:
+    """Whether a codec this preview had to skip has an encoder now."""
+    done = {codec.name for codec in preview.codecs}
+    return any(c.name not in done and pick_encoder(c, encoders) for c in CODECS)
+
+
 def render(run: RunResult, settings: Settings, force: bool = False) -> StreamingPreview:
-    """Codec round trips and platform gains for a master run, cached under previews/."""
+    """Codec round trips and platform gains for a master run, cached under previews/.
+
+    A cached preview that skipped a codec is made again once this ffmpeg can encode it.
+    """
     if "master_24" not in run.manifest.outputs:
         raise PreviewError("streaming previews need a master; this run only has an analysis")
     out_dir = run.run_dir / PREVIEW_DIR
+    encoders = available_encoders()
     cached = load(run)
-    if cached is not None and not force:
+    if cached is not None and not force and not _can_do_more(cached, encoders):
         return cached
 
     source = run.output("master_24")
@@ -193,7 +203,7 @@ def render(run: RunResult, settings: Settings, force: bool = False) -> Streaming
     out_dir.mkdir(exist_ok=True)
     codecs, skipped = [], []
     for codec in CODECS:
-        encoder = pick_encoder(codec, available_encoders())
+        encoder = pick_encoder(codec, encoders)
         if encoder is None:
             skipped.append(f"{codec.label}: this ffmpeg has none of {', '.join(codec.encoders)}")
             continue

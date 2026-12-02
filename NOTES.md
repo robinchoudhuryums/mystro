@@ -1143,6 +1143,15 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    OneDrive or Google Drive folder, or reached through a symlink into one, `masterbench
    init` should say the index is kept on this machine. If it does not, the SQLite file is
    being synced, which can damage it.
+6u. **Batch 6 of the broad scan, on the Mac:** (a) if a streaming preview was made while
+   plain `ffmpeg` was installed, it has no Ogg Vorbis version; after `brew install
+   ffmpeg-full`, "Encode again" on Compare, or `masterbench preview RUN_ID`, should add it.
+   (b) Play each speaker simulation with Match loudness off: none should distort now that
+   they are kept under full scale (`trim_db` in `previews/speakers.json` says by how much).
+   (c) Rebalance real stems, master, and make the instrumental and a cappella on Release:
+   "stems versus bounce" should be far under -25 dB. Do the same for a vocal-mix master;
+   its a cappella is the processed vocal. (d) With two stem sets on a track, Release offers
+   "From which stems".
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

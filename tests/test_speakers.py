@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from masterbench import audio_io, fixtures
-from masterbench.analysis import spectrum
+from masterbench.analysis import loudness, spectrum
 from masterbench.config import Paths, Settings
 from masterbench.master import pipeline
 from masterbench.master.chain import ChainError
@@ -86,6 +86,37 @@ def test_sims_are_rendered_level_measured_and_cached(mastered: RunResult, paths:
     assert speakers.load(mastered) == list(sims.values())
     (mastered.run_dir / sims["car"].file).unlink()
     assert speakers.load(mastered) is None
+
+
+def test_no_simulation_is_written_over_full_scale(mastered: RunResult, paths: Paths) -> None:
+    master, info = audio_io.load(mastered.output("master_24"))
+    profiles = speakers.profiles(paths)
+    raw = {name: speakers.simulate(master, info.sample_rate, p) for name, p in profiles.items()}
+    over = {name for name, audio in raw.items() if loudness.true_peak(audio) > 1.0}
+    assert over, "on this master at least one profile lifts the peaks past full scale"
+
+    sims = {sim.name: sim for sim in speakers.render(mastered, paths)}
+    for name, sim in sims.items():
+        audio, _ = audio_io.load(mastered.run_dir / sim.file)
+        assert loudness.true_peak(audio) <= 1.0 + 1e-4, f"{name} would clip in a player"
+        assert (sim.trim_db < 0) == (name in over), "only what needs it is turned down"
+        wanted = raw[name] * 10 ** (sim.trim_db / 20)
+        assert np.allclose(audio, wanted, atol=1e-6), "turned down as a whole, nothing else"
+    lifted = next(name for name in over if sims[name].message.startswith("Lifts"))
+    assert max(sims[lifted].band_change_db.values()) >= 2.5, "the lift is still reported"
+
+
+def test_an_edited_profile_is_rendered_again(mastered: RunResult, paths: Paths) -> None:
+    before = {sim.name: sim for sim in speakers.render(mastered, paths)}
+    folder = speakers.user_dir(paths)
+    folder.mkdir(parents=True)
+    (folder / "phone.toml").write_text(
+        'label = "My phone"\n[[module]]\ntype = "highpass"\ncutoff_hz = 250.0\n'
+    )
+    after = {sim.name: sim for sim in speakers.render(mastered, paths)}
+    assert after["phone"].label == "My phone", "the same name, another speaker"
+    assert after["phone"].profile != before["phone"].profile
+    assert after["car"].profile == before["car"].profile
 
 
 def test_your_own_profiles_override_and_extend(mastered: RunResult, paths: Paths) -> None:

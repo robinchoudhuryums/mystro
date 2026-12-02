@@ -16,6 +16,8 @@ from masterbench.stems.separate import StemError, StemSet
 
 MAX_GAIN_DB = 6.0
 HEADROOM_DBFS = -1.0
+# What a run made from a rebalance says under made_from.kind.
+KIND = "rebalance"
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,29 @@ class Rebalanced:
     chains: dict[str, str]
     trim_db: float
     peak_dbfs: float
+
+
+def processed(
+    stem_set: StemSet,
+    gains_db: dict[str, float],
+    paths: Paths,
+    chains: dict[str, str] | None = None,
+) -> dict[str, np.ndarray]:
+    """Every stem with its gain and its chain applied, before they are summed."""
+    chains = chains or {}
+    unknown = sorted((set(gains_db) | set(chains)) - set(stem_set.stems))
+    if unknown:
+        raise StemError(f"no such stems: {', '.join(unknown)}; have {', '.join(stem_set.stems)}")
+    too_much = {name: gain for name, gain in gains_db.items() if abs(gain) > MAX_GAIN_DB}
+    if too_much:
+        raise StemError(f"stem gains are limited to ±{MAX_GAIN_DB:g} dB: {too_much}")
+    stems = {}
+    for name in stem_set.stems:
+        audio = stem_set.load(name) * 10 ** (gains_db.get(name, 0.0) / 20)
+        if name in chains:
+            audio = chain.run(presets.get(paths, chains[name]), audio, stem_set.sample_rate)
+        stems[name] = audio
+    return stems
 
 
 def rebalance(
@@ -39,18 +64,8 @@ def rebalance(
     clipped or limited here, that is the mastering stage's job.
     """
     chains = chains or {}
-    unknown = sorted((set(gains_db) | set(chains)) - set(stem_set.stems))
-    if unknown:
-        raise StemError(f"no such stems: {', '.join(unknown)}; have {', '.join(stem_set.stems)}")
-    too_much = {name: gain for name, gain in gains_db.items() if abs(gain) > MAX_GAIN_DB}
-    if too_much:
-        raise StemError(f"stem gains are limited to ±{MAX_GAIN_DB:g} dB: {too_much}")
-
     total = np.zeros((stem_set.frames, 2))
-    for name in stem_set.stems:
-        audio = stem_set.load(name) * 10 ** (gains_db.get(name, 0.0) / 20)
-        if name in chains:
-            audio = chain.run(presets.get(paths, chains[name]), audio, stem_set.sample_rate)
+    for audio in processed(stem_set, gains_db, paths, chains).values():
         total += audio
 
     peak = float(np.max(np.abs(total)))

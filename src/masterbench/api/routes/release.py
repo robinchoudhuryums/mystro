@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 
 from masterbench import batch, views
 from masterbench import summary as words
@@ -143,7 +144,20 @@ def release_page(run: RunResult, ctx: Context) -> dict[str, Any]:
             for name in run.manifest.outputs
         ],
         "versions": versions_view(made, run, ctx) if made else None,
-        "has_stems": bool(stem_workflow.sets_for_run(run)),
+        # The sets the versions can come from, the one used by default first. A master of
+        # a rebalance or a vocal mix has none to choose: its parts are its own.
+        "sets": [
+            {
+                "name": found.name,
+                "separated": found.separated,
+                "source": found.source,
+                "created_at": found.created_at,
+            }
+            for found in alternate_versions.usable_sets(run)
+        ],
+        "has_stems": (
+            alternate_versions.own_parts(run) is not None or bool(stem_workflow.sets_for_run(run))
+        ),
         "has_master": bool(run.manifest.outputs),
     }
 
@@ -153,14 +167,23 @@ def release(run_id: str, ctx: Ctx) -> dict[str, Any]:
     return release_page(pipeline.load_run(ctx.paths, run_id), ctx)
 
 
+class VersionsAsked(BaseModel):
+    set: str | None = None
+
+
 @router.post("/runs/{run_id}/versions", status_code=202)
-def make_versions(run_id: str, ctx: Ctx) -> dict[str, Any]:
-    """An instrumental and an a cappella that got the master's processing. Needs stems."""
+def make_versions(run_id: str, ctx: Ctx, asked: VersionsAsked | None = None) -> dict[str, Any]:
+    """An instrumental and an a cappella that got the master's processing. Needs stems.
+
+    Without a set named, the newest from Logic is used, else the newest separation.
+    """
     run, paths, settings = pipeline.load_run(ctx.paths, run_id), ctx.paths, ctx.settings
+    chosen = asked.set if asked else None
 
     def work(progress: Progress) -> dict[str, Any]:
         progress("Applying the master's processing to the stems", 0.1)
-        return versions_view(alternate_versions.make(run, paths, settings), run, ctx)
+        made = alternate_versions.make(run, paths, settings, chosen)
+        return versions_view(made, run, ctx)
 
     title = f"Alternate versions of {run.manifest.track.title}"
     return ctx.jobs.submit("versions", title, work).to_dict()

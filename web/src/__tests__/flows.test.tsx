@@ -35,7 +35,7 @@ test('after versions are made, the release page is read once more and not for ev
   const calls = fakeServer(
     ({ method, url }) => {
       if (url === '/api/runs') return RUNS
-      if (url === '/api/runs/r1/release') return { run: HEAD, checklist: [], files: [], versions: null, has_stems: true, has_master: true }
+      if (url === '/api/runs/r1/release') return { run: HEAD, checklist: [], files: [], versions: null, sets: [], has_stems: true, has_master: true }
       if (method === 'POST' && url === '/api/runs/r1/versions') return job('j1')
       throw new Error(`unexpected ${method} ${url}`)
     },
@@ -51,6 +51,35 @@ test('after versions are made, the release page is read once more and not for ev
   const before = reads()
   await press('Make them')
   expect(reads() - before).toBe(1)
+})
+
+test('versions are made from the stems chosen, the newest unless another is picked', async () => {
+  const sets = [
+    { name: 'logic-new', separated: false, source: 'logic', created_at: '2026-12-02T10:00:00Z' },
+    { name: 'mdx-2-old', separated: true, source: 'mdx-2', created_at: '2026-12-01T10:00:00Z' },
+  ]
+  const calls = fakeServer(
+    ({ method, url }) => {
+      if (url === '/api/runs') return RUNS
+      if (url === '/api/runs/r1/release') return { run: HEAD, checklist: [], files: [], versions: null, sets, has_stems: true, has_master: true }
+      if (method === 'POST' && url === '/api/runs/r1/versions') return job('j1')
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+    { j1: { stem_set: 'logic-new', separated: false, method: 'm', sum_error_db: -40, versions: [], flags: [] } },
+  )
+  render(
+    <MemoryRouter initialEntries={['/release?run=r1']}>
+      <Release />
+    </MemoryRouter>,
+  )
+  const sent = () => calls.filter((call) => call.method === 'POST').map((call) => call.body)
+  await screen.findByRole('button', { name: 'Make them' })
+  await press('Make them')
+  expect(sent()).toEqual([{ set: 'logic-new' }])
+
+  fireEvent.change(screen.getByRole('combobox', { name: 'From which stems' }), { target: { value: 'mdx-2-old' } })
+  await press('Make them again')
+  expect(sent()[1]).toEqual({ set: 'mdx-2-old' })
 })
 
 test('after a separation, the stems page is read once more and not for ever', async () => {

@@ -7,6 +7,7 @@ summed back together.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -123,10 +124,11 @@ def load_set(folder: Path) -> StemSet | None:
 
 
 def list_sets(project_dir: Path) -> list[StemSet]:
-    """Complete stem sets of a project, real stems first, then newest."""
+    """Complete stem sets of a project: those from Logic, then separated ones, each kind
+    from the oldest to the newest. workflow.preferred picks the one to use."""
     folders = (project_dir / "stems").glob("*/") if (project_dir / "stems").is_dir() else []
     found = [s for s in map(load_set, folders) if s is not None]
-    return sorted(found, key=lambda s: (s.separated, s.created_at), reverse=False)
+    return sorted(found, key=lambda s: (s.separated, s.created_at))
 
 
 def models_dir() -> Path:
@@ -242,11 +244,21 @@ def guess_role(filename: str) -> str:
     return "other"
 
 
-def import_stems(folder: Path, cache_root: Path, roles: dict[str, str] | None = None) -> StemSet:
+def import_stems(
+    folder: Path,
+    cache_root: Path,
+    roles: dict[str, str] | None = None,
+    sample_rate: int | None = None,
+) -> StemSet:
     """Copy a folder of stems exported from Logic into a stem set.
 
-    All files must share a sample rate. Shorter files are padded with silence to the longest,
-    and mono files become stereo, so every stem lines up with the others sample for sample.
+    All files must share a sample rate, and the bounce's when sample_rate gives it. Shorter
+    files are padded with silence to the longest, and mono files become stereo, so every stem
+    lines up with the others sample for sample.
+
+    Everything is checked before anything is written, and the set is built beside its
+    place and moved in whole: a folder that is refused leaves an earlier import as it was.
+    The set is named after the content of every file, so changing any stem gives a new set.
     """
     files = sorted(f for f in folder.iterdir() if f.is_file() and audio_io.is_audio(f))
     if len(files) < 2:
@@ -259,24 +271,41 @@ def import_stems(folder: Path, cache_root: Path, roles: dict[str, str] | None = 
     if lossy:
         raise StemError(f"stems must be WAV, AIFF or FLAC; got {', '.join(lossy)}")
     rate, frames = rates.pop(), max(info.frames for _, info in loaded.values())
-    sha256 = audio_io.file_sha256(files[0])[:4] + audio_io.file_sha256(files[-1])[:4]
-    target = cache_root / f"logic-{sha256}"
-    if target.exists():
-        shutil.rmtree(target)
-
-    stems, assigned, levels = {}, {}, {}
-    for file, (audio, _) in loaded.items():
+    if sample_rate is not None and rate != sample_rate:
+        raise StemError(
+            f"the stems are at {rate} Hz and the bounce at {sample_rate} Hz: "
+            "export both at the same rate"
+        )
+    names: dict[Path, str] = {}
+    for file in files:
         name = projects.slugify(file.stem)
-        if name in stems:
+        if name in names.values():
             raise StemError(f"two stems reduce to the same name '{name}': rename one")
-        fitted = _fit(audio, rate, rate, frames)
-        audio_io.save_wav(target / f"{name}.wav", fitted, rate, 32)
-        levels[name] = round(loudness.integrated(fitted, rate), 2)
-        stems[name] = f"{name}.wav"
-        assigned[name] = (roles or {}).get(file.name) or guess_role(file.name)
+        names[file] = name
+    assigned = {
+        names[file]: (roles or {}).get(file.name) or guess_role(file.name) for file in files
+    }
     unknown = sorted(set(assigned.values()) - set(ROLES))
     if unknown:
         raise StemError(f"unknown roles {unknown}; use {', '.join(ROLES)}")
+
+    contents = sorted(audio_io.file_sha256(file) for file in files)
+    sha256 = hashlib.sha256("".join(contents).encode()).hexdigest()
+    target = cache_root / f"logic-{sha256[:8]}"
+    staging = cache_root / f".{target.name}.incoming"
+    if staging.exists():
+        shutil.rmtree(staging)
+    levels = {}
+    try:
+        for file, (audio, _) in loaded.items():
+            fitted = _fit(audio, rate, rate, frames)
+            audio_io.save_wav(staging / f"{names[file]}.wav", fitted, rate, 32)
+            levels[names[file]] = round(loudness.integrated(fitted, rate), 2)
+        if target.exists():
+            shutil.rmtree(target)
+        staging.rename(target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     stem_set = StemSet(
         name=target.name,
         dir=target,
@@ -285,7 +314,7 @@ def import_stems(folder: Path, cache_root: Path, roles: dict[str, str] | None = 
         input_sha256=sha256,
         sample_rate=rate,
         frames=frames,
-        stems=stems,
+        stems={name: f"{name}.wav" for name in names.values()},
         roles=assigned,
         created_at=projects.now_iso(),
         lufs=levels,

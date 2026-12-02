@@ -570,6 +570,8 @@ export interface ReleasePage {
   checklist: { passed: boolean | null; text: string }[]
   files: RunFile[]
   versions: VersionsView | null
+  /** Stem sets the versions can be made from, the one used by default first. */
+  sets: { name: string; separated: boolean; source: string; created_at: string }[]
   has_stems: boolean
   has_master: boolean
 }

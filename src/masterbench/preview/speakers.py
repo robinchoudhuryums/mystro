@@ -6,7 +6,9 @@ speakers. They do not replace checking on the real thing.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import tomllib
 from dataclasses import asdict, dataclass
 from importlib import resources
@@ -47,6 +49,9 @@ class SpeakerPreview:
     lufs_i: float
     band_change_db: dict[str, float]
     message: str
+    # How far the file was turned down to stay under full scale, and which profile made it.
+    trim_db: float = 0.0
+    profile: str = ""
 
 
 def user_dir(paths: Paths):
@@ -126,23 +131,39 @@ def _message(profile: Profile, change: dict[str, float], carrier_hz: float) -> s
     return profile.description
 
 
+def digest(profile: Profile) -> str:
+    """What a profile does, as a short hash: a preview is only as current as its profile."""
+    return hashlib.sha256(json.dumps(asdict(profile), sort_keys=True).encode()).hexdigest()[:12]
+
+
 def render(run: RunResult, paths: Paths, force: bool = False) -> list[SpeakerPreview]:
-    """Render every profile for a run's master (or its mix), cached under previews/."""
+    """Render every profile for a run's master (or its mix), cached under previews/.
+
+    A profile that lifts a band can push the result over full scale, which a player clips.
+    Such a preview is turned down as a whole until its true peak is at full scale; the tonal
+    change it reports is measured before that.
+    """
+    found = profiles(paths)
+    current = {name: digest(profile) for name, profile in found.items()}
     cached = load(run)
-    if cached is not None and not force and {p.name for p in cached} == set(profiles(paths)):
+    if cached is not None and not force and {p.name: p.profile for p in cached} == current:
         return cached
     source = run.output("master_24") if "master_24" in run.manifest.outputs else run.mix_path
     audio, info = audio_io.load(source)
     before, _ = _absolute_bands(audio, info.sample_rate)
     out_dir = run.run_dir / PREVIEW_DIR
     previews = []
-    for profile in profiles(paths).values():
+    for profile in found.values():
         simulated = simulate(audio, info.sample_rate, profile)
+        after, carrier = _absolute_bands(simulated, info.sample_rate)
+        change = {band: round(after[band] - before[band], 1) for band in BANDS}
+        # Rounded down, so that the figure stored is the gain applied and the peak stays under.
+        over_db = loudness.to_db(loudness.true_peak(simulated))
+        trim_db = min(0.0, math.floor(-over_db * 100) / 100)
+        simulated = simulated * 10 ** (trim_db / 20)
         file = audio_io.save_wav(
             out_dir / f"speaker_{profile.name}.wav", simulated, info.sample_rate, 32
         )
-        after, carrier = _absolute_bands(simulated, info.sample_rate)
-        change = {band: round(after[band] - before[band], 1) for band in BANDS}
         previews.append(
             SpeakerPreview(
                 name=profile.name,
@@ -152,6 +173,8 @@ def render(run: RunResult, paths: Paths, force: bool = False) -> list[SpeakerPre
                 lufs_i=round(loudness.integrated(simulated, info.sample_rate), 2),
                 band_change_db=change,
                 message=_message(profile, change, carrier),
+                trim_db=trim_db,
+                profile=current[profile.name],
             )
         )
     projects.write_json(out_dir / SUMMARY_FILE, [asdict(p) for p in previews])
