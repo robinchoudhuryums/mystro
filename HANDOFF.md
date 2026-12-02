@@ -13,9 +13,10 @@ Plotly is the last step of 10f. Nothing in the new app has been heard, or seen i
 See section 7.
 
 **Broad scan (2026-12-01):** a whole-codebase audit found 64 issues, none critical, twelve
-high. Batches 1 to 5 are fixed (what leaves the machine, runs that would not open, app
-flows, the index, the vocal engine); batches 6 to 9 are listed with their plan in
-`NOTES.md` under "Broad scan". Read that before building on any screen.
+high. Batches 1 to 7 are fixed (what leaves the machine, runs that would not open, app
+flows, the index, the vocal engine, stems and versions, mastering and analysis); batches
+8 and 9 are listed with their plan in `NOTES.md` under "Broad scan". Read that before
+building on any screen.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -32,7 +33,8 @@ edited in place below and marked *[P0]*):
 - The final limiter is our own lookahead true-peak limiter (`master/limiter.py`), with a
   static trim that makes the ceiling a guarantee.
 - Every master runs Matchering with its limiter off, then gain to the loudness target, then
-  our limiter. A target needing more than 6 dB of limiting is not chased.
+  our limiter. A loudness needing more than 6 dB of limiting is not chased, with a target
+  or, with `--match-loudness`, without one.
 - Index writes live in `index.py`; `db.py` only connects and migrates.
 - Loudness-matched playback is done with gain nodes in the player, so no `preview_lm.wav`
   is written.
@@ -422,7 +424,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 ### 5.2 Mastering pipeline
 1. Optional **pre-chain** (Pedalboard preset).
 2. **Matchering** against the chosen reference, **or** **curve match** toward a genre target curve (5.14). When a post-chain limiter is enabled, run Matchering with its limiter **off** so audio isn't limited twice. *[P0]* That output exceeds 0 dBFS, so keep it in float until the limiter.
-3. Optional **post-chain**: tone or saturation, then a final limiter with a true-peak ceiling (default −1.0 dBTP). *[P1]* The final limiter is `master/limiter.py`: linked-channel gain from the 4×-oversampled peak, held over a 5 ms lookahead, released at 40 dB/s, smoothed, then a static trim so the ceiling always holds (tested). `finalize()` sets make-up gain for the loudness target and re-runs the limiter until it lands within 0.05 LU, backing off when that would need more than 6 dB of reduction. Pedalboard's `Limiter` is not used for the ceiling.
+3. Optional **post-chain**: tone or saturation, then a final limiter with a true-peak ceiling (default −1.0 dBTP). *[P1]* The final limiter is `master/limiter.py`: linked-channel gain from the 4×-oversampled peak, held over a 5 ms lookahead, released at 40 dB/s, smoothed, then a static trim so the ceiling always holds (tested). `finalize()` sets make-up gain for the loudness target and re-runs the limiter until it lands within 0.05 LU, backing off when that would need more than 6 dB of reduction; with no target it only limits, and backs off the same way. Pedalboard's `Limiter` is not used for the ceiling.
 4. Export 24-bit WAV (main) and 16-bit dithered WAV. *[P0]* Matchering's 16-bit path does not dither; write the 16-bit file ourselves with TPDF dither.
 5. Analyze the output, write `analysis.json`, and index it in SQLite.
 6. Run jobs in a background worker and show the progress of each stage.
@@ -517,7 +519,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 
 ### 5.15 Analysis by song section
 - **Automatic sections:** combine librosa structural segmentation with loudness to propose sections (intro/verse/hook/drop/bridge/outro). Always find the **loudest 30-second window** (usually the hook or drop) and the quietest full section.
-- **Manual markers:** drag markers on a waveform in the UI. Save them to the project and reuse them on later runs of the same track (aligned by duration and cross-correlation). *[P6]* Markers are typed (`0 intro, 0:14 verse, 0:41 hook`) in the Analyze tab or `masterbench sections RUN --set`; there is no waveform to drag on yet. Alignment correlates loudness envelopes.
+- **Manual markers:** drag markers on a waveform in the UI. Save them to the project and reuse them on later runs of the same track (aligned by duration and cross-correlation). *[P6]* Markers are typed (`0 intro, 0:14 verse, 0:41 hook`) in the Analyze tab or `masterbench sections RUN --set`; there is no waveform to drag on yet. Alignment correlates loudness envelopes. A marker that no longer fits a re-bounce (past its end, or overtaken at its start) is left out and named in the analysis; the others keep their labels.
 - Run loudness, band deltas, stereo and the detectors **per section**. Compare hook to reference hook, drop to drop.
 - Flags such as "hook is only 0.8 LU louder than verse (reference: 2.5 LU)" or "drop has 2 dB less sub than the reference drop."
 
@@ -562,7 +564,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - Run it with `masterbench watch`, or install it as a LaunchAgent (plist in `launchd/`; not written yet, and there is no such folder).
 
 ### 5.20 Alternate versions (instrumental / a cappella)
-- Requires stems from Logic (preferred) or separated stems (flagged as lower quality).
+- Requires stems from Logic (preferred) or separated stems (flagged as lower quality). *[P10]* The newest set is used, or the one chosen on Release. A rebalanced master's versions repeat its rebalance, and a vocal mix's come from its own parts.
 - **Locked processing:** alternate versions must get the *same* processing as the main master. Matchering is adaptive, so for these:
   - **Curve-match runs:** apply the identical matching EQ, gain and chain.
   - **Matchering runs:** derive a static transfer function (master spectrum ÷ mix spectrum, smoothed into a linear-phase FIR, plus gain) and apply it with the same limiter settings. Check that (instrumental + a cappella) before the limiter is close to the main master, and report the error.
@@ -802,15 +804,17 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
   - Tested: 35 API tests, a command test for the switch and the fallback, and all five browser checks against the app as `masterbench ui` starts it (104 checks).
 - **Deliberately not done yet:** deleting `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js` and `scripts/check_vocal.js`, and dropping `gradio` and `plotly`. Robin asked for the new app to be the default, not for the old one to go, and the new one has not run on his Mac or in Safari; the old UI is the fallback if it does not. Do this once he has used it (NOTES.md 6k to 6p), then re-run `/setup-cycle`.
 
-**Broad scan and its fix batches — BATCHES 1 TO 5 DONE (2026-12-02); batches 6 to 9 open**
+**Broad scan and its fix batches — BATCHES 1 TO 7 DONE (2026-12-02); batches 8 and 9 open**
 - A three-stage scan of the whole codebase (four independent readers for the engine and the front end, the rest read directly, every finding re-checked against the code). The findings, their batch plan, the expansion ideas and the follow-on items are in `NOTES.md` under "Broad scan".
 - **Batch 1, what leaves the machine (F36, F2, F37, F4, F11, F7, F12):** stems go to Claude by role, not file name; every paid request is recorded under `spend/`; a send from the app must carry its preview's hash; Vocal Mix no longer sends in one step; the MCP `reference` is held to the allowed folders; requests the browser marks as cross-site are refused. 433 Python tests, 34 front-end tests, 104 browser checks.
 - **Batch 2, runs that will not open or play (F1, F50, F51, F61, F62):** a run opens when its reference is outside the data folder or the folder moved; one version that fails to load no longer stops the player; audio URLs are escaped; failed loads are shown; each screen has an error boundary.
 - **Batch 3, app flows (F46, F47, F48, F52, F53, F54, F55, F57, F58):** the two screens that looped after a job are fixed (`useResult`); Vocal keeps the vocal, style and scale chosen; blind tests take up to 26 versions; earlier vocal mixes are listed (`GET /api/vocal/mixes`). 435 Python tests, 47 front-end tests, 104 browser checks.
 - **Batch 4, the index (F14, F15, F19, F20, F21, F24):** the index fills itself when new or emptied and keeps level with the run folders on every open; a master is not failed because the index was busy; migrations cannot collide; more synced folders are recognised; titles in any script get their own folder.
 - **Batch 5, the vocal engine (F41, F40, F39, F22, F45, half of F42):** no pitch blip where tracking drops inside a note; a note left alone is not moved; a replaced vocal file is refused; the level target comes from the chosen reference's stems; an unsure key is flagged; blind-test records are checked. 453 Python tests, 47 front-end tests, 104 browser checks. Not done: leaving a bypassed note's samples untouched inside a phrase, which needs a listen (`NOTES.md`, "Not batched").
-- **Open:** batches 6 to 9, the items in `NOTES.md` that need a decision (FO-1, FO-4, FO-8, FO-15, FO-16 among them), and the Mac trial. Which comes first is Robin's call.
-- **Roadmap candidates from the follow-on items:** a job indicator that survives a reload (G1, FO-9); the browser checks in CI, with the two flows they never press (G5, FO-12).
+- **Batch 6, stems, versions and previews (F25, F32, F27, F33, F30, F31):** alternate versions come from the newest stems, or the set chosen on Release ("From which stems"), and from a rebalance's or a vocal mix's own parts; both of their sum figures are graded; a stem import is checked before it replaces anything; a skipped codec is encoded once its encoder exists; speaker simulations stay under full scale and follow profile edits. 466 Python tests, 48 front-end tests, 104 browser checks. On the way the macOS job found that opening a new index from several connections could fail with "database is locked"; fixed in `db._use_wal`.
+- **Batch 7, mastering and analysis (F26, F16, F17, F18, F28, F23, F9):** the 6 dB limiting cap holds with no loudness target; a mono file's band levels are on a stereo file's scale; hand-set section labels survive a marker that no longer fits, and the analysis names it; a mix or reference under 3 s or silent is refused; curve mode compares with the reference that was named; lossy audio is known by its content and a file cut short is refused; the release checklist uses the run's own target. 487 Python tests, 48 front-end tests, 104 browser checks.
+- **Open:** batches 8 and 9, FO-19 (Compare and Stems still pick the oldest stem set), the items in `NOTES.md` that need a decision (FO-1, FO-4, FO-8, FO-15, FO-16, FO-26 among them), and the Mac trial. Which comes first is Robin's call.
+- **Roadmap candidates from the follow-on items:** a job indicator that survives a reload (G1, FO-9); the browser checks in CI, with the two flows they never press (G5, FO-12); a repair command that also clears stem sets no longer used (G4, FO-21).
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

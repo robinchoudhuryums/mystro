@@ -129,6 +129,10 @@ uv run masterbench curve build hip-hop
 uv run masterbench master ~/Music/Bounces/song.wav --curve --genre hip-hop
 ```
 
+The curve makes the master; a reference is still what the result is compared with. That
+is the genre's default (or the closest one, if that is your setting) unless you name one
+with `--ref`.
+
 Every analysis reports the key and tempo, the song's sections, out-of-tune 808 notes and
 moments worth a listen. To look closer, or to correct what was detected:
 
@@ -139,6 +143,10 @@ uv run masterbench sections RUN_ID
 ```bash
 uv run masterbench sections RUN_ID --set "0 intro, 0:14 verse, 0:41 hook, 1:08 verse"
 ```
+
+Sections set by hand apply to every later bounce of the track. When a new bounce is
+shorter or starts later, a marker that no longer fits is left out and the analysis says
+which; the other sections keep your labels.
 
 ```bash
 uv run masterbench key night-drive "F minor"
@@ -203,6 +211,11 @@ up to the master:
 ```bash
 uv run masterbench versions 20261124-185126-7f55cf
 ```
+
+The newest stems are used, Logic's before separated ones; the app's Release screen offers
+"From which stems" when a track has more than one set. A master made by rebalancing stems
+gets versions with the same rebalance, and a vocal-mix master gets them from its own
+vocal and instrumental.
 
 See what keeps happening across your recent tracks, and ask Claude for the top habits with
 an exercise for each (numbers only; `--payload` shows what would be sent):
@@ -297,6 +310,9 @@ See what the codecs and Spotify's normalization do to a master:
 uv run masterbench preview 20261124-185126-7f55cf
 ```
 
+A codec ffmpeg could not encode is skipped and named. Once the encoder is installed, the
+same command, or "Encode again" in the app, adds it.
+
 The index keeps up with the files by itself: each time it is opened it adds runs it does
 not know and drops runs whose folder is gone. To read everything again from the files on
 disk, and be told of any file that could not be read:
@@ -309,6 +325,14 @@ Each master is a new folder under `~/MasterBench/projects/<track>/runs/` holding
 `master_24.wav`, `master_16.wav`, `run.json` and `analysis.json`. The input is copied into
 the project and never modified. `masterbench master --help` lists the options (`--ref`,
 `--lufs`, `--ceiling`, `--match-loudness`, `--title`).
+
+Three things a master will not do. It will not take more than 6 dB off with the limiter:
+a target that needs more comes out quieter than asked, and so does `--match-loudness`
+against a much louder reference, with a warning that says by how much. It will not take
+a mix or a reference shorter than 3 seconds, or a silent one. And it will not take a WAV,
+AIFF or FLAC that stops before its end (a bounce still being written, a copy that broke
+off); wait for it to finish or make it again. A lossy file is flagged whatever it is
+named: MP3 or AAC audio in a file called `.wav` counts as lossy.
 
 Defaults can be changed in `~/MasterBench/settings.toml`:
 

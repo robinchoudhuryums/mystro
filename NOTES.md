@@ -754,7 +754,13 @@ Known gaps:
   repository settings.
 - **The macOS job does not always get a runner.** When GitHub has none free, the job is
   cancelled unrun and the whole run shows as failed, with the Linux jobs green (FO-8 under
-  "Broad scan").
+  "Broad scan"). By 2026-12-02 that had happened on all four pushes to `main` since
+  2026-12-01, so `main` shows a failed run after each merge although the same commit
+  passed on macOS in its pull request.
+- **The macOS job has found one real bug** (2026-12-02): "database is locked" when several
+  connections opened a new index together. The switch to write-ahead mode takes a lock the
+  busy timeout does not cover; `db._use_wal` now retries it. Linux never showed it in CI;
+  here it took 300 rounds of twelve threads to see it seven times.
 - **CI is `.github/workflows/ci.yml`:** two jobs on Ubuntu 24.04, the release this project
   was built on. "Python" installs ffmpeg, libsndfile, Rubber Band and the two free VST3
   packages the chain tests host (`zam-plugins`, `dragonfly-reverb-vst3`), then runs ruff,
@@ -824,9 +830,9 @@ measurement: true peak at or under the ceiling on this project's meter and on ff
 loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceiling after
 dither, the same master from the same input. The defects are in the layers around it.
 
-**Where it stands (2026-12-02):** batches 1 to 5 are fixed, 32 findings and half of one
-more (F42). Batches 6 to 9 and the items that need a decision are open, below. After batch
-5: 453 Python tests, 47 front-end tests, 104 browser checks.
+**Where it stands (2026-12-02):** batches 1 to 7 are fixed, 45 findings and half of one
+more (F42). Batches 8 and 9 and the items that need a decision are open, below. After batch
+7: 487 Python tests, 48 front-end tests, 104 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
 
@@ -910,31 +916,53 @@ more (F42). Batches 6 to 9 and the items that need a decision are open, below. A
 - **F45** A blind-test record has to cover every candidate exactly once, each with a
   label.
 
+### Fixed: batch 6, stems, versions, previews
+
+- **F25** Alternate versions used the oldest stem set. They use the newest from Logic,
+  else the newest separated (`workflow.preferred`), and Release offers "From which stems"
+  when a track has more than one.
+- **F32** Versions of a rebalanced or vocal-mix master were made from the unmodified
+  stems. A rebalance now records its recipe under `made_from` and the versions repeat it;
+  a vocal mix's versions come from its own parts, so its a cappella is the processed vocal.
+- **F27** Both figures are graded: how closely the versions add up to the master, and the
+  stems to the mix. A missing part is a problem, a small difference a warning.
+- **F33** A stem import is checked before anything is written (rates, lossy files, the
+  bounce's rate, duplicate names and roles), built beside the old set and moved into place,
+  and named from the hashes of all its files.
+- **F30** A codec skipped once is made as soon as its encoder is there; ffmpeg's encoder
+  list is asked each time, and the app's "Encode again" always renders.
+- **F31** No speaker simulation is written over full scale (`trim_db` says by how much it
+  was turned down), and a preview is rendered again when its profile was edited.
+
+### Fixed: batch 7, mastering and analysis correctness
+
+- **F26** The 6 dB limiting cap holds with no loudness target too. Audio that arrives too
+  hot is turned down first, `gain_db` records by how much, and the master carries a
+  `loudness_held_back` warning. The loop against the fixture reference was such a case:
+  7.3 dB before, 6.0 dB and 1.3 dB quieter now. An existing test had asserted the old gain.
+- **F16** Loudness counts one channel for a mono file and two for a stereo one, while band
+  power was averaged, so mono read 3.01 dB high in every band. `CrossSpectra.power` now
+  takes half of what loudness sums either way. A mono reference analysed before this keeps
+  its old figures (FO-27).
+- **F17** Hand-set markers are fitted to the audio one by one (`sections.fit_markers`):
+  one within 0.05 s of the start is the start, one past the end or overtaken at the start
+  is dropped, and the rest keep their labels. The dropped ones are stored
+  (`sections.dropped`) and raise `section_markers_dropped`.
+- **F18** A mix or reference under 3 s, or with nothing above -70 LUFS, is refused with a
+  plain message (`validate.require_measurable`). `detectors.phase_events` returns nothing
+  for less than its two-second window instead of indexing past the end.
+- **F28** In curve mode a named reference is what the result is compared with and what
+  the run records. The audio is the same either way.
+- **F23** "Lossy" comes from the codec the file holds, or from needing ffmpeg to decode
+  it, so MP3 or AAC bytes named `.wav` are flagged. A WAV or AIFF shorter than its header
+  says, and a FLAC that will not read to its end, are refused as incomplete. Unchecked on
+  real Logic bounces: item 6v below.
+- **F9** The release checklist uses the run's own target, and with none says "as matched
+  (no target)"; the item fails only when the master was held back by the cap.
+
 ### Open, by batch
 
 Severity in brackets. H is high, M medium, L low.
-
-**Batch 6, stems, versions, previews**
-- F25 [M] Alternate versions use the oldest stem set (`versions._pick_set`). Reproduced.
-- F30 [M] A codec skipped once stays skipped in the app: previews made with plain
-  `ffmpeg` keep Vorbis missing after `ffmpeg-full` is installed, until
-  `masterbench preview RUN_ID --force`. Reproduced.
-- F32 [L] Versions of a rebalanced or vocal-mix master use the unmodified stems.
-- F27 [L] Version grading: "problem" is never raised when the stems differ from the mix.
-- F33 [L] Stem import deletes the old set before validating the new one, names a set
-  from two hashes only, and does not check the bounce's sample rate.
-- F31 [L] Speaker previews are written up to +3.4 dBFS; their cache ignores profile edits.
-
-**Batch 7, mastering and analysis correctness**
-- F26 [M] With no loudness target (`--match-loudness`) the 6 dB limiting cap does not
-  apply; 9.65 dB measured.
-- F16 [M] A mono file reads 3.01 dB over a stereo reference in every band. Reproduced.
-- F17 [M] When a hand-set marker no longer fits, all hand-set section labels are replaced
-  by guesses and still shown as manual. Reproduced.
-- F18 [L] Inputs under about 2 s crash with an index error; silence gets nonsense flags.
-- F28 [L] Curve mode ignores a named reference and records the genre default.
-- F23 [L] Lossy and truncated files are judged by extension only.
-- F9 [L] The release checklist judges a `--match-loudness` master against the settings.
 
 **Batch 8, player, interfaces, housekeeping**
 - F49 [H] A second Play while the audio context starts doubles the audio and leaves a set
@@ -950,13 +978,16 @@ Severity in brackets. H is high, M medium, L low.
 - F65 [L] Three keyboard and assistive gaps (theme swatch focus ring, silent route
   changes, "follow the Mac" only live on Settings).
 
-**Batch 9, tests that guard the invariants (after batches 5 to 7)**
+**Batch 9, tests that guard the invariants (batches 5 to 7 are done, so it can start)**
 - F60 [M] Tests named in Verify lines would pass with the invariant broken: INV-07 (passes
   with rectangular dither), INV-08 (the 16-bit file's peak is never measured, and every
   ceiling check uses the limiter's own meter), INV-09 and INV-11 (the reporting flags are
   never asserted), INV-13 (the "named" reference is always the default), INV-15 (every
   splice in the fixture lands in silence), INV-16 (measured by the function the rider
-  optimizes). INV-11 and INV-13 are also untrue as written until F27 and F28 are fixed.
+  optimizes). F27 and F28 are fixed, so INV-11 and INV-13 are true as written again, and
+  batches 6 and 7 added tests that assert the version flags, the held-back flag and a named
+  reference that is not the default. Whether those close the INV-09, INV-11 and INV-13
+  parts is for this batch to check, not assumed.
 
 **Not batched: each needs a decision or a measurement**
 - F42 [L], the other half. Inside a corrected phrase a note left alone gets no pitch
@@ -1001,9 +1032,9 @@ large for one session.
   the larger answer.
 - FO-7 A Compare version whose file is missing is still offered in the list. Next audit.
 - FO-8 GitHub's macOS runner is sometimes not available: the job is cancelled unrun and
-  the run shows as failed (three times by 2026-12-02, the push of batches 1 to 3 to `main`
-  among them). Decision: keep the job on every pull request, or run it on `main` and on
-  request only.
+  the run shows as failed (at least five times by 2026-12-02: all four pushes to `main`
+  since 2026-12-01 and one pull-request run). Decision: keep the job on every pull request,
+  or run it on `main` and on request only. It has found one real bug ("Branches and CI").
 - FO-9 Reloading the page mid-job loses sight of the job. Roadmap (G1).
 - FO-10 `mix_assistant.stored` repeats the file names `mix` writes. Next audit.
 - FO-11 `Compare.tsx` (`AddVersions`) and `Library.tsx` still act on a finished job with
@@ -1021,16 +1052,41 @@ large for one session.
 - FO-17 Listening items for batch 5. Done: added to item 6h below.
 - FO-18 The old app's Vocal tab was not checked against the `key_uncertain` flag and the
   "replaced" error. Not to be done: that UI is frozen and due for removal.
+- FO-19 The Compare and Stems routes still take `sets[0]`, the oldest stem set
+  (`compare.compare_page`, `stems.chosen`), where Release now takes the newest. To be
+  fixed by its ID.
+- FO-20 Release captions the versions of a vocal-mix master "From Logic stems". Next audit.
+- FO-21 Each import or separation leaves the earlier stem sets in place; nothing removes
+  them. Roadmap (G4).
+- FO-22 A speaker simulation's `trim_db` is stored and shown nowhere. Next audit.
+- FO-23 The test for the write-ahead retry catches the old behaviour about three runs in
+  four. Next audit (with F60).
+- FO-24 Importing stems loads the whole bounce to read its sample rate. Next audit.
+- FO-25 A file that is refused (too short, silent, the same as the reference) has already
+  been copied into a project folder with no run. Next audit; it joins F35.
+- FO-26 "Lossless only" at upload and at stem import goes by the file's name: lossy bytes
+  named `.wav` are accepted, then flagged by the analysis. Decision: refuse at upload, or
+  keep the warning.
+- FO-27 A reference's stored analysis carries no version, so `ref refresh` cannot tell a
+  mono reference measured before F16. Next audit.
+- FO-28 Anything ffmpeg decodes is called lossy, Apple Lossless in an `.m4a` included, and
+  a cut-short MP3 or AAC is not detected. Next audit.
+- FO-29 The vocal workflow, the vocal mix assistant and `track.set_sections` load audio
+  without the new length check; a very short vocal or instrumental may still crash in
+  `sections._features`. Next audit.
+- FO-30 The `heavy_limiting` message says "a lower target will sound cleaner" even when
+  the run had no target. Next audit.
 
 ### Ideas, not fixes
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test
-and which stem set versions come from (G3); a repair command for leftovers and index
-drift (G4); the browser checks in CI, with the flows they skip (G5). Larger: a
-calibration pass over a private folder of real tracks (ST1); independent meters and
-trackers as test oracles (ST2); heavy jobs in a worker process (ST3); habits by root cause
-(ST4); run records with paths relative to the data folder (ST5).
+(G3; its other half, which stem set versions come from, was done with F25); a repair
+command for leftovers and index drift, old stem sets among them (G4, FO-21); the browser
+checks in CI, with the flows they skip (G5). Larger: a calibration pass over a private
+folder of real tracks (ST1); independent meters and trackers as test oracles (ST2); heavy
+jobs in a worker process (ST3); habits by root cause (ST4); run records with paths
+relative to the data folder (ST5).
 
 ## Still to verify on the Mac
 

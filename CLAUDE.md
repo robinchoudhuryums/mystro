@@ -74,10 +74,28 @@ checks are not part of it.
   point at the real one.
 - **A project's folder name keeps letters of any script** (`projects.slugify`): `Café` is
   `café`, where it used to be `caf`.
-- **`separate.list_sets` returns the oldest set first,** whatever its docstring says;
-  `find_set` takes the last, `versions._pick_set` the first (open: F25).
-- **Streaming previews and ffmpeg's encoder list are cached.** A codec skipped once stays
-  skipped until `masterbench preview RUN_ID --force` (open: F30).
+- **The stems to use are `workflow.preferred(sets)`, never `sets[0]`.**
+  `separate.list_sets` returns Logic's sets, then separated ones, each oldest first;
+  `preferred` is the newest from Logic, else the newest separated. Release and alternate
+  versions use it. The Compare and Stems routes still take `sets[0]` (FO-19 in `NOTES.md`).
+- **A preview is as current as what made it.** A streaming preview is rendered again when
+  a codec it skipped now has an encoder (ffmpeg is asked each time), and a speaker preview
+  when its profile changed (`speakers.digest`). The app's "again" buttons always render.
+- **A mix or reference under 3 s, or with nothing above -70 LUFS, is refused**
+  (`validate.require_measurable`, an `AudioError`). A test file for either role needs
+  three seconds of sound.
+- **`audio_io.load` refuses a WAV, AIFF or FLAC that stops before its end,** and reads
+  "lossy" from what the file holds, not its name. A test that builds a WAV by hand needs
+  sizes in the header that match the file, or 0 or 0xFFFFFFFF for "not known".
+- **Kinds given to `sections.build` are markers,** one for each start. They are fitted to
+  the audio (`fit_markers`), never guessed over; the ones that do not fit are listed in
+  `Sections.dropped`, and a list of another length than the starts raises.
+- **A master made with no loudness target can still be turned down.** The 6 dB limiting
+  cap holds either way, so `stats["gain_db"]` is below zero when the match came back too
+  hot, and the master carries `loudness_held_back`.
+- **A pragma that takes a lock when a connection opens is not covered by the busy
+  timeout.** `db._use_wal` retries the switch to write-ahead mode for that reason; the
+  macOS runner found the failure, Linux never did.
 
 ## Cycle Workflow Config
 
@@ -89,7 +107,8 @@ Gradio UI, which waits for the new app to be used on the Mac. Re-run `/setup-cyc
 that removal: the boundaries and the rotation deserve a fresh look then. A broad scan ran
 on 2026-12-01; its open findings and batch plan are in `NOTES.md` ("Broad scan"), and
 INV-17, 18, 19, 21 and 26 were reworded that day after its first batch. Batches 2 to 5
-followed by 2026-12-02; INV-03, 04, 05, 06 and 15 were reworded after them.
+followed by 2026-12-02; INV-03, 04, 05, 06 and 15 were reworded after them. Batches 6 and 7
+followed the same day; INV-05, 09, 11, 13 and 14 were reworded after those.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -142,16 +161,16 @@ INV-01 | No audio file is tracked in the repository; test audio is generated at 
 INV-02 | An input bounce is copied into its project and never modified or overwritten; a different file with the same name gets a hash-suffixed name | Subsystem: Core & Storage | Verify: tests/test_projects.py::test_a_new_bounce_with_the_same_name_never_overwrites, ::test_open_project_stores_the_bounce_once
 INV-03 | JSON files on disk are the source of truth; deleting the database and reindexing restores the same index, a new or emptied index fills itself when opened, and every open brings it level with the run folders | Subsystem: Core & Storage | Verify: tests/test_pipeline.py::test_deleting_the_database_and_reindexing_restores_it; tests/test_notes.py::test_notes_are_indexed_and_survive_reindex; tests/test_index.py::test_a_fill_that_does_not_finish_is_done_again, ::test_a_run_that_was_saved_but_not_indexed_is_caught_up
 INV-04 | When the data root is in a synced folder (iCloud Drive, Dropbox, OneDrive, Google Drive, Documents or Desktop where iCloud Drive exists, or a link into one), the SQLite index lives in the local state folder, never in the data root | Subsystem: Core & Storage | Verify: tests/test_config.py::test_index_stays_local_when_the_data_root_is_synced, ::test_a_data_root_reached_through_a_link_or_in_documents_counts_as_synced
-INV-05 | Migrations are numbered contiguously from 1, each applied once in a transaction, also when connections open a new database together; a database newer than the code is refused | Subsystem: Core & Storage | Verify: tests/test_db.py::test_migrations_are_contiguous_from_one, ::test_failed_migration_rolls_back, ::test_connections_opening_a_new_database_together_do_not_collide, ::test_database_newer_than_code_is_refused
+INV-05 | Migrations are numbered contiguously from 1, each applied once in a transaction, also when connections open a new database together; a database newer than the code is refused | Subsystem: Core & Storage | Verify: tests/test_db.py::test_migrations_are_contiguous_from_one, ::test_failed_migration_rolls_back, ::test_connections_opening_a_new_database_together_do_not_collide, ::test_opening_waits_for_a_connection_that_is_opening_or_closing, ::test_database_newer_than_code_is_refused
 INV-06 | Tests never read or write the real machine's state folder, data-root pointer or iCloud Drive | Subsystem: Core & Storage | Verify: tests/conftest.py `isolated_state` is autouse and sets MASTERBENCH_STATE and HOME; config.icloud_drive() reads the home folder when called
 INV-07 | The 16-bit export is TPDF-dithered by this project's own code; Matchering's 16-bit output is not used | Subsystem: Core & Storage | Verify: tests/test_audio_io.py::test_16_bit_export_is_tpdf_dithered_and_repeatable
 INV-08 | Every master's true peak is at or under the ceiling: the project's limiter always runs last, only turns down, and links gain across channels | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_ceiling_is_never_exceeded, ::test_limiting_only_ever_turns_down; tests/test_pipeline.py::test_master_hits_the_streaming_target
-INV-09 | A loudness target needing more than 6 dB of limiting is not chased, and the shortfall is reported | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_finalize_refuses_to_crush_for_an_unreachable_target; tests/test_pipeline.py::test_louder_target_is_reported_honestly
+INV-09 | A loudness needing more than 6 dB of limiting is not chased, whether it is a target or, with no target, the level the match gave; the shortfall is reported | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_finalize_refuses_to_crush_for_an_unreachable_target, ::test_finalize_without_a_target_still_refuses_to_crush; tests/test_pipeline.py::test_louder_target_is_reported_honestly, ::test_keeping_the_reference_loudness_stops_at_the_limiting_cap
 INV-10 | The same input, settings and library versions give the same master, and run.json records what is needed to reproduce it | Subsystem: Mastering & Release | Verify: tests/test_pipeline.py::test_same_input_and_settings_give_the_same_master, ::test_run_manifest_records_what_is_needed_to_reproduce
-INV-11 | Alternate versions get the master's processing; the set error is graded (good at -25 dB or better, warning to -15 dB, problem above) and versions are never stored as runs | Subsystem: Mastering & Release | Verify: tests/test_versions.py::test_matchering_master_is_reproduced_on_the_parts, ::test_versions_are_stored_beside_the_project
+INV-11 | Alternate versions get the master's processing and are made from what the master was made of (a rebalance's stems as rebalanced, a vocal mix's own parts, else the newest stem set unless one is named); how closely they add up to the master, and the stems to the mix, are each graded (good at -25 dB or better, warning to -15 dB, problem above); versions are never stored as runs | Subsystem: Mastering & Release | Verify: tests/test_versions.py::test_matchering_master_is_reproduced_on_the_parts, ::test_versions_are_stored_beside_the_project, ::test_the_sum_and_the_stems_are_each_graded_good_warning_or_problem, ::test_the_newest_stems_are_used_and_an_older_set_can_be_named, ::test_versions_of_a_rebalanced_master_come_from_the_stems_as_rebalanced
 INV-12 | Integrated loudness agrees with ffmpeg ebur128 within 0.1 LU on the fixtures | Subsystem: Analysis | Verify: tests/test_loudness.py
-INV-13 | A named reference always wins over the automatic pick; references badged poor are passed over while a sound one exists; `auto` and `default` cannot be reference names | Subsystem: References | Verify: tests/test_auto_reference.py::test_auto_specs_and_reserved_names, ::test_choice_handles_small_and_doubtful_banks, ::test_named_and_default_references_behave_as_before
-INV-14 | A stem set is equal-length float WAVs at the mix's rate and level, whether separated or imported; model weights live in the state folder, never the data root | Subsystem: Stems & Previews | Verify: tests/test_stems.py::test_separation_keeps_rate_length_and_level, ::test_logic_stems_import_as_an_aligned_set; stems/separate.py models folder uses config.state_dir()
+INV-13 | A named reference always wins over the automatic pick and over the genre default, in curve mode too; references badged poor are passed over while a sound one exists; `auto` and `default` cannot be reference names | Subsystem: References | Verify: tests/test_auto_reference.py::test_auto_specs_and_reserved_names, ::test_choice_handles_small_and_doubtful_banks, ::test_named_and_default_references_behave_as_before; tests/test_curves.py::test_curve_mode_compares_with_the_reference_that_was_named
+INV-14 | A stem set is equal-length float WAVs at the mix's rate and level, whether separated or imported; an import that is refused leaves any earlier set as it was; model weights live in the state folder, never the data root | Subsystem: Stems & Previews | Verify: tests/test_stems.py::test_separation_keeps_rate_length_and_level, ::test_logic_stems_import_as_an_aligned_set, ::test_a_refused_import_leaves_the_earlier_set_as_it_was, ::test_stems_at_another_rate_than_the_bounce_are_refused; stems/separate.py models folder uses config.state_dir()
 INV-15 | A tuned vocal has the input's length, rate, channels and start, and every sample outside the corrected voiced stretches is identical to the input; a note left alone gets no pitch correction, though inside a corrected phrase the engine still passes over its samples (F42, open); Rubber Band's latency is measured, not assumed | Subsystem: Vocal Tuning | Verify: tests/test_tuning.py::test_output_has_the_same_length_start_and_level, ::test_nothing_to_correct_returns_the_input, ::test_a_note_left_alone_in_a_phrase_is_not_moved_by_the_note_before_it, ::test_rubberband_latency_is_measured_not_assumed
 INV-16 | The vocal mix holds the vocal-to-instrumental level within 1 dB of target in every sung section, and its mastered result is an ordinary run that records its settings under made_from | Subsystem: Vocal Mix Assistant | Verify: tests/test_vocal_mix.py
 INV-17 | AI requests carry measurements and labels only: no audio, file paths, file names or hashes; a stem is named by its role, never by the file it came from | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_payload_is_measurements_and_labels_only, ::test_no_file_name_reaches_the_payload; tests/test_vocal_mix.py::test_one_click_gives_a_mastered_track_with_analysis_and_notes
