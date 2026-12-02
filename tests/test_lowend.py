@@ -54,6 +54,12 @@ def test_notes_outside_the_key_are_named() -> None:
     flags = lowend.flags(found, LIMITS)
     assert flags and all(f.code == "bass_out_of_key" for f in flags)
     assert "which is not in G major" in flags[0].message
+    doubted = lowend.flags(found, LIMITS, 0.3)
+    assert doubted[0].code == "key_uncertain" and doubted[1:] == flags
+    assert "may be the key's mistake" in doubted[0].message
+    assert lowend.flags(found, LIMITS, 0.9) == flags, "a key that was sure is not doubted"
+    clean = lowend.analyze(fixtures.drum_808_loop(detune=False)[0], SR, "F minor", LIMITS)
+    assert lowend.flags(clean, LIMITS, 0.3) == [], "nor is one that nothing was held against"
     unknown = lowend.analyze(fixtures.drum_808_loop(detune=False)[0], SR, None, LIMITS)
     assert all(n.in_key is None for n in unknown.notes) and lowend.flags(unknown, LIMITS) == []
 

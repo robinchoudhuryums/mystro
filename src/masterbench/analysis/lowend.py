@@ -313,9 +313,22 @@ def analyze(
     )
 
 
-def flags(found: LowEnd, limits: Thresholds) -> list[Flag]:
+UNSURE_KEY = 0.5
+
+
+def flags(found: LowEnd, limits: Thresholds, key_confidence: float | None = None) -> list[Flag]:
+    """What to say about the low end. key_confidence is how sure the key's detection was;
+    a key set by hand is certain."""
     out: list[Flag] = []
     off = [n for n in found.notes if abs(n.cents) > limits.bass_tune_cents or n.in_key is False]
+    outside = any(note.in_key is False for note in off[:MAX_FLAGS])
+    if outside and key_confidence is not None and key_confidence < UNSURE_KEY:
+        message = (
+            f"The key ({found.key}) was detected without much certainty, so a bass note said to "
+            "be outside it may be the key's mistake and not the bass's. Set the key by hand to "
+            "settle it."
+        )
+        out.append(Flag("key_uncertain", "info", message, key_confidence))
     for note in off[:MAX_FLAGS]:
         if note.in_key is False:
             message = (

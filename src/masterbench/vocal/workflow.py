@@ -128,6 +128,7 @@ def _write_manifest(source: VocalSource, project_dir: Path, original: Path) -> N
             "track": source.track.slug,
             "file": stored,
             "sha256": source.sha256,
+            "stamp": _stamp(source.path),
             "kind": source.kind,
             "label": source.label,
             "original_path": str(original),
@@ -135,6 +136,28 @@ def _write_manifest(source: VocalSource, project_dir: Path, original: Path) -> N
             "mix": _relative(source.mix, project_dir) if source.mix else None,
         },
     )
+
+
+def _stamp(audio: Path) -> list[int]:
+    """Size and time of last change: enough to know a file was not touched, without reading it."""
+    stat = audio.stat()
+    return [stat.st_size, stat.st_mtime_ns]
+
+
+def _unchanged(manifest: Path, data: dict[str, Any], audio: Path) -> bool:
+    """Whether the audio is still what this vocal was made from.
+
+    A vocal taken from a stem points at the stem in place, and re-importing the stems puts
+    another take at that path. The pitch track, the note edits and the tuned files kept
+    beside the vocal all belong to the take they were made from.
+    """
+    stamp = _stamp(audio)
+    if data.get("stamp") == stamp:
+        return True
+    same = audio_io.file_sha256(audio) == data["sha256"]
+    if same:
+        projects.write_json(manifest, {**data, "stamp": stamp})
+    return same
 
 
 def _open(
@@ -228,6 +251,13 @@ def load_source(paths: Paths, source_id: str, missing_ok: bool = False) -> Vocal
         if missing_ok:
             return None
         raise VocalError(f"the audio for vocal '{source_id}' is gone: {audio}")
+    if not _unchanged(manifest, data, audio):
+        if missing_ok:
+            return None
+        raise VocalError(
+            f"the audio for vocal '{source_id}' has been replaced since it was brought in "
+            f"({audio.name}). Bring the vocal in again to work on the new take."
+        )
     mix = data.get("mix")
     mix = None if mix is None else Path(mix) if Path(mix).is_absolute() else project_dir / mix
     return VocalSource(
@@ -309,9 +339,8 @@ def report(
         key_source,
         source.separated,
         pitch_of(source),
+        key_confidence=confidence,
     )
-    if key_source == "track":
-        found = replace(found, key_confidence=confidence)
     projects.write_json(source.folder / REPORT, found.to_dict())
     with index.open_index(paths) as conn:
         index.sync_vocal_reports(conn, paths)

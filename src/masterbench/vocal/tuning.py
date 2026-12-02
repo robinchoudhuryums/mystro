@@ -185,12 +185,14 @@ def plan(
     # The sustained correction at each note's first and last frame, for the slides around it.
     edge: dict[int, tuple[float, float]] = {}
     owner = np.full(len(midi), -1)
+    left_alone = np.zeros(len(midi), dtype=bool)
 
     for note, target in zip(notes, targets, strict=True):
         in_note[note.frames] = True
         owner[note.frames] = note.index
         if target is None:
             edge[note.index] = (0.0, 0.0)
+            left_alone[note.frames] = True
             continue
         deviation = _fill(midi[note.frames], note.center) - target
         slow = pitch_track.sustained(deviation, sustain)
@@ -236,9 +238,15 @@ def plan(
             continue
         value = 0.0
         for offset, goal in enumerate(wanted):
+            if left_alone[start + offset]:
+                # A note left alone is not moved at all: the correction of the note before
+                # it does not trail into it, and the one after starts from the sung pitch.
+                value = 0.0
+                continue
             value += (goal - value) * step
             correction[start + offset] = value
-    correction[~pitch.voiced] = 0.0
+    # Frames outside the voiced runs were never given a correction. A frame or two of lost
+    # tracking inside a run keeps its note's: dropping to zero there would be heard as a blip.
     return Plan(targets, correction)
 
 

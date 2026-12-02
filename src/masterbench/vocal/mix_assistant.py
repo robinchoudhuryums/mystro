@@ -425,7 +425,7 @@ def target_for(
     reference = _reference(paths, settings, options, genre)
     if reference is not None:
         cached = reference.path.parent / ".stems"
-        stem_set = _newest_set(cached) if cached.is_dir() else None
+        stem_set = _newest_set(cached, reference.report.sha256) if cached.is_dir() else None
         if stem_set is None and options.target_from_reference:
             stem_set = stem_workflow.separate_reference(reference)
         if stem_set is not None:
@@ -444,10 +444,13 @@ def target_for(
     return FALLBACK_TARGET_DB, "the general default", reference_db
 
 
-def _newest_set(folder: Path) -> StemSet | None:
+def _newest_set(folder: Path, sha256: str) -> StemSet | None:
+    """The newest separation of one file. A genre's references keep their stems in one
+    folder, so the file is told apart by its content."""
     from masterbench.stems import separate
 
     sets = [s for s in map(separate.load_set, folder.glob("*/")) if s is not None]
+    sets = [s for s in sets if s.input_sha256 == sha256]
     return max(sets, key=lambda s: s.created_at) if sets else None
 
 

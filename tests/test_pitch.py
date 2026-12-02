@@ -164,6 +164,20 @@ def test_pitch_report_measures_against_the_scale(vocal) -> None:
     assert pitch_report.PitchReport.from_dict(report.to_dict()) == report
 
 
+def test_a_key_the_track_was_unsure_of_is_said_to_be_uncertain(vocal) -> None:
+    audio, _, pitch, _ = vocal
+    unsure = pitch_report.analyze(
+        audio, SR, "F minor", key_source="track", pitch=pitch, key_confidence=0.3
+    )
+    assert [flag.code for flag in unsure.flags] == ["key_uncertain"]
+    assert unsure.key_confidence == 0.3 and "track's analysis" in unsure.flags[0].message
+    sure = pitch_report.analyze(
+        audio, SR, "F minor", key_source="track", pitch=pitch, key_confidence=0.8
+    )
+    assert sure.flags == [] and sure.notes == unsure.notes
+    assert pitch_report.analyze(audio, SR, "F minor", pitch=pitch).flags == [], "a key given"
+
+
 def test_each_gap_starts_a_phrase_and_the_worst_are_listed(vocal) -> None:
     audio, _, pitch, _ = vocal
     report = pitch_report.analyze(audio, SR, "F minor", pitch=pitch)

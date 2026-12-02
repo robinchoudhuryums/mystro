@@ -141,6 +141,13 @@ def _flags(
             "Set the key by hand if the targets look wrong."
         )
         flags.append(Flag("key_uncertain", "info", message, key_confidence))
+    elif key_source == "track" and key_confidence is not None and key_confidence < 0.5:
+        message = (
+            f"The key ({scale.label}) is the one the track's analysis settled on, and it was "
+            "not sure of it. Every target here depends on it: set the key by hand if they "
+            "look wrong."
+        )
+        flags.append(Flag("key_uncertain", "info", message, key_confidence))
     if out_of_key:
         count = len(out_of_key)
         first = report_notes[out_of_key[0]]
@@ -242,11 +249,15 @@ def analyze(
     key_source: str = "given",
     separated: bool = False,
     pitch: PitchTrack | None = None,
+    key_confidence: float | None = None,
 ) -> PitchReport:
-    """Track a vocal's pitch and report on it. Without a key, one is guessed from the notes."""
+    """Track a vocal's pitch and report on it. Without a key, one is guessed from the notes.
+
+    key_confidence says how sure a given key is, when it came from an analysis of the track.
+    """
     pitch = pitch or pitch_track.track(audio, sample_rate)
     notes = pitch_track.segment(pitch)
-    confidence = None
+    confidence = key_confidence
     if key is None:
         key, confidence, _ = scales.detect_key(
             [note.center for note in notes], [float(note.end - note.start) for note in notes]

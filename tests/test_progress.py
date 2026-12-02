@@ -92,6 +92,24 @@ def test_incomplete_blind_tests_are_rejected(three_tracks: Paths, ranking, revea
     assert blind.load_all(three_tracks) == []
 
 
+def test_a_blind_test_record_has_to_be_whole(three_tracks: Paths) -> None:
+    two = [{"id": "mix", "label": "Mix"}, {"id": "master", "label": "Master"}]
+    for candidates, ranking, revealed in (
+        (two, ["A", "B", "C"], {"A": "mix", "B": "master", "C": "master"}),
+        ([two[0], two[0], two[1]], ["A", "B", "C"], {"A": "mix", "B": "mix", "C": "master"}),
+        ([{"id": "mix"}, {"id": "master"}], ["A", "B"], {"A": "mix", "B": "master"}),
+        (two, ["A", "A"], {"A": "mix", "B": "master"}),
+    ):
+        with pytest.raises(ValueError, match="exactly once"):
+            blind.record(three_tracks, "loop", candidates, ranking, revealed)
+    assert blind.load_all(three_tracks) == []
+    kept = blind.record(three_tracks, "loop", two, ["B", "A"], {"A": "mix", "B": "master"})
+    assert kept.winner == "master"
+    with index.open_index(three_tracks) as conn:
+        index.sync_blind_tests(conn, three_tracks)
+        assert [test.winner for test in progress.blind_results(conn)] == ["Master"]
+
+
 def test_blind_test_needs_a_real_track(three_tracks: Paths) -> None:
     with pytest.raises(LookupError):
         blind.record(three_tracks, "../escape", CANDIDATES, ["A", "B", "C"], REVEALED)
