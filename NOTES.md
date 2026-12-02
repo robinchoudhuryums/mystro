@@ -830,9 +830,9 @@ measurement: true peak at or under the ceiling on this project's meter and on ff
 loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceiling after
 dither, the same master from the same input. The defects are in the layers around it.
 
-**Where it stands (2026-12-02):** batches 1 to 7 are fixed, 45 findings and half of one
-more (F42). Batches 8 and 9 and the items that need a decision are open, below. After batch
-7: 487 Python tests, 48 front-end tests, 104 browser checks.
+**Where it stands (2026-12-02):** batches 1 to 8 are fixed, 54 findings and half of one
+more (F42). Batch 9 and the items that need a decision are open, below. After batch 8:
+492 Python tests, 57 front-end tests, 111 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
 
@@ -960,25 +960,56 @@ more (F42). Batches 8 and 9 and the items that need a decision are open, below. 
 - **F9** The release checklist uses the run's own target, and with none says "as matched
   (no target)"; the item fails only when the master was held back by the cap.
 
+### Fixed: batch 8, player, interfaces, housekeeping
+
+Nothing here was heard, and what macOS does was not seen: items 6s and 6w below.
+
+- **F49** A second Play while the browser was still starting its audio started a second
+  set of voices, about 6 dB louder, of which Pause could stop only the later one.
+  `engine.play` now ignores a call while one is starting, gives up if other audio was
+  loaded meanwhile, and `start` stops any running set first. `check_master.js` presses
+  Play twice in a real browser and counts the voices.
+- **F63** Play, pause, a seek and a loop change cut the sound in mid-wave. Voices now
+  fade in and out over 15 ms. A drag on the waveform restarted every version on each
+  pointer move; it is now silent (`scrub`), and playback picks up where the pointer lets
+  go (`release`). Whether to hear audio while dragging is FO-36. The jump back at the end
+  of a loop is still a plain cut (FO-31).
+- **F56** A node cannot loop past the end of its buffer, so in a loop that ended after a
+  shorter version did (a reference shorter than the mix), that version looped on a clock
+  of its own. Inside such a loop it now plays a copy padded with silence to the longest
+  version's length, made once per load: tens of megabytes and a brief pause the first
+  time.
+- **F64** The note editor drew a whole vocal across one width. It now opens showing about
+  half a minute (`notes.openingZoom`), scrolls sideways, has Zoom in, Zoom out and Show
+  all, each step halving what is in view down to about two seconds, and a time ruler. A
+  finger on a note drags the note; elsewhere it scrolls.
+- **F3** The watch folder heard only of files created or moved in. It now also takes
+  "modified" and "closed", which is what writing over a file is, lets a path queue again
+  once it is being worked on, and passes over a file whose size and time of writing are
+  as they were when it was handled. Tested on Linux by rewriting a bounce in place.
+- **F5** `uploads.sweep` runs when the app is made and removes entries in `uploads/` that
+  are a day old. Younger ones stay, because a second copy of the app starting beside a
+  running one would otherwise remove what that one is working on. Ctrl-C still waits for
+  the running job (FO-32).
+- **F6** `config.load_settings` raises `SettingsError`, which names the file and the
+  fault, with the nearest real name for a misspelt one. Every command loads settings
+  through `cli._loaded`, which prints that one line and exits 1.
+- **F10** `index.recent_runs` takes a track, and "Other masters" and the MCP `list_runs`
+  pass it, so the limit counts that track's runs. The callers are tested with a handful
+  of runs only; the limit itself is tested at the index.
+- **F65** The chosen theme swatch is marked by its edge, and its focus ring is drawn
+  inside it in its own colours. A screen change sets the tab's title and moves focus to
+  the screen (`Shell`). `theme.follow` watches the system's appearance from the start, on
+  every screen.
+
+One browser check was unsound and is fixed: `check_vocal_stems.js` counted the tuned
+vocals on Vocal Mix before the list had arrived (FO-35 for the others).
+
 ### Open, by batch
 
 Severity in brackets. H is high, M medium, L low.
 
-**Batch 8, player, interfaces, housekeeping**
-- F49 [H] A second Play while the audio context starts doubles the audio and leaves a set
-  Pause cannot stop (`engine.play`). How often a real browser is slow enough is unknown.
-- F3 [M] The watch folder does not notice a bounce written over an existing file name
-  (created and moved events only). Reproduced on Linux; see item 6s below.
-- F64 [M] The note editor cannot zoom or scroll: on a long vocal, notes overlap.
-- F63, F56 [L] Pause, seek and loop are hard cuts; a loop past a shorter version's end
-  parts audio and playhead.
-- F5 [L] Uploads are left behind when the app stops mid-job; nothing sweeps at start.
-- F6 [L] A typo in `settings.toml` gives a traceback on every command.
-- F10 [L] Lists take the newest 200 runs, then filter by track.
-- F65 [L] Three keyboard and assistive gaps (theme swatch focus ring, silent route
-  changes, "follow the Mac" only live on Settings).
-
-**Batch 9, tests that guard the invariants (batches 5 to 7 are done, so it can start)**
+**Batch 9, tests that guard the invariants (every other batch is done, so it can start)**
 - F60 [M] Tests named in Verify lines would pass with the invariant broken: INV-07 (passes
   with rectangular dither), INV-08 (the 16-bit file's peak is never measured, and every
   ceiling check uses the limiter's own meter), INV-09 and INV-11 (the reporting flags are
@@ -1076,6 +1107,20 @@ large for one session.
   `sections._features`. Next audit.
 - FO-30 The `heavy_limiting` message says "a lower target will sound cleaner" even when
   the run had no target. Next audit.
+- FO-31 In the player, the jump back at the end of a loop is still a hard cut; every other
+  start and stop fades. Next audit.
+- FO-32 Ctrl-C on `masterbench ui` still waits for the running job (`JobRunner.shutdown`),
+  the other half of F5. Next audit.
+- FO-33 The old app's "other masters" list (`ui/app.py`) still takes the newest 200
+  masters and then picks out the track. Not to be done: that UI is frozen and due for
+  removal.
+- FO-34 A disabled "quiet" button looks the same as an enabled one
+  (`ui/Button.module.css`). Next audit.
+- FO-35 Other browser checks may read a value right after a heading appears, as the one
+  fixed in batch 8 did. Next audit (with F60).
+- FO-36 Dragging the waveform is silent. Decision: keep it, or play while dragging.
+- FO-37 If `settings.toml` is broken by hand while the app runs, saving from the app ends
+  in a 500 (`config.save_settings` reads the file without the new error). Next audit.
 
 ### Ideas, not fixes
 

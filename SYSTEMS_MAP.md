@@ -55,7 +55,8 @@ Startup assumptions:
   Vite dev server.
 - **Data root order:** the variable, then the pointer file `<state>/home`, then
   `~/MasterBench`.
-- **Settings:** loaded once per process by the command that starts it. Only the app swaps
+- **Settings:** loaded once per process by the command that starts it (`cli._loaded`,
+  which ends the command with one line when the file cannot be used). Only the app swaps
   them after a save.
 - **Index:** opened per use. Every open runs migrations (each under a write lock), fills a
   new or emptied database from the files, and otherwise adds the runs it lacks and drops
@@ -66,7 +67,8 @@ Startup assumptions:
 - **Outside programs:** ffmpeg, Rubber Band, `osascript` or `terminal-notifier`, `security`
   (Keychain), Node and npm. Model weights live in `<state>/models`.
 - **Order:** `create_app` and `watch` both call `paths.ensure()`, so neither needs
-  `masterbench init` first.
+  `masterbench init` first. `create_app` also removes uploads a day old or older, left by
+  an app that stopped mid-job.
 
 ## 3. Data flow: three paths
 
@@ -94,7 +96,9 @@ copy of the facts.
 
 ### B. A bounce dropped in the watch folder
 
-1. The observer sees a file; `wait_until_stable` waits for it to stop growing.
+1. The observer sees a file appear or be written again; `wait_until_stable` waits for it
+   to stop growing. A file as it was when last handled (size, time of writing) goes no
+   further.
 2. `process_file` hashes it and asks the index whether that content was already analyzed.
 3. It takes the genre from the subfolder and runs `pipeline.analyze`. It calls
    `pipeline.master` only when `watch_auto_master` is on and the genre has a default

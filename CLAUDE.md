@@ -93,6 +93,23 @@ checks are not part of it.
 - **A master made with no loudness target can still be turned down.** The 6 dB limiting
   cap holds either way, so `stats["gain_db"]` is below zero when the match came back too
   hot, and the master carries `loudness_held_back`.
+- **In the player a drag is `scrub` then `release`, and a jump is `seek`.** Voices fade
+  out and stop a moment later (`node.stop(when)`), and are let go on `onended`; a loop
+  that ends after a shorter version does plays a silence-padded copy of it. A stand-in for
+  the audio context in a test needs `stop(when)`, `onended`, `createBuffer`, and buffers
+  with `sampleRate` and `copyToChannel` (`web/src/__tests__/player.test.ts` has them).
+- **A command gets its settings from `cli._loaded()`,** which turns
+  `config.SettingsError` into one line that names the file. A command that calls
+  `config.load_settings()` itself brings the traceback back.
+- **The watch folder hears a file each time it is written,** not only when it appears,
+  and passes over one whose size and time of writing are as they were when it was handled.
+  A test that wants a second analysis has to write the file again.
+- **For one track's runs, pass `track` to `index.recent_runs`.** Picking a track out of
+  its result afterwards loses the runs that fall behind the limit. The old app still does
+  that (FO-33 in `NOTES.md`).
+- **An upload's folder comes from `uploads.new_folder`,** and `uploads.sweep` removes what
+  is a day old each time the app is made (`create_app`). Younger ones are left: another
+  copy of the app may be working on them.
 - **A pragma that takes a lock when a connection opens is not covered by the busy
   timeout.** `db._use_wal` retries the switch to write-ahead mode for that reason; the
   macOS runner found the failure, Linux never did.
@@ -108,7 +125,8 @@ that removal: the boundaries and the rotation deserve a fresh look then. A broad
 on 2026-12-01; its open findings and batch plan are in `NOTES.md` ("Broad scan"), and
 INV-17, 18, 19, 21 and 26 were reworded that day after its first batch. Batches 2 to 5
 followed by 2026-12-02; INV-03, 04, 05, 06 and 15 were reworded after them. Batches 6 and 7
-followed the same day; INV-05, 09, 11, 13 and 14 were reworded after those.
+followed the same day; INV-05, 09, 11, 13 and 14 were reworded after those. Batch 8 came
+last that day; INV-20, 23 and 24 were reworded after it.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -176,11 +194,11 @@ INV-16 | The vocal mix holds the vocal-to-instrumental level within 1 dB of targ
 INV-17 | AI requests carry measurements and labels only: no audio, file paths, file names or hashes; a stem is named by its role, never by the file it came from | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_payload_is_measurements_and_labels_only, ::test_no_file_name_reaches_the_payload; tests/test_vocal_mix.py::test_one_click_gives_a_mastered_track_with_analysis_and_notes
 INV-18 | No AI request is sent once it would pass the monthly cap unless forced; every paid request counts toward the cap from a record of its own (spend/), whatever later happens to its answer; a failed request stores nothing | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_monthly_cap_blocks_before_anything_is_sent, ::test_every_paid_request_counts_toward_the_cap, ::test_failed_requests_save_nothing
 INV-19 | The MCP server is read-only unless mcp_allow_writes is true, and reads only files under the data root or mcp_allowed_dirs, a reference named as a file included | Subsystem: Interfaces | Verify: tests/test_mcp.py::test_read_only_by_default_and_limited_to_allowed_folders, ::test_writing_tools_when_allowed
-INV-20 | The watch folder only analyzes unless watch_auto_master is on, and waits for a file to stop growing before reading it | Subsystem: Interfaces | Verify: tests/test_watch.py::test_auto_master_is_opt_in_and_needs_a_default_reference, ::test_wait_until_stable_outlasts_a_chunked_write
+INV-20 | The watch folder only analyzes unless watch_auto_master is on, waits for a file to stop growing before reading it, and analyzes a bounce written over an earlier one of the same name | Subsystem: Interfaces | Verify: tests/test_watch.py::test_auto_master_is_opt_in_and_needs_a_default_reference, ::test_wait_until_stable_outlasts_a_chunked_write, ::test_a_bounce_written_over_an_earlier_one_is_analyzed_too
 INV-21 | Local servers bind to 127.0.0.1 only, and the API refuses any request that names another host, carries another origin, or is marked by the browser as coming from another site (following a link to one of the app's pages excepted) | Subsystem: App API | Verify: tests/test_api.py::test_requests_from_other_sites_and_hosts_are_refused; api/app.py `serve` and ui/app.py `launch` pass host 127.0.0.1
 INV-22 | The API serves only audio files that resolve inside the data root: no traversal, no symlink escape, no non-audio file | Subsystem: App API | Verify: tests/test_api.py::test_files_outside_the_data_root_are_refused
-INV-23 | Only lossless uploads are accepted, an upload is removed when its job ends either way, heavy jobs run one at a time in order, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked
-INV-24 | With matching on, the player turns every version down to the quietest and boosts none, and switching version neither restarts playback nor moves the playhead | Subsystem: App Front End: Master & Player | Verify: web/src/__tests__/player.test.ts ("matching turns every source down...", "switching keeps every node running..."); scripts/check_master.js
+INV-23 | Only lossless uploads are accepted, an upload is removed when its job ends either way, one left by an app that stopped is removed at a later start once it is a day old, heavy jobs run one at a time in order, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked, ::test_uploads_left_by_an_app_that_stopped_are_removed_at_the_next_start
+INV-24 | With matching on, the player turns every version down to the quietest and boosts none; switching version neither restarts playback nor moves the playhead; one set of voices plays at a time, on one clock, however Play is pressed and wherever a loop ends | Subsystem: App Front End: Master & Player | Verify: web/src/__tests__/player.test.ts ("matching turns every source down...", "switching keeps every node running...", "a second Play while the audio is still starting...", "a loop past a shorter version's end..."); scripts/check_master.js
 INV-25 | The app's page makes no request to any host but its own | Subsystem: App Front End: Shell & Kit | Verify: scripts/check_app.js and scripts/check_master.js "no requests to other hosts"
 INV-26 | A request to Claude from the app is two steps: a preview that sends nothing and returns the exact payload, its cost and its hash, then a send that must carry that hash and is refused when what would be sent is no longer that payload; no screen sends in one step | Subsystem: App API | Verify: tests/test_api_screens.py::test_notes_show_what_would_be_sent_before_anything_is, ::test_notes_past_the_cap_are_refused; tests/test_api_rest.py::test_progress_gathers_tracks_tests_and_a_trend_summary; tests/test_notes.py::test_a_send_must_be_the_payload_that_was_previewed; web/src/__tests__/claude.test.tsx
 INV-27 | A setting changed in the app is written to settings.toml only after it validates, and settings the file did not name stay unnamed | Subsystem: App API | Verify: tests/test_api_rest.py::test_settings_round_trip_through_the_file

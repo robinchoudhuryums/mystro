@@ -88,6 +88,8 @@ Analyze bounces as they land in `~/MasterBench/Inbox/<genre>/`:
 uv run masterbench watch
 ```
 
+Bouncing again to the same file name counts as a new bounce and is analyzed too.
+
 Run a chain before or after matching, and build one around a plugin:
 
 ```bash
@@ -271,7 +273,8 @@ uv run masterbench vocal tune ~/Music/Bounces/song-lead-vox.wav --track "Song"
 lists them); `--amount`, `--retune` and `--humanize` adjust it; `--key "F minor"`,
 `--scale dorian` or `--notes "F G# A# C"` set what counts as in tune; `--bypass 3,7` leaves
 notes alone and `--set 5=G#3` sends one somewhere else. The app's Vocal screen does the same
-with an A/B player and a note editor.
+with an A/B player and a note editor. A long take opens showing about half a minute; the
+editor scrolls sideways and has Zoom in, Zoom out and Show all.
 
 With only a full mix, the vocal is separated first and put back after tuning. That is
 preview quality, for trying ideas:
@@ -350,6 +353,9 @@ lufs_i = -11.0
 true_peak_dbtp = -1.0
 ```
 
+A name the file gets wrong, or a value of the wrong kind, stops every command with one
+line that names the file and the setting, and the nearest real name for a misspelt one.
+
 ## The app
 
 `masterbench ui` opens the app: ten sections (Master, Compare, Analyze, Stems, Vocal, Batch,
@@ -383,7 +389,12 @@ Things to know about the app's state:
 - The theme, the run you last opened and the vocal you last opened are remembered by the
   browser, not in the data folder: another browser starts fresh.
 - A file you drop on the app is staged in `uploads/` in the data folder and removed when
-  its job ends. The copy that is kept is the one in the track's project.
+  its job ends. The copy that is kept is the one in the track's project. If the app is
+  stopped with a job waiting or running, the staged file stays; it is removed at a later
+  start, once it is a day old.
+- In the player, dragging along the waveform is silent, and playback picks up where you
+  let go. A loop set past the end of a shorter version plays silence there for that
+  version, so all versions stay in step.
 - A job in progress is known to the screen that started it: reloading the page or leaving
   the screen loses sight of it, though the job runs on and its result is saved. Vocal Mix
   lists the mixes already made under "Earlier".
