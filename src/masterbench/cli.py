@@ -92,11 +92,10 @@ def init(
 ) -> None:
     """Create the data folders and bring the index database up to date."""
     if icloud:
-        if not config.ICLOUD_DRIVE.is_dir():
-            raise _fail(
-                RuntimeError(f"iCloud Drive is not set up on this Mac ({config.ICLOUD_DRIVE})")
-            )
-        home = config.ICLOUD_DRIVE / "MasterBench"
+        drive = config.icloud_drive()
+        if not drive.is_dir():
+            raise _fail(RuntimeError(f"iCloud Drive is not set up on this Mac ({drive})"))
+        home = drive / "MasterBench"
     if home is not None:
         config.set_data_root(home)
     paths = config.get_paths()
@@ -225,9 +224,12 @@ def reindex() -> None:
     """Rebuild the SQLite index from the run manifests and reference library on disk."""
     paths = config.get_paths()
     paths.ensure()
+    skipped: list[str] = []
     with index.open_index(paths) as conn:
-        counts = index.reindex(conn, paths)
+        counts = index.reindex(conn, paths, skipped)
     typer.echo(", ".join(f"{count} {name}" for name, count in counts.items()))
+    for line in skipped:
+        typer.secho(f"left out, could not be read: {line}", fg=typer.colors.YELLOW, err=True)
 
 
 @app.command()

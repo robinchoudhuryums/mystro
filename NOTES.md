@@ -1069,11 +1069,16 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    coming from another site (`Sec-Fetch-Site`). Chromium was checked; Safari was not. If
    the app loads but nothing in it works in Safari, that guard is the first suspect
    (`api/app.py` `LocalOnly`).
-6r. **Before running `uv run pytest` on the Mac:** with iCloud Drive on, one test
-   (`test_init_home_is_remembered_and_a_new_index_fills_itself`) creates a `MasterBench`
-   folder in the real iCloud Drive and then fails (F19 above). Nothing is overwritten, but
-   skip it until that is fixed: `uv run pytest --deselect
-   tests/test_cli.py::test_init_home_is_remembered_and_a_new_index_fills_itself`.
+6r. **The tests and your iCloud Drive:** until 2026-12-02 one test looked for iCloud Drive
+   in the real home folder (F19 above); it now looks only in the test's own. The check that
+   is left for the Mac: with iCloud Drive on, note whether a `MasterBench` folder exists
+   there, run `uv run pytest`, and confirm that nothing was created or changed in iCloud
+   Drive and that `tests/test_cli.py` passes.
+6t. **Where the index lives:** if your data folder is in iCloud Drive, in `~/Documents` or
+   `~/Desktop` (which macOS syncs when "Desktop & Documents Folders" is on), in a Dropbox,
+   OneDrive or Google Drive folder, or reached through a symlink into one, `masterbench
+   init` should say the index is kept on this machine. If it does not, the SQLite file is
+   being synced, which can damage it.
 6s. **Re-bouncing over the same file name:** with `masterbench watch` running, bounce a
    song into the Inbox, then bounce it again with Logic's "Replace". Does a second
    analysis appear? On Linux an in-place overwrite is not noticed (F3 above).

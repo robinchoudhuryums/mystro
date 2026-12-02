@@ -65,7 +65,13 @@ def test_data_root_precedence(tmp_path: Path, isolated_state: Path, monkeypatch)
 
 @pytest.mark.parametrize(
     "folder",
-    ["Library/Mobile Documents/com~apple~CloudDocs/MasterBench", "Library/CloudStorage/Dropbox/MB"],
+    [
+        "Library/Mobile Documents/com~apple~CloudDocs/MasterBench",
+        "Library/CloudStorage/Dropbox/MB",
+        "Dropbox (Personal)/MasterBench",
+        "OneDrive - Work/Music/MasterBench",
+        "Google Drive/My Drive/MasterBench",
+    ],
 )
 def test_index_stays_local_when_the_data_root_is_synced(
     tmp_path: Path, isolated_state: Path, folder: str
@@ -76,6 +82,25 @@ def test_index_stays_local_when_the_data_root_is_synced(
     assert synced.references == tmp_path / folder / "references", "audio still syncs"
     local = config.Paths(tmp_path / "MasterBench")
     assert not local.synced and local.db == tmp_path / "MasterBench" / "masterbench.db"
+
+
+def test_a_data_root_reached_through_a_link_or_in_documents_counts_as_synced(
+    tmp_path: Path, isolated_state: Path
+) -> None:
+    drive = config.icloud_drive()
+    assert drive.is_relative_to(Path.home()), "worked out from the home folder of the moment"
+    assert Path.home().is_relative_to(tmp_path.parent), "which in a test is never the real one"
+
+    documents = config.Paths(Path.home() / "Documents" / "MasterBench")
+    assert not documents.synced, "Documents is only synced where iCloud Drive is set up"
+    (drive / "MasterBench").mkdir(parents=True)
+    assert documents.synced and config.Paths(Path.home() / "Desktop" / "MB").synced
+    assert not config.Paths(Path.home() / "Music" / "MasterBench").synced
+
+    link = tmp_path / "Shortcut"
+    link.symlink_to(drive / "MasterBench", target_is_directory=True)
+    linked = config.Paths(link)
+    assert linked.synced and linked.db.parent == isolated_state
 
 
 def test_list_settings_are_read_from_toml(data_root: Path) -> None:

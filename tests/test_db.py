@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 import pytest
@@ -83,6 +84,43 @@ def test_failed_migration_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
         db.migrate(conn)
     assert "half" not in tables(conn)
     assert db.applied_versions(conn) == [m.version for m in good]
+
+
+def test_a_migration_is_split_where_sqlite_says_a_statement_ends() -> None:
+    script = (
+        "-- a note; with a semicolon\nCREATE TABLE a (x TEXT DEFAULT ';');\nCREATE TABLE b (y);\n"
+    )
+    assert db.statements(script) == [
+        "-- a note; with a semicolon\nCREATE TABLE a (x TEXT DEFAULT ';');",
+        "CREATE TABLE b (y);",
+    ]
+    assert db.statements("CREATE TABLE a (x); NOPE") == ["CREATE TABLE a (x);", "NOPE"]
+    assert [len(db.statements(m.sql)) for m in db.load_migrations()] == [
+        m.sql.count(";") for m in db.load_migrations()
+    ], "no migration has a semicolon inside a statement, so the counts agree"
+
+
+def test_connections_opening_a_new_database_together_do_not_collide(tmp_path: Path) -> None:
+    start, errors, applied = threading.Barrier(6), [], []
+
+    def open_it() -> None:
+        try:
+            start.wait()
+            conn = db.connect(tmp_path / "index.db")
+            applied.append(len(db.migrate(conn)))
+            conn.close()
+        except BaseException as exc:
+            errors.append(exc)
+
+    workers = [threading.Thread(target=open_it) for _ in range(6)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join()
+    assert errors == []
+    assert sum(applied) == len(db.load_migrations()), "each migration was applied once"
+    conn = db.connect(tmp_path / "index.db")
+    assert tables(conn) == EXPECTED_TABLES
 
 
 def test_database_newer_than_code_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -22,11 +22,17 @@ class MigrationError(RuntimeError):
     pass
 
 
+# How long a connection waits for another to finish writing. The app's requests, its job
+# worker and a separate `masterbench watch` all open the same file; the longest thing any of
+# them holds the lock for is filling a new index from a large library.
+BUSY_TIMEOUT_S = 30.0
+
+
 def connect(path: Path | str) -> sqlite3.Connection:
     """Open the index DB. Transactions are managed explicitly (autocommit mode)."""
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, isolation_level=None)
+    conn = sqlite3.connect(path, isolation_level=None, timeout=BUSY_TIMEOUT_S)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     if path != ":memory:":
@@ -62,8 +68,31 @@ def applied_versions(conn: sqlite3.Connection) -> list[int]:
     return [row[0] for row in conn.execute("SELECT version FROM schema_migrations ORDER BY 1")]
 
 
+def statements(sql: str) -> list[str]:
+    """The statements of a script, one at a time, so they can run inside one transaction.
+
+    SQLite itself says where a statement ends, so a semicolon inside a string, a comment or
+    a trigger's body does not split one.
+    """
+    *pieces, last = sql.split(";")
+    found, pending = [], ""
+    for piece in pieces:
+        pending += piece + ";"
+        if sqlite3.complete_statement(pending):
+            found.append(pending.strip())
+            pending = ""
+    # What follows the last semicolon is blank or a comment; anything else fails when run.
+    rest = (pending + last).strip()
+    return [*found, rest] if rest else found
+
+
 def migrate(conn: sqlite3.Connection) -> list[Migration]:
-    """Apply pending migrations in order, each in its own transaction. Returns those applied."""
+    """Apply pending migrations in order, each in its own transaction. Returns those applied.
+
+    Two connections may open a new index at the same moment. Each migration takes the write
+    lock first and looks again at what has been applied, so the second one finds the work
+    done instead of repeating it and failing on a table that already exists.
+    """
     migrations = load_migrations()
     done = applied_versions(conn)
     known = {m.version for m in migrations}
@@ -75,14 +104,18 @@ def migrate(conn: sqlite3.Connection) -> list[Migration]:
     for migration in migrations:
         if migration.version in done:
             continue
-        # executescript() commits implicitly, so the transaction lives inside the script:
-        # a failing statement aborts before COMMIT and the ROLLBACK below undoes the rest.
-        record = (
-            "INSERT INTO schema_migrations (version, name) "
-            f"VALUES ({migration.version}, '{migration.name}');"
-        )
         try:
-            conn.executescript(f"BEGIN;\n{migration.sql}\n{record}\nCOMMIT;")
+            conn.execute("BEGIN IMMEDIATE")
+            if migration.version in applied_versions(conn):
+                conn.execute("ROLLBACK")
+                continue
+            for statement in statements(migration.sql):
+                conn.execute(statement)
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name) VALUES (?, ?)",
+                (migration.version, migration.name),
+            )
+            conn.execute("COMMIT")
         except sqlite3.Error as exc:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")

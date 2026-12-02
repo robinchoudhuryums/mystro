@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import sqlite3
 import tempfile
 import time
 from collections.abc import Callable
@@ -21,6 +23,8 @@ from masterbench.projects import RunManifest
 from masterbench.references import library, suggest, target_curve
 from masterbench.references.suggest import Choice
 from masterbench.references.target_curve import TargetCurve
+
+log = logging.getLogger(__name__)
 
 ProgressFn = Callable[[str, float], object]
 HEAVY_LIMITING_DB = 3.0
@@ -392,7 +396,12 @@ def _finish(
     progress("Saving the run", 0.95)
     run_dir = project.run_dir(manifest.id)
     projects.write_run(run_dir, manifest, reports)
-    with index.open_index(paths) as conn:
-        index.index_run(conn, manifest, run_dir, reports)
+    try:
+        with index.open_index(paths) as conn:
+            index.index_run(conn, manifest, run_dir, reports)
+    except sqlite3.Error as exc:
+        # The run is whole on disk, which is what counts. The index reads it in the next
+        # time it is opened, so a busy or damaged database does not fail a finished master.
+        log.warning("run %s is saved but not yet indexed: %s", manifest.id, exc)
     progress("Done", 1.0)
     return RunResult(manifest, run_dir, reports)

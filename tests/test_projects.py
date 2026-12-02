@@ -25,6 +25,19 @@ def test_takes_of_a_song_share_a_track(filename: str, title: str, slug: str) -> 
     assert projects.slugify(title) == slug
 
 
+def test_titles_in_any_script_get_folders_of_their_own(paths: Paths, tmp_path: Path) -> None:
+    assert projects.slugify("夜のドライブ") == "夜のドライブ"
+    assert projects.slugify("Ночь") == "ночь" and projects.slugify("Été à Paris") == "été-à-paris"
+    assert projects.slugify("e\u0301te\u0301") == projects.slugify("\u00e9t\u00e9"), "one spelling"
+    assert projects.slugify("Song #2") == projects.slugify("song_2") == "song-2"
+    assert projects.slugify("!!! ???") == "untitled"
+
+    night, _ = projects.ensure_track(paths, "夜のドライブ")
+    other, _ = projects.ensure_track(paths, "Ночь")
+    assert night.slug != other.slug, "two songs are two projects, whatever they are written in"
+    assert {folder.name for folder in paths.projects.iterdir()} == {night.slug, other.slug}
+
+
 def test_run_ids_sort_by_time_and_are_unique() -> None:
     ids = {projects.new_run_id() for _ in range(50)}
     assert len(ids) == 50
