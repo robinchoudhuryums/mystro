@@ -6,13 +6,17 @@ import { blindResult, clock, gainFor, loopFrom, peaks, shuffled, wrap } from '..
 const db = (gain: number) => 20 * Math.log10(gain)
 
 class FakeGain {
+  /** What was scheduled, in order: a level set at a time, or a ramp that ends at one. */
+  events: ['set' | 'ramp', number, number][] = []
   gain = {
     value: 1,
     cancelScheduledValues: () => undefined,
-    setValueAtTime: (value: number) => {
+    setValueAtTime: (value: number, when: number) => {
+      this.events.push(['set', value, when])
       this.gain.value = value
     },
-    linearRampToValueAtTime: (value: number) => {
+    linearRampToValueAtTime: (value: number, when: number) => {
+      this.events.push(['ramp', value, when])
       this.gain.value = value
     },
   }
@@ -20,20 +24,42 @@ class FakeGain {
   disconnect = () => undefined
 }
 
+interface FakeBuffer {
+  duration: number
+  sampleRate: number
+  numberOfChannels: number
+  getChannelData: () => Float32Array
+  copyToChannel: () => void
+}
+
+// The fake audio runs at one frame a second, so a buffer's length is its duration.
+function fakeBuffer(duration: number): FakeBuffer {
+  return {
+    duration,
+    sampleRate: 1,
+    numberOfChannels: 1,
+    getChannelData: () => new Float32Array([0, 0.5, -1, 0.25]),
+    copyToChannel: () => undefined,
+  }
+}
+
 class FakeNode {
-  buffer: { duration: number } | null = null
+  buffer: FakeBuffer | null = null
   loop = false
   loopStart = 0
   loopEnd = 0
   started: [number, number] | null = null
   stopped = false
+  stoppedAt: number | null = null
+  onended: (() => void) | null = null
   connect = <T>(next: T) => next
   disconnect = () => undefined
   start(when: number, offset: number) {
     this.started = [when, offset]
   }
-  stop() {
+  stop(when = 0) {
     this.stopped = true
+    this.stoppedAt = when
   }
 }
 
@@ -55,11 +81,8 @@ class FakeContext {
     return gain
   }
   // The fake "file" is an ArrayBuffer whose byte length is the duration in seconds.
-  decodeAudioData = async (data: ArrayBuffer) => ({
-    duration: data.byteLength,
-    numberOfChannels: 1,
-    getChannelData: () => new Float32Array([0, 0.5, -1, 0.25]),
-  })
+  decodeAudioData = async (data: ArrayBuffer) => fakeBuffer(data.byteLength)
+  createBuffer = (_channels: number, frames: number, sampleRate: number) => fakeBuffer(frames / sampleRate)
   live() {
     return this.nodes.filter((node) => !node.stopped)
   }
@@ -140,7 +163,7 @@ test('a version that cannot be loaded is left out and named, and the rest still 
   const ctx = new FakeContext()
   ctx.decodeAudioData = async (data: ArrayBuffer) => {
     if (data.byteLength === 1) throw new Error('Unable to decode audio data')
-    return { duration: data.byteLength, numberOfChannels: 1, getChannelData: () => new Float32Array(4) }
+    return fakeBuffer(data.byteLength)
   }
   const fetcher = async (url: string) =>
     ({ ok: url !== '/reference', status: 404, arrayBuffer: async () => new ArrayBuffer(url === '/odd' ? 1 : 60) }) as Response
@@ -171,6 +194,94 @@ test('all sources start on one clock and only the selected one is heard', async 
 
   ctx.currentTime = 15.02
   expect(player.position()).toBeCloseTo(10)
+})
+
+test('a second Play while the audio is still starting does not start a second set', async () => {
+  const { ctx, player } = await loaded()
+  let started: (() => void) | undefined
+  ctx.resume = () =>
+    new Promise<undefined>((resolve) => {
+      started = () => resolve(undefined)
+    })
+
+  const first = player.play()
+  const second = player.play()
+  player.toggle()
+  started?.()
+  await Promise.all([first, second])
+
+  expect(ctx.nodes).toHaveLength(3)
+  expect(player.getState().playing).toBe(true)
+  player.pause()
+  expect(ctx.live()).toHaveLength(0)
+})
+
+test('a Play that was waiting plays nothing once other audio is loaded', async () => {
+  const { ctx, player } = await loaded()
+  let started: (() => void) | undefined
+  ctx.resume = () =>
+    new Promise<undefined>((resolve) => {
+      started = () => resolve(undefined)
+    })
+
+  const waiting = player.play()
+  await player.load(SOURCES.slice(0, 1))
+  started?.()
+  await waiting
+
+  expect(ctx.nodes).toHaveLength(0)
+  expect(player.getState().playing).toBe(false)
+})
+
+test('voices fade in when they start and out before they stop', async () => {
+  const { ctx, player } = await loaded()
+  ctx.currentTime = 5
+  await player.play()
+  // Silent at the moment the audio starts, at its level 15 ms later.
+  const master = ctx.gains[1].events
+  expect(master[0]).toEqual(['set', 0, 5.02])
+  expect(master[1][0]).toBe('ramp')
+  expect(db(master[1][1])).toBeCloseTo(-4)
+  expect(master[1][2]).toBeCloseTo(5.035)
+
+  ctx.currentTime = 8
+  player.pause()
+  expect(master.at(-1)?.[0]).toBe('ramp')
+  expect(master.at(-1)?.[1]).toBe(0)
+  expect(master.at(-1)?.[2]).toBeCloseTo(8.015)
+  expect(ctx.nodes.map((node) => node.stoppedAt)).toEqual([8.015, 8.015, 8.015])
+})
+
+test('dragging the playhead is silent, and playback picks up where it is let go', async () => {
+  const { ctx, player } = await loaded()
+  await player.play()
+  ctx.currentTime = 3
+  player.scrub(10)
+  player.scrub(20)
+  ctx.currentTime = 4
+  player.scrub(30)
+
+  // One set stopped, none started: the playhead is where the pointer is, and stays there.
+  expect(ctx.nodes).toHaveLength(3)
+  expect(ctx.live()).toHaveLength(0)
+  expect(player.getState().playing).toBe(true)
+  expect(player.position()).toBe(30)
+  player.scrub(60)
+  player.settle()
+  expect(player.getState().playing).toBe(true)
+  player.scrub(30)
+
+  player.release()
+  expect(ctx.live().map((node) => node.started)).toEqual([[4.02, 30], [4.02, 30], [4.02, 30]])
+  ctx.currentTime = 6.02
+  expect(player.position()).toBeCloseTo(32)
+
+  // Paused, a drag only moves the playhead.
+  player.pause()
+  player.scrub(12)
+  player.release()
+  expect(ctx.live()).toHaveLength(0)
+  expect(player.position()).toBe(12)
 })
 
 test('switching keeps every node running and the playhead where it was', async () => {
@@ -242,6 +353,32 @@ test('a loop is set on every node and holds the playhead inside it', async () =>
   expect(player.getState().playing).toBe(true)
   player.setLoop(null, null)
   expect(player.getState().loop).toBeNull()
+})
+
+test('a loop past a shorter version\'s end keeps every version on one clock', async () => {
+  const ctx = new FakeContext()
+  const lengths: Record<string, number> = { '/mix': 60, '/master': 60, '/reference': 40 }
+  const fetcher = async (url: string) =>
+    ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(lengths[url]) }) as Response
+  const player = new Player(() => ctx as unknown as AudioContext, fetcher)
+  await player.load(SOURCES, 'master')
+  expect(player.getState().duration).toBe(60)
+
+  // Inside the shorter version nothing is padded.
+  player.setLoop(10, 30)
+  await player.play()
+  expect(ctx.live().map((node) => node.buffer?.duration)).toEqual([60, 60, 40])
+
+  // Past its end the reference plays silence to the same length, so it loops with the others.
+  player.setLoop(35, 55)
+  const live = ctx.live()
+  expect(live.map((node) => node.buffer?.duration)).toEqual([60, 60, 60])
+  expect(live.map((node) => [node.loop, node.loopStart, node.loopEnd])).toEqual([[true, 35, 55], [true, 35, 55], [true, 35, 55]])
+  expect(live.map((node) => node.started?.[1])).toEqual([35, 35, 35])
+
+  // With no loop it plays as it is and simply ends.
+  player.setLoop(null, null)
+  expect(ctx.live().map((node) => node.buffer?.duration)).toEqual([60, 60, 40])
 })
 
 test('a blind test has a letter for every version a comparison can hold', async () => {

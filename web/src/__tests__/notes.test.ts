@@ -1,6 +1,17 @@
 import { expect, test } from 'vitest'
 import type { NoteView } from '../api/types'
-import { describe, moved, noteName, rows, stateOf, targetOf, toggled } from '../vocal/notes'
+import {
+  describe,
+  moved,
+  noteName,
+  openingZoom,
+  rows,
+  rulerStep,
+  stateOf,
+  targetOf,
+  toggled,
+  zoomSteps,
+} from '../vocal/notes'
 
 const note = (changes: Partial<NoteView> = {}): NoteView => ({
   index: 2,
@@ -55,4 +66,21 @@ test('each note says in words what will happen to it', () => {
   expect(describe(note(), {})).toBe('Note 3, sung C4, 30 cents sharp: goes to C4')
   expect(describe(note({ cents: -12 }), { 2: { bypass: true, target: null } })).toBe('Note 3, sung C4, 12 cents flat: left alone')
   expect(describe(note(), { 2: { bypass: false, target: 62 } })).toBe('Note 3, sung C4, 30 cents sharp: goes to D4, set by hand')
+})
+
+test('a long vocal opens zoomed in, and a short one shows whole', () => {
+  // Three minutes: each step shows half as much, down to a few seconds across.
+  expect(zoomSteps(180)).toEqual([1, 2, 4, 8, 16, 32, 64])
+  expect(openingZoom(180)).toBe(8)
+  expect(180 / openingZoom(180)).toBeLessThanOrEqual(30)
+  expect([zoomSteps(25), openingZoom(25)]).toEqual([[1, 2, 4, 8], 1])
+  expect([zoomSteps(6), openingZoom(6)]).toEqual([[1, 2], 1])
+  expect(zoomSteps(3)).toEqual([1])
+  expect(openingZoom(45)).toBe(2)
+  // An hour of audio still opens at a step it has.
+  expect(zoomSteps(3600)).toContain(openingZoom(3600))
+})
+
+test('the ruler keeps about eight marks in view', () => {
+  expect([rulerStep(2.8), rulerStep(22.5), rulerStep(45), rulerStep(180), rulerStep(9000)]).toEqual([1, 5, 10, 30, 300])
 })

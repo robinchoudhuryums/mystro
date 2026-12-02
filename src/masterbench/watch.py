@@ -94,13 +94,34 @@ def announce(event: WatchEvent, settings: Settings) -> None:
         notify.notify(*describe(event, settings))
 
 
+def _written_as(path: Path) -> tuple[int, int] | None:
+    """A file's size and time of writing, which change when it is written again."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_size, stat.st_mtime_ns
+
+
 class _Handler(FileSystemEventHandler):
+    """Queues a file when it appears, and when it is written again under the same name.
+
+    A bounce written over an earlier one is not "created": it is reported as modified, and
+    on Linux as closed after writing. A write is many such events, and some systems report
+    a change when only a file's attributes changed; the watcher takes a path once while it
+    waits, and passes over a file that is as it was when last handled.
+    """
+
     def __init__(self, enqueue: Callable[[Path], None]) -> None:
         self._enqueue = enqueue
 
-    def on_created(self, event: FileSystemEvent) -> None:
+    def _written(self, event: FileSystemEvent) -> None:
         if not event.is_directory:
             self._enqueue(Path(str(event.src_path)))
+
+    on_created = _written
+    on_modified = _written
+    on_closed = _written
 
     def on_moved(self, event: FileSystemEvent) -> None:
         if not event.is_directory:
@@ -122,6 +143,8 @@ class InboxWatcher:
         self._on_event = on_event or (lambda event: None)
         self._queue: queue.Queue[Path | None] = queue.Queue()
         self._pending: set[Path] = set()
+        # Size and time of writing of each file when it was handled.
+        self._handled: dict[Path, tuple[int, int]] = {}
         self._lock = threading.Lock()
         self._observer = Observer()
         self._worker = threading.Thread(target=self._work, name="masterbench-watch", daemon=True)
@@ -143,14 +166,21 @@ class InboxWatcher:
         while (path := self._queue.get()) is not None:
             try:
                 root = self._root_of(path)
-                if root is None or not wait_until_stable(path, self.settings.watch_stable_s):
+                stable = root is not None and wait_until_stable(path, self.settings.watch_stable_s)
+                # What is read from here on is this file as it now stands. A write that
+                # comes while it is being worked on is another bounce, and queues again.
+                with self._lock:
+                    self._pending.discard(path)
+                if root is None or not stable:
                     continue
+                written = _written_as(path)
+                if written is None or self._handled.get(path) == written:
+                    continue
+                self._handled[path] = written
                 event = process_file(path, root, self.paths, self.settings)
                 announce(event, self.settings)
                 self._on_event(event)
             finally:
-                with self._lock:
-                    self._pending.discard(path)
                 self._queue.task_done()
 
     def scan_existing(self) -> None:

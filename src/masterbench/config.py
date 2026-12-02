@@ -8,6 +8,7 @@ the files on disk whenever it is missing.
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import os
 import sys
@@ -227,12 +228,18 @@ def get_paths() -> Paths:
     return Paths(data_root())
 
 
+class SettingsError(ValueError):
+    """settings.toml cannot be used as it stands. The message names the file and the fault."""
+
+
 def _merge(instance: Any, overrides: dict[str, Any], where: str) -> Any:
     known = {f.name: f for f in fields(instance)}
     changes: dict[str, Any] = {}
     for key, value in overrides.items():
         if key not in known:
-            raise ValueError(f"unknown setting {where}{key}")
+            near = difflib.get_close_matches(key, known, n=1)
+            hint = f" (did you mean {where}{near[0]}?)" if near else ""
+            raise ValueError(f"unknown setting {where}{key}{hint}")
         current = getattr(instance, key)
         if is_dataclass(current):
             if not isinstance(value, dict):
@@ -252,11 +259,21 @@ def _merge(instance: Any, overrides: dict[str, Any], where: str) -> Any:
 
 
 def load_settings(paths: Paths | None = None) -> Settings:
+    """The settings: the defaults, with what settings.toml says laid over them.
+
+    A file that is not TOML, or that names a setting that does not exist or gives one the
+    wrong kind of value, raises SettingsError.
+    """
     paths = paths or get_paths()
     if not paths.settings.exists():
         return Settings()
-    with paths.settings.open("rb") as handle:
-        return _merge(Settings(), tomllib.load(handle), "")
+    try:
+        with paths.settings.open("rb") as handle:
+            return _merge(Settings(), tomllib.load(handle), "")
+    except tomllib.TOMLDecodeError as exc:
+        raise SettingsError(f"{paths.settings} is not valid TOML: {exc}") from exc
+    except ValueError as exc:
+        raise SettingsError(f"{paths.settings}: {exc}") from exc
 
 
 def _layered(base: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:

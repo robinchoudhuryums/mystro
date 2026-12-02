@@ -1192,8 +1192,13 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    there, run `uv run pytest`, and confirm that nothing was created or changed in iCloud
    Drive and that `tests/test_cli.py` passes.
 6s. **Re-bouncing over the same file name:** with `masterbench watch` running, bounce a
-   song into the Inbox, then bounce it again with Logic's "Replace". Does a second
-   analysis appear? On Linux an in-place overwrite is not noticed (F3 above).
+   song into the Inbox, then bounce it again with Logic's "Replace". A second analysis
+   should appear. Since 2026-12-02 the watcher also listens for a file being written
+   again, which is what an overwrite is on Linux; what macOS reports for Logic's
+   "Replace" has not been seen. Also watch the terminal for a while with the Inbox in
+   iCloud Drive: if macOS reports a change when only a file's attributes changed, each one
+   costs a re-read of that file (it is then skipped as already analyzed, with no
+   notification), and I would want to know if that happens often.
 6t. **Where the index lives:** if your data folder is in iCloud Drive, in `~/Documents` or
    `~/Desktop` (which macOS syncs when "Desktop & Documents Folders" is on), in a Dropbox,
    OneDrive or Google Drive folder, or reached through a symlink into one, `masterbench
@@ -1220,6 +1225,23 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    remaining sections keep your labels and the analysis says which marker was left out.
    (d) `masterbench master FILE --match-loudness` against a much louder reference: the
    limiter stops at 6 dB and the summary says the master was turned down, and by how much.
+6w. **Batch 8 of the broad scan, on the Mac:** (a) by ear, in Safari and in Chrome: play,
+   pause, click and drag on the waveform, set and clear a loop. None should click. Each
+   starts and stops over 15 ms; the jump back at the end of a loop is still a plain cut.
+   (b) Drag along the waveform while it plays: it is silent during the drag and picks up
+   where you let go. Say if you would rather hear it while dragging. (c) Press Space twice
+   quickly on a page that has just loaded: one set of audio, and Pause stops it.
+   (d) With a reference shorter than your mix, loop a section near the end of the mix and
+   switch to the reference: silence, and the playhead and the other versions stay in step.
+   The first such loop copies the shorter file in memory, so a pause of a moment there is
+   expected. (e) Check the pitch of a full-length vocal: the note editor should open
+   showing about half a minute, scroll sideways with the trackpad, and zoom with its three
+   buttons; notes should be wide enough to grab. On a phone or tablet, a finger on a note
+   drags it and a finger elsewhere scrolls. (f) With "Follow the Mac's appearance" on,
+   switch macOS between light and dark while a screen other than Settings is open: the app
+   follows at once. (g) With VoiceOver on, follow a link in the nav: the new screen's name
+   is read. (h) Put a typo in `settings.toml`: every command answers with one line naming
+   the file and the setting.
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

@@ -15,3 +15,9 @@ export const sections: Section[] = [
   { path: '/library', label: 'Library' },
   { path: '/settings', label: 'Settings' },
 ]
+
+/** The section an address belongs to. One the app does not know shows Master, as the routes do. */
+export function sectionAt(pathname: string): Section {
+  const inside = (section: Section) => pathname === section.path || pathname.startsWith(`${section.path}/`)
+  return sections.find((section) => section.path !== '/' && inside(section)) ?? sections[0]
+}

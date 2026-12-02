@@ -450,12 +450,19 @@ def input_already_run(conn: sqlite3.Connection, sha256: str, kind: str) -> bool:
 
 
 def recent_runs(
-    conn: sqlite3.Connection, limit: int = 50, kind: str | None = None
+    conn: sqlite3.Connection, limit: int = 50, kind: str | None = None, track: str | None = None
 ) -> list[sqlite3.Row]:
-    where, args = ("WHERE r.kind = ?", [kind]) if kind else ("", [])
+    """The newest runs, optionally of one kind and of one track (by its slug).
+
+    The limit counts what is asked for: the newest runs of a track, however many runs of
+    other tracks came after them.
+    """
+    wanted = {"r.kind = ?": kind, "t.slug = ?": track}
+    wanted = {test: value for test, value in wanted.items() if value is not None}
+    where = f"WHERE {' AND '.join(wanted)}" if wanted else ""
     return conn.execute(
         "SELECT r.id, r.kind, r.path, r.created_at, t.slug, t.title, t.genre"
         f" FROM runs r JOIN tracks t ON t.id = r.track_id {where}"
         " ORDER BY r.created_at DESC, r.id DESC LIMIT ?",
-        [*args, limit],
+        [*wanted.values(), limit],
     ).fetchall()

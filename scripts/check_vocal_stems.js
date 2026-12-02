@@ -60,6 +60,20 @@ const check = (ok, message) => {
   const sharp = labels.filter((label) => /(2\d|3\d) cents sharp/.test(label));
   check(count === 8 && sharp.length === 2, `${count} notes drawn, ${sharp.length} of them sharp: ${sharp.join(" | ")}`);
 
+  // Zoomed in, the roll is wider than its view and scrolls; a note still takes a click.
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  const widths = () => page.locator("[class*='_view_']").evaluate((view) => [view.scrollWidth, view.clientWidth]);
+  const [fitted, across] = await widths();
+  await zoom.getByRole("button", { name: "Zoom in" }).click();
+  const [zoomed] = await widths();
+  check(fitted <= across + 1 && zoomed >= across * 1.9, `zooming in doubles the roll (${zoomed}px in a ${across}px view)`);
+  const last = page.getByRole("button", { name: /^Note 8, / });
+  await last.click();
+  check(/left alone/.test(await last.getAttribute("aria-label")), "a note out of view is scrolled to and clicked");
+  await last.click();
+  await zoom.getByRole("button", { name: "Show all" }).click();
+  check((await widths())[0] <= across + 1, "Show all fits the vocal again");
+
   const sixth = page.getByRole("button", { name: /^Note 6, / });
   await sixth.click();
   check(/left alone/.test(await sixth.getAttribute("aria-label")), "a click leaves a note alone");
@@ -107,6 +121,8 @@ const check = (ok, message) => {
   await page.getByRole("link", { name: "Vocal Mix" }).click();
   await page.getByRole("heading", { level: 1, name: "Vocal plus beat, in one go." }).waitFor();
   const tuned = page.getByLabel("Or one you tuned here");
+  // The list is drawn once the screen's choices have arrived, a moment after its heading.
+  await tuned.waitFor({ timeout: 10000 }).catch(() => undefined);
   check((await tuned.locator("option").count()) >= 2, "the tuned vocal is offered as the lead for a mix");
   check(await page.getByRole("button", { name: "Mix and master" }).isDisabled(), "mixing waits for a vocal and a beat");
   await page.getByText("More: rider range, room in the beat, ad-libs").click();

@@ -59,6 +59,16 @@ def _fail(exc: Exception) -> typer.Exit:
     return typer.Exit(1)
 
 
+def _loaded() -> tuple[config.Paths, config.Settings]:
+    """The data folder and its settings. A settings file that cannot be used ends the command
+    with one line that names the file and what is wrong in it."""
+    paths = config.get_paths()
+    try:
+        return paths, config.load_settings(paths)
+    except config.SettingsError as exc:
+        raise _fail(exc) from None
+
+
 def _or(value: float | None, default: float) -> float:
     return default if value is None else value
 
@@ -152,7 +162,7 @@ def master(
     ] = False,
 ) -> None:
     """Master a mix against a reference or a genre target curve. Writes a new run."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
     options = pipeline.MasterOptions(
         reference=_reference_spec(settings, ref, genre),
@@ -184,7 +194,7 @@ def analyze(
     title: Annotated[str | None, typer.Option(help="Track title; groups takes of a song.")] = None,
 ) -> None:
     """Validate and analyze a mix without mastering it."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
     try:
         result = pipeline.analyze(mix, paths, settings, genre, title, _progress)
@@ -199,7 +209,7 @@ def preview(
     force: Annotated[bool, typer.Option("--force", help="Render again even if cached.")] = False,
 ) -> None:
     """Render codec previews of a master and show what streaming platforms will do to it."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     try:
         run = pipeline.load_run(paths, run_id)
         result = streaming.render(run, settings, force)
@@ -246,7 +256,7 @@ def watch(
     from masterbench.watch import InboxWatcher, WatchEvent, describe
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
 
     def report(event: WatchEvent) -> None:
@@ -278,7 +288,7 @@ def ui(
     ] = False,
 ) -> None:
     """Launch the app in the browser."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     if classic:
         from masterbench.ui.app import launch
 
@@ -302,7 +312,7 @@ def ref_add(
     default: Annotated[bool, typer.Option("--default", help="Make it the genre default.")] = False,
 ) -> None:
     """Copy a track into the reference library and cache its analysis."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
     try:
         ref = library.add(paths, file, genre, settings, notes, default)
@@ -342,7 +352,7 @@ def ref_suggest(
     ] = None,
 ) -> None:
     """Rank a genre's references by how close they sit to a mix."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     try:
         audio, info = audio_io.load(mix)
         report = analyze_audio(audio, info, mix, "reference", settings)
@@ -359,7 +369,7 @@ def ref_suggest(
 @ref_app.command("refresh")
 def ref_refresh() -> None:
     """Re-analyze references added before the current measurements existed."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     count = library.refresh(paths, settings)
     with index.open_index(paths) as conn:
         index.sync_references(conn, paths)
@@ -480,7 +490,7 @@ def separate(
     ] = True,
 ) -> None:
     """Separate a mix into stems (cached) and report the stem balance."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
     try:
         project = projects.open_project(paths, mix, title, genre)
@@ -509,7 +519,7 @@ def stems_import(
     ] = False,
 ) -> None:
     """Import a folder of stems exported from Logic. Roles are guessed from the file names."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
     try:
         project, stem_set = stem_workflow.import_logic_stems(paths, folder, title, genre, mix)
@@ -558,7 +568,7 @@ def rebalance(
     post: Annotated[str | None, typer.Option(help="Post-chain preset.")] = None,
 ) -> None:
     """Change stem levels, re-sum, and master the result as a new run."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     try:
         chosen = stem_workflow.find_set(paths, track, stem_set)
         data = json.loads((paths.projects / track / "track.json").read_text(encoding="utf-8"))
@@ -597,7 +607,7 @@ def batch_command(
     ] = False,
 ) -> None:
     """Master several tracks the same way and report how consistent the set is."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
     options = pipeline.MasterOptions(
         reference=_reference_spec(settings, ref, genre),
@@ -629,7 +639,7 @@ def notes(
     force: Annotated[bool, typer.Option("--force", help="Send even past the monthly cap.")] = False,
 ) -> None:
     """Ask Claude for mix notes from a run's measurements. Sends numbers, never audio."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     try:
         run = pipeline.load_run(paths, run_id)
         payload = mix_notes.build_payload(run, intent)
@@ -742,7 +752,7 @@ def key(
 @app.command()
 def lowend(run_id: Annotated[str, typer.Argument(help="Id of a run of the track.")]) -> None:
     """808 tuning against the key, what carries on small speakers, and the kick/808 clash."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     try:
         run = pipeline.load_run(paths, run_id)
         found = track_tools.low_end(run, paths, settings)
@@ -785,7 +795,7 @@ def versions(
     ] = None,
 ) -> None:
     """Make an instrumental and an a cappella that got the same processing as the master."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     try:
         run = pipeline.load_run(paths, run_id)
         found = alternate_versions.make(run, paths, settings, stem_set)
@@ -797,7 +807,7 @@ def versions(
 @app.command()
 def habits() -> None:
     """Recurring habits across your recent tracks, from the index."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     with index.open_index(paths) as conn:
         points = progress.track_points(conn)
     found = progress.habits(points, settings.thresholds)
@@ -815,7 +825,7 @@ def trends_command(
     force: Annotated[bool, typer.Option("--force", help="Send even past the monthly cap.")] = False,
 ) -> None:
     """Ask Claude for your top habits and a practice exercise for each. Sends numbers only."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     with index.open_index(paths) as conn:
         payload = trends.gather(conn, settings)
     try:
@@ -840,7 +850,7 @@ def trends_command(
 @app.command()
 def calibrate() -> None:
     """Write the level-calibration noise and print how to set your monitors with it."""
-    paths, settings = config.get_paths(), config.load_settings()
+    paths, settings = _loaded()
     paths.ensure()
     typer.echo(f"Noise file: {monitoring.calibration_file(paths)}")
     typer.echo("")
@@ -852,7 +862,7 @@ def mcp() -> None:
     """Run the MCP server on stdio, for Claude Code or the Claude app."""
     from masterbench import mcp_server
 
-    mcp_server.serve(config.get_paths(), config.load_settings())
+    mcp_server.serve(*_loaded())
 
 
 VocalArg = Annotated[
@@ -1003,7 +1013,7 @@ def vocal_tune_mix(
     model: Annotated[str, typer.Option(help="Separation model.")] = stem_separation.DEFAULT_MODEL,
 ) -> None:
     """Tune the vocal inside a full mix: separate it, tune it, put it back. Preview quality."""
-    paths, app_settings = config.get_paths(), config.load_settings()
+    paths, app_settings = _loaded()
     try:
         if key is None:
             analyzed = pipeline.analyze(mix, paths, app_settings, genre, title)
@@ -1092,7 +1102,7 @@ def vocal_mix(
     intent: Annotated[str, typer.Option(help="What you are going for, for the notes.")] = "",
 ) -> None:
     """Mix a dry vocal into an instrumental and master it: rough to release candidate."""
-    paths, app_settings = config.get_paths(), config.load_settings()
+    paths, app_settings = _loaded()
     if (vocal is None or instrumental is None) and not from_stems:
         raise typer.BadParameter("give a vocal and an instrumental, or --from-stems TRACK")
     try:

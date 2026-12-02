@@ -36,6 +36,14 @@ export function apply(choice: ThemeChoice): void {
   document.documentElement.dataset.theme = resolve(choice, systemIsLight())
 }
 
+/**
+ * Keep the page in step with the system while the choice is to follow it, on whatever
+ * screen is open. Called once at start; returns how to stop.
+ */
+export function follow(): () => void {
+  return watchSystem(() => apply(stored()))
+}
+
 export function useTheme(): { choice: ThemeChoice; theme: Theme; choose: (c: ThemeChoice) => void } {
   const [choice, setChoice] = useState<ThemeChoice>(stored)
   const light = useSyncExternalStore(watchSystem, systemIsLight)
