@@ -750,8 +750,11 @@ Known gaps:
 
 - **`main` exists from 2026-11-30**, created at the head of the branch all earlier work was
   pushed to. Changes now reach it by pull request.
-- **GitHub still lists the old working branch as the default.** A session cannot change
-  repository settings; Robin changes it under Settings, General, Default branch.
+- **`main` is the default branch on GitHub.** Robin set it; a session cannot change
+  repository settings.
+- **The macOS job does not always get a runner.** When GitHub has none free, the job is
+  cancelled unrun and the whole run shows as failed, with the Linux jobs green (FO-8 under
+  "Broad scan").
 - **CI is `.github/workflows/ci.yml`:** two jobs on Ubuntu 24.04, the release this project
   was built on. "Python" installs ffmpeg, libsndfile, Rubber Band and the two free VST3
   packages the chain tests host (`zam-plugins`, `dragonfly-reverb-vst3`), then runs ruff,
@@ -821,6 +824,10 @@ measurement: true peak at or under the ceiling on this project's meter and on ff
 loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceiling after
 dither, the same master from the same input. The defects are in the layers around it.
 
+**Where it stands (2026-12-02):** batches 1 to 5 are fixed, 32 findings and half of one
+more (F42). Batches 6 to 9 and the items that need a decision are open, below. After batch
+5: 453 Python tests, 47 front-end tests, 104 browser checks.
+
 ### Fixed: batch 1, what leaves the machine
 
 - **F36** Stem file names went to Claude. A stem is named after its file, and the notes
@@ -839,60 +846,73 @@ dither, the same master from the same input. The defects are in the layers aroun
   except following a link to a page of the app.
 - **F12** The key order was documented wrongly; it is variable, Keychain, SDK profile.
 
+### Fixed: batch 2, runs that will not open or play
+
+- **F1** A run answered 500 on Master and Compare when its reference file was outside the
+  data folder, or the folder had moved. The reference is now found in the library by its
+  content, and a file the app will not serve is listed as `unavailable` instead of
+  failing the page.
+- **F50** One version that failed to load took the whole player down. The others now
+  play, and the one that failed is named (`player/engine.ts`, `state.failed`).
+- **F51** A `#`, `?` or `%` in a file name broke its audio URL. `file_url` escapes it.
+- **F61** Failed first loads were swallowed on eight call sites. Each screen now shows the
+  error, and the shell says when the server cannot be reached.
+- **F62** No error boundary. Each screen now has one, cleared on the next screen.
+
+### Fixed: batch 3, app flows that break
+
+- **F46** After "Separate this bounce" or "Make them" the screen looped. A job's result is
+  now acted on once (`useResult` in `web/src/api/jobs.ts`).
+- **F47, F48** Choosing another vocal snapped back, and Check pitch and Tune reset the
+  style, scale and advanced settings. The choices are held above the loaded vocal and
+  are what Tune sends.
+- **F52** A blind test with more than nine versions showed "undefined". There are 26
+  letters now, a test is not started with more versions than that, and a save that
+  failed can be tried again.
+- **F53** The Vocal Mix result was lost on leaving the screen. Earlier mixes are listed
+  with their files (`GET /api/vocal/mixes`, "Earlier" on the screen), and a job whose
+  stream drops is asked after once before it is called lost. A job in progress is still
+  known only to the screen that started it (G1, FO-9).
+- **F54** Reference suggestions are tied to the genre and file they were asked for.
+- **F55** The engine benchmark's versions reach the player.
+- **F57** "N of M preferred a master" counts only tests with a master in them.
+- **F58** Per-run state on Stems and Compare belongs to its run.
+
+### Fixed: batch 4, the index and where data lives
+
+- **F14** A first fill that failed left the index empty for good. The index is marked
+  filled only when the fill ran to the end; a file that cannot be read is left out and
+  named, and tried again a minute later. Every open also adds runs the index lacks and
+  drops runs whose folder is gone. Listing the folders costs 18.5 ms for 1,000 runs here.
+- **F24** A master whose index step failed was reported failed. It is kept and logged as
+  "saved but not yet indexed"; the next open reads it in.
+- **F15** Two first opens raced in `db.migrate`. Each migration takes the write lock and
+  looks again before it runs. Each JSON write also has a temp file of its own.
+- **F19** One test reached the real iCloud Drive. `config.icloud_drive()` is worked out
+  when asked. See item 6r below.
+- **F20** Synced-folder detection follows links, matches Dropbox, OneDrive and Google
+  Drive folders by how their names start, and takes Documents and Desktop as synced where
+  iCloud Drive exists. See item 6t below.
+- **F21** A title in any script gets a folder of its own. An accented title's folder name
+  changed with it: `Café` was `caf` and is now `café` (FO-15).
+
+### Fixed: batch 5, vocal engine
+
+- **F41** Lost pitch tracking inside a note keeps the note's correction; it used to drop
+  to zero there for 5 to 20 ms.
+- **F42, the planning half** A note left alone is not moved at all: the glide of the
+  note before it no longer trails into it. The other half is open, under "Not batched".
+- **F40** A vocal that points at a stem in place is refused once the file at that path
+  has been replaced, instead of loading with the earlier take's pitch track.
+- **F39** The vocal-level target comes from the chosen reference's own stems.
+- **F22** A key the analysis was unsure of (confidence under 0.5) is flagged
+  `key_uncertain` in the pitch report and beside bass notes called out of key.
+- **F45** A blind-test record has to cover every candidate exactly once, each with a
+  label.
+
 ### Open, by batch
 
 Severity in brackets. H is high, M medium, L low.
-
-**Batch 2, runs that will not open or play**
-- F1 [H] A run returns 500 on Master and Compare when its reference file is outside the
-  data folder, or after the data folder is moved or opened under another path
-  (`api/pages.py` `sources`, `api/context.py` `file_url`). Reproduced.
-- F50 [H] One version that fails to load takes the whole player down; removing a
-  reference in Library does that to every earlier run that used it (`player/engine.ts`).
-- F51 [H] A `#`, `?` or `%` in a file name breaks its audio URL (`file_url` is unencoded).
-- F61 [M] Failed first loads are swallowed on eight call sites: "Loading" for ever.
-- F62 [M] No error boundary: an exception during render leaves a blank page.
-
-**Batch 3, app flows that break**
-- F46 [H] After "Separate this bounce" or "Make them" finishes, the screen loops: hundreds
-  of requests a second (`Stems.tsx` `Separate`, `Release.tsx` `Versions`). Reproduced.
-- F47 [H] After a vocal is brought in, choosing another vocal snaps back (`Vocal.tsx`).
-- F48 [H] Check pitch and Tune reset style, scale and advanced settings, so the next Tune
-  uses defaults: the editor shows one scale, the file is tuned to another (`Vocal.tsx`
-  `Loaded` key).
-- F52 [H] A blind test with more than nine versions shows "undefined" and cannot be
-  saved; Compare with both previews has twelve (`player/levels.ts` `LETTERS`).
-- F53 [M] A job is known only to the component that started it; the Vocal Mix result, the
-  only list of the files for Logic, is lost on leaving the screen.
-- F54 [M] Reference suggestions outlive the genre and file they were made for.
-- F55 [M] The engine benchmark never puts its versions in the player.
-- F57 [L] "N of M preferred a master" counts tests with no master in them.
-- F58 [L] Per-run state survives a run change made through the address.
-
-**Batch 4, the index and where data lives**
-- F14 [H] If the first fill of a new index fails on one unreadable file, every later open
-  skips the fill and returns an empty index; the watch folder then re-analyzes everything
-  (`index.open_index`). Reproduced. This is the iCloud "another Mac" case.
-- F15 [M] Two simultaneous first opens race in `db.migrate`. Reproduced.
-- F19 [M] One test reaches the real iCloud Drive (`config.ICLOUD_DRIVE` is fixed at
-  import): on a Mac with iCloud on, `pytest` creates `MasterBench` there and that test
-  fails. See item 6r below.
-- F20 [L] Synced-folder detection matches five exact names; `~/Documents` under iCloud,
-  "Dropbox (Personal)" and symlinks are missed.
-- F21 [L] Titles with no Latin letters all become the project "untitled".
-- F24 [L] A run whose index step fails is reported failed although its files exist.
-
-**Batch 5, vocal engine**
-- F39 [M] The vocal-level target can come from another reference's stems: the newest set
-  in the genre's `.stems` is used whichever reference was chosen. Reproduced.
-- F40 [M] After stems are re-imported, the old vocal entry still loads with the previous
-  take's cached pitch. Reproduced.
-- F41 [M] Tracker dropouts inside a note are bridged for planning and then zeroed
-  (`tuning.plan`, last line): a 5 to 20 ms pitch blip mid-note.
-- F42 [L] A note set to "leave alone" still moves, by up to 35 cents, after a corrected
-  note in the same phrase. Reproduced.
-- F22 [L] A low-confidence key drives bass and vocal reports with no "uncertain" flag.
-- F45 [L] `blind.record` accepts records that break its own rule; one breaks Progress.
 
 **Batch 6, stems, versions, previews**
 - F25 [M] Alternate versions use the oldest stem set (`versions._pick_set`). Reproduced.
@@ -939,6 +959,12 @@ Severity in brackets. H is high, M medium, L low.
   optimizes). INV-11 and INV-13 are also untrue as written until F27 and F28 are fixed.
 
 **Not batched: each needs a decision or a measurement**
+- F42 [L], the other half. Inside a corrected phrase a note left alone gets no pitch
+  change, but the engine still passes over its samples. Putting the original samples back
+  means a splice inside sung audio. Measured on the legato fixture where the correction is
+  zero: Rubber Band's output correlates 0.81 with the input, WORLD's -0.33; an 8 ms
+  crossfade would dip about 0.4 dB with Rubber Band and nearly 5 dB at its middle with
+  WORLD. To be judged by ear (item 6h below); INV-15 says so.
 - F29 [L] The ceiling holds on a 4x meter and on ffmpeg's, but a finer interpolator reads
   up to 0.3 dB over under heavy limiting; the Phase 1 note above says under 0.1 dB. Raise
   the oversampling (slower) or correct the claim.
@@ -953,17 +979,48 @@ Severity in brackets. H is high, M medium, L low.
   Measure on the Mac first.
 - F13 was a doc line (`launchd/`), corrected in `HANDOFF.md`. F8 was retracted.
 
-### Follow-on items from batch 1
+### Follow-on items
+
+Noticed while fixing, outside the batch at hand. Each has one way forward: a decision is
+Robin's, "next audit" is a lead for the next audit that covers the file, "roadmap" is too
+large for one session.
 
 - FO-1 A reply that was billed but unusable (cut off, refused after output, invalid JSON)
   is not counted as spend. Decision: counting it changes INV-18's "a failed request
   stores nothing".
-- FO-2 Cost is priced by the requested model even when a fallback model served it.
+- FO-2 Cost is priced by the requested model even when a fallback model served it. Next
+  audit.
 - FO-3 A run keeps one set of notes, so a second question replaces the first answer and
-  asking the first again costs again.
+  asking the first again costs again. Next audit.
 - FO-4 `masterbench notes` and `vocal mix --notes` send without a preview unless
   `--payload` is used. Decision: should the command line ask first?
 - FO-5 `analyze/MixNotes.tsx` duplicates the preview-and-send code of `ui/AskClaude.tsx`.
+  Next audit.
+- FO-6 Paths stored in run files other than the reference's (outputs, previews, stems)
+  can go stale when the data folder moves, and `file_url` then raises. Next audit; ST5 is
+  the larger answer.
+- FO-7 A Compare version whose file is missing is still offered in the list. Next audit.
+- FO-8 GitHub's macOS runner is sometimes not available: the job is cancelled unrun and
+  the run shows as failed (three times by 2026-12-02, the push of batches 1 to 3 to `main`
+  among them). Decision: keep the job on every pull request, or run it on `main` and on
+  request only.
+- FO-9 Reloading the page mid-job loses sight of the job. Roadmap (G1).
+- FO-10 `mix_assistant.stored` repeats the file names `mix` writes. Next audit.
+- FO-11 `Compare.tsx` (`AddVersions`) and `Library.tsx` still act on a finished job with
+  an `if (done) handler()` effect, which depends on the handler keeping its identity.
+  Next audit.
+- FO-12 The browser checks never press "Separate this bounce" or "Make them", the two
+  flows that looped (F46). Roadmap (G5).
+- FO-13 A run file edited by hand after it was indexed is not read again until
+  `masterbench reindex`. Next audit.
+- FO-14 An index file left in a data folder that now counts as synced is not removed or
+  mentioned. Next audit.
+- FO-15 Accented titles get a new folder name (F21). Decision: accept it, since nothing
+  has been mastered on the Mac yet, or also look for the old name.
+- FO-16 F42's other half, above. Decision, after a listen.
+- FO-17 Listening items for batch 5. Done: added to item 6h below.
+- FO-18 The old app's Vocal tab was not checked against the `key_uncertain` flag and the
+  "replaced" error. Not to be done: that UI is frozen and due for removal.
 
 ### Ideas, not fixes
 
@@ -1026,7 +1083,11 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    session which engine won and it becomes the presets' default.
 6h. **Phase 8 on a real vocal, before trusting it:** `masterbench vocal report vocal.wav`
    and compare the notes it lists with what you hear; check the first and last consonant of
-   a tuned phrase for clicks; try a phrase with breathy or creaky notes.
+   a tuned phrase for clicks; try a phrase with breathy or creaky notes. Since batch 5 of
+   the broad scan: listen to consonants and breaths in the middle of a tuned phrase (the
+   correction now runs through them), and set one note to "leave alone" next to a tuned
+   one in a legato phrase, with each engine. Does the note left alone sound untouched? That
+   answer settles the open half of F42.
 6i. **Phase 9 by ear.** Bounce a dry lead and its instrumental from the same point and run
    `masterbench vocal mix vocal.wav beat.wav --genre hip-hop --title "Song"` (or the app's
    Vocal Mix screen). Listen to `lead_vocal.wav` alone first: is the de-esser too much, does the
@@ -1074,14 +1135,14 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    is left for the Mac: with iCloud Drive on, note whether a `MasterBench` folder exists
    there, run `uv run pytest`, and confirm that nothing was created or changed in iCloud
    Drive and that `tests/test_cli.py` passes.
+6s. **Re-bouncing over the same file name:** with `masterbench watch` running, bounce a
+   song into the Inbox, then bounce it again with Logic's "Replace". Does a second
+   analysis appear? On Linux an in-place overwrite is not noticed (F3 above).
 6t. **Where the index lives:** if your data folder is in iCloud Drive, in `~/Documents` or
    `~/Desktop` (which macOS syncs when "Desktop & Documents Folders" is on), in a Dropbox,
    OneDrive or Google Drive folder, or reached through a symlink into one, `masterbench
    init` should say the index is kept on this machine. If it does not, the SQLite file is
    being synced, which can damage it.
-6s. **Re-bouncing over the same file name:** with `masterbench watch` running, bounce a
-   song into the Inbox, then bounce it again with Logic's "Replace". Does a second
-   analysis appear? On Linux an in-place overwrite is not noticed (F3 above).
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

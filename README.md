@@ -57,6 +57,9 @@ uv run masterbench init --icloud
 
 `--home PATH` puts it anywhere else. With a synced folder the index stays on the Mac (in
 `~/Library/Application Support/MasterBench`) and is rebuilt from the files when missing.
+A folder counts as synced when it is in iCloud Drive, Dropbox, OneDrive or Google Drive,
+is a link into one of them, or is in Documents or Desktop on a Mac that has iCloud Drive;
+`init` says where it put the index.
 In Finder, set the MasterBench folder to "Keep Downloaded" so audio is always on disk.
 
 ## Use
@@ -294,7 +297,9 @@ See what the codecs and Spotify's normalization do to a master:
 uv run masterbench preview 20261124-185126-7f55cf
 ```
 
-Rebuild the index from the files on disk:
+The index keeps up with the files by itself: each time it is opened it adds runs it does
+not know and drops runs whose folder is gone. To read everything again from the files on
+disk, and be told of any file that could not be read:
 
 ```bash
 uv run masterbench reindex
@@ -355,6 +360,11 @@ Things to know about the app's state:
   browser, not in the data folder: another browser starts fresh.
 - A file you drop on the app is staged in `uploads/` in the data folder and removed when
   its job ends. The copy that is kept is the one in the track's project.
+- A job in progress is known to the screen that started it: reloading the page or leaving
+  the screen loses sight of it, though the job runs on and its result is saved. Vocal Mix
+  lists the mixes already made under "Earlier".
+- A version whose file is gone or outside the data folder is named as unavailable; the
+  other versions still play.
 
 ## Checks
 

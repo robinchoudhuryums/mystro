@@ -13,8 +13,9 @@ Plotly is the last step of 10f. Nothing in the new app has been heard, or seen i
 See section 7.
 
 **Broad scan (2026-12-01):** a whole-codebase audit found 64 issues, none critical, twelve
-high. The first batch (what leaves the machine) is fixed; the rest are listed with their
-batch plan in `NOTES.md` under "Broad scan". Read that before building on any screen.
+high. Batches 1 to 5 are fixed (what leaves the machine, runs that would not open, app
+flows, the index, the vocal engine); batches 6 to 9 are listed with their plan in
+`NOTES.md` under "Broad scan". Read that before building on any screen.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -237,7 +238,7 @@ Working versions are recorded in `NOTES.md` and pinned in `uv.lock`.
 | Pitch shifting | **pyworld** (WORLD vocoder) and/or **pyrubberband** + `brew install rubberband` (R3 engine, formant preservation) | Benchmark both on vocals; formant preservation is required. *[P0]* pyworld needs `setuptools<81` and pads its output; Rubber Band R3 is `rbargs={"--fine": "", "--formant": ""}`. |
 | Stem separation | **audio-separator** (`audio-separator[cpu]` on Apple Silicon; CoreML accel via onnxruntime) | Wraps the UVR models (MDX-Net, VR, Demucs, MDXC/Roformer). Benchmark a Roformer vocal model vs `htdemucs_ft`. The original facebookresearch/demucs repo is archived; the maintained fork is adefossez/demucs. Optional Apple-native alternative: `mlx-audio-separator`. *[P0]* Needs `audioread` declared explicitly. |
 | Codec previews | **ffmpeg** (Homebrew) | Ogg Vorbis (Spotify-like), AAC 256 (Apple-like), Opus. Check which encoders the Homebrew build includes; prefer `aac_at` when present. *[P10]* Checked on a macOS runner: Homebrew's `ffmpeg` has `aac_at` and `libopus` but no `libvorbis`; `ffmpeg-full` has all three, so the setup installs that one. |
-| Database | **SQLite** (stdlib `sqlite3`) with numbered SQL migration files | An index of projects, runs, analyses and blind tests. The JSON run manifests stay the source of truth; `masterbench reindex` rebuilds the DB from them. |
+| Database | **SQLite** (stdlib `sqlite3`) with numbered SQL migration files | An index of projects, runs, analyses and blind tests. The JSON run manifests stay the source of truth; the index fills itself from them when new, keeps level with the run folders on every open, and `masterbench reindex` rebuilds it whole. |
 | Watch folder | **watchdog** | FSEvents backend on macOS. |
 | MCP server | Official **MCP Python SDK** 2.x (`MCPServer`, formerly FastMCP) *[P0]* | stdio transport, for Claude Code and the Claude desktop app. Typed tool returns give structured output. |
 | UI | **FastAPI** + uvicorn serving a **React** front end (Vite, TypeScript) *[P10]* | Bind to `127.0.0.1` only; requests naming another host or origin are refused. Web Audio player, SVG charts, bundled fonts, no request off the machine. Node builds the front end. The first UI, **Gradio** (Blocks) with a custom `gr.HTML` player and pitch editor, is kept behind `masterbench ui --classic` until the new app has run on the Mac, then removed. |
@@ -354,7 +355,7 @@ tests/                 ✓ fixtures are generated per test session, never Robin'
 
 ### Data layout (outside the repo)
 
-The root is `$MASTERBENCH_HOME` when set, else the folder saved by `masterbench init --home PATH` (or `--icloud`), else `~/MasterBench`. When the root is in a synced folder, `masterbench.db` lives in the local state folder instead.
+The root is `$MASTERBENCH_HOME` when set, else the folder saved by `masterbench init --home PATH` (or `--icloud`), else `~/MasterBench`. When the root is in a synced folder (iCloud Drive, Dropbox, OneDrive, Google Drive, Documents or Desktop where iCloud Drive exists, or a link into one), `masterbench.db` lives in the local state folder instead.
 
 ```
 ~/MasterBench/
@@ -801,10 +802,15 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
   - Tested: 35 API tests, a command test for the switch and the fallback, and all five browser checks against the app as `masterbench ui` starts it (104 checks).
 - **Deliberately not done yet:** deleting `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js` and `scripts/check_vocal.js`, and dropping `gradio` and `plotly`. Robin asked for the new app to be the default, not for the old one to go, and the new one has not run on his Mac or in Safari; the old UI is the fallback if it does not. Do this once he has used it (NOTES.md 6k to 6p), then re-run `/setup-cycle`.
 
-**Broad scan and its fix batches — BATCH 1 DONE (2026-12-01); batches 2 to 9 open**
+**Broad scan and its fix batches — BATCHES 1 TO 5 DONE (2026-12-02); batches 6 to 9 open**
 - A three-stage scan of the whole codebase (four independent readers for the engine and the front end, the rest read directly, every finding re-checked against the code). The findings, their batch plan, the expansion ideas and the follow-on items are in `NOTES.md` under "Broad scan".
 - **Batch 1, what leaves the machine (F36, F2, F37, F4, F11, F7, F12):** stems go to Claude by role, not file name; every paid request is recorded under `spend/`; a send from the app must carry its preview's hash; Vocal Mix no longer sends in one step; the MCP `reference` is held to the allowed folders; requests the browser marks as cross-site are refused. 433 Python tests, 34 front-end tests, 104 browser checks.
-- **Open:** batches 2 to 9, and the Mac trial. Which comes first is Robin's call.
+- **Batch 2, runs that will not open or play (F1, F50, F51, F61, F62):** a run opens when its reference is outside the data folder or the folder moved; one version that fails to load no longer stops the player; audio URLs are escaped; failed loads are shown; each screen has an error boundary.
+- **Batch 3, app flows (F46, F47, F48, F52, F53, F54, F55, F57, F58):** the two screens that looped after a job are fixed (`useResult`); Vocal keeps the vocal, style and scale chosen; blind tests take up to 26 versions; earlier vocal mixes are listed (`GET /api/vocal/mixes`). 435 Python tests, 47 front-end tests, 104 browser checks.
+- **Batch 4, the index (F14, F15, F19, F20, F21, F24):** the index fills itself when new or emptied and keeps level with the run folders on every open; a master is not failed because the index was busy; migrations cannot collide; more synced folders are recognised; titles in any script get their own folder.
+- **Batch 5, the vocal engine (F41, F40, F39, F22, F45, half of F42):** no pitch blip where tracking drops inside a note; a note left alone is not moved; a replaced vocal file is refused; the level target comes from the chosen reference's stems; an unsure key is flagged; blind-test records are checked. 453 Python tests, 47 front-end tests, 104 browser checks. Not done: leaving a bypassed note's samples untouched inside a phrase, which needs a listen (`NOTES.md`, "Not batched").
+- **Open:** batches 6 to 9, the items in `NOTES.md` that need a decision (FO-1, FO-4, FO-8, FO-15, FO-16 among them), and the Mac trial. Which comes first is Robin's call.
+- **Roadmap candidates from the follow-on items:** a job indicator that survives a reload (G1, FO-9); the browser checks in CI, with the two flows they never press (G5, FO-12).
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.
