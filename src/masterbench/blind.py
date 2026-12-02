@@ -37,11 +37,22 @@ def record(
 ) -> BlindTest:
     """Store a finished test. candidates: [{"id", "label"}]; ranking: blind letters, best first;
     revealed: blind letter -> candidate id."""
-    ids = {c["id"] for c in candidates}
     if not (paths.projects / track_slug / "track.json").exists():
         raise LookupError(f"no track {track_slug}")
-    if sorted(ranking) != sorted(revealed) or set(revealed.values()) != ids or len(ids) < 2:
-        raise ValueError("ranking and revealed must cover every candidate exactly once")
+    named = all(c.get("id") and c.get("label") for c in candidates)
+    ids = [c["id"] for c in candidates] if named else []
+    complete = (
+        len(ids) >= 2
+        and len(set(ids)) == len(ids)
+        and len(revealed) == len(ids)
+        and sorted(revealed.values()) == sorted(ids)
+        and sorted(ranking) == sorted(revealed)
+    )
+    if not complete:
+        raise ValueError(
+            "a blind test needs two or more candidates, each with an id and a label, and a "
+            "ranking and a reveal that cover every one of them exactly once"
+        )
     test = BlindTest(
         projects.new_run_id(), track_slug, projects.now_iso(), candidates, ranking, revealed
     )

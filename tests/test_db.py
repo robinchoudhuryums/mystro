@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 import pytest
@@ -83,6 +84,68 @@ def test_failed_migration_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
         db.migrate(conn)
     assert "half" not in tables(conn)
     assert db.applied_versions(conn) == [m.version for m in good]
+
+
+def test_a_migration_is_split_where_sqlite_says_a_statement_ends() -> None:
+    script = (
+        "-- a note; with a semicolon\nCREATE TABLE a (x TEXT DEFAULT ';');\nCREATE TABLE b (y);\n"
+    )
+    assert db.statements(script) == [
+        "-- a note; with a semicolon\nCREATE TABLE a (x TEXT DEFAULT ';');",
+        "CREATE TABLE b (y);",
+    ]
+    assert db.statements("CREATE TABLE a (x); NOPE") == ["CREATE TABLE a (x);", "NOPE"]
+    assert [len(db.statements(m.sql)) for m in db.load_migrations()] == [
+        m.sql.count(";") for m in db.load_migrations()
+    ], "no migration has a semicolon inside a statement, so the counts agree"
+
+
+def open_together(path: Path, count: int) -> tuple[list[BaseException], list[int]]:
+    """Open and migrate one database from several threads at the same moment."""
+    start, errors, applied = threading.Barrier(count), [], []
+
+    def open_it() -> None:
+        try:
+            start.wait()
+            conn = db.connect(path)
+            applied.append(len(db.migrate(conn)))
+            conn.close()
+        except BaseException as exc:
+            errors.append(exc)
+
+    workers = [threading.Thread(target=open_it) for _ in range(count)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join()
+    return errors, applied
+
+
+def test_connections_opening_a_new_database_together_do_not_collide(tmp_path: Path) -> None:
+    errors, applied = open_together(tmp_path / "index.db", 6)
+    assert errors == []
+    assert sum(applied) == len(db.load_migrations()), "each migration was applied once"
+    conn = db.connect(tmp_path / "index.db")
+    assert tables(conn) == EXPECTED_TABLES
+
+
+def test_opening_waits_for_a_connection_that_is_opening_or_closing(tmp_path: Path) -> None:
+    """The switch to write-ahead mode is refused at once while another connection opens or
+    closes the file. It happened about once in forty tries here, and on the macOS runner."""
+    for attempt in range(60):
+        errors, _ = open_together(tmp_path / f"{attempt}.db", 12)
+        assert errors == [], f"round {attempt}"
+
+
+def test_a_lock_that_is_not_let_go_still_ends_the_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    holder = sqlite3.connect(tmp_path / "index.db", isolation_level=None)
+    holder.execute("PRAGMA locking_mode = EXCLUSIVE")
+    holder.execute("BEGIN EXCLUSIVE")
+    monkeypatch.setattr(db, "BUSY_TIMEOUT_S", 0.2)
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        db.connect(tmp_path / "index.db")
 
 
 def test_database_newer_than_code_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

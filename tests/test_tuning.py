@@ -170,7 +170,40 @@ def test_plan_follows_amount_humanize_and_retune_speed(vocal) -> None:
     assert fast[10] / target == pytest.approx(0.9, abs=0.08), "90% of the way after 50 ms"
     assert slow[40] / target == pytest.approx(0.9, abs=0.08), "90% of the way after 200 ms"
     assert abs(slow[10]) < abs(fast[10]) < abs(instant[10])
-    assert not correction()[~pitch.voiced].any(), "nothing is asked of unvoiced frames"
+    sung = np.zeros(len(pitch.voiced), dtype=bool)
+    for start, end in pitch_track.voiced_runs(pitch.voiced):
+        sung[start:end] = True
+    assert not correction()[~sung].any(), "nothing is asked of the frames between phrases"
+
+
+def test_lost_tracking_inside_a_note_does_not_drop_its_correction(vocal) -> None:
+    """A frame or three of lost pitch inside a note is bridged; the correction must be too."""
+    _, _, pitch, notes = vocal
+    sharp = notes[2]
+    f0 = pitch.f0_hz.copy()
+    f0[sharp.start + 70 : sharp.start + 73] = 0.0
+    dropped = PitchTrack(pitch.sample_rate, f0)
+    renoted = pitch_track.segment(dropped)
+    assert [(note.start, note.end) for note in renoted] == [(n.start, n.end) for n in notes]
+    planned = tuning.plan(dropped, renoted, replace(NATURAL, amount=1.0))
+    around = planned.correction[sharp.start + 60 : sharp.start + 85] * 100
+    assert np.median(around) == pytest.approx(-30.0, abs=1.0)
+    assert np.ptp(around) < 2.0, "no jump back to the sung pitch for the lost frames"
+
+
+def test_a_note_left_alone_in_a_phrase_is_not_moved_by_the_note_before_it() -> None:
+    """In a legato phrase the retune glide of one note used to trail into the next."""
+    audio, _ = fixtures.legato_vocal()
+    pitch = pitch_track.track(audio, SR)
+    notes = pitch_track.segment(pitch)
+    assert len(notes) == 4 and len(pitch_track.voiced_runs(pitch.voiced)) == 1, "one breath"
+    slow = replace(NATURAL, retune_ms=400, amount=1.0)
+    edits = {1: NoteEdit(target=57.0), 2: NoteEdit(bypass=True)}
+    planned = tuning.plan(pitch, notes, slow, edits)
+    assert np.abs(planned.correction[notes[1].frames]).max() > 0.3, "the note before is moved"
+    assert not planned.correction[notes[2].frames].any(), "the one left alone is not"
+    moved = tuning.plan(pitch, notes, slow, {1: NoteEdit(target=57.0)})
+    assert np.abs(moved.correction[notes[2].frames]).max() > 0.02, "as it was when not bypassed"
 
 
 def test_notes_can_be_left_alone_or_sent_elsewhere(vocal) -> None:

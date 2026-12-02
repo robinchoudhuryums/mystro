@@ -57,8 +57,9 @@ Startup assumptions:
   `~/MasterBench`.
 - **Settings:** loaded once per process by the command that starts it. Only the app swaps
   them after a save.
-- **Index:** opened per use. Every open runs migrations, and a brand-new database is
-  refilled from the files.
+- **Index:** opened per use. Every open runs migrations (each under a write lock), fills a
+  new or emptied database from the files, and otherwise adds the runs it lacks and drops
+  those whose folder is gone.
 - **Shared state:** the app has one `Context` on `app.state`, holding the job runner (one
   worker thread), the session id and the separator. The only module-level cache is
   `vocal.engines.rubberband_latency`.
@@ -204,8 +205,8 @@ Paste this into audit, plan and implement sessions.
   and the frozen Gradio `ui/` all call the same engine functions; `master.pipeline` is the
   hub (23 importers) and the only place a master is made.
 - **Files are the truth, the index is a copy.** Runs, reports, notes and blind tests are
-  JSON and WAV under the data root; SQLite is opened per use, migrated on open and rebuilt
-  from the files when new.
+  JSON and WAV under the data root; SQLite is opened per use, migrated on open, filled
+  from the files when new and brought level with the run folders on every open.
 - **Two boundaries.** Inward: the app binds to 127.0.0.1, `LocalOnly` refuses other hosts
   and origins, and the audio route serves only audio inside the data root. Outward:
   `notes/` is the only code that calls out, with measurements only, after a preview and a

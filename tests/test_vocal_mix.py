@@ -559,6 +559,20 @@ def test_target_comes_from_the_genre_a_number_or_the_reference(
     assert target == pytest.approx(theirs, abs=0.06) and -8 < theirs < 0
     assert wanted(genre="hip-hop") == (-2.0, "the default for hip-hop", theirs), "shown either way"
 
+    # A genre's references share one folder of stems. Another reference has none of its own.
+    other = library.add(
+        paths,
+        fixtures.write_wav(tmp_path / "other.wav", fixtures.reference_master()),
+        "hip-hop",
+        settings,
+    )
+    assert wanted(genre="hip-hop", reference=other.spec) == (
+        -2.0,
+        "the default for hip-hop",
+        None,
+    )
+    assert wanted(genre="hip-hop", reference=reference.spec)[2] == theirs
+
 
 def test_mixing_from_a_tracks_stems(paths: Paths, settings: Settings, tmp_path: Path) -> None:
     stems, _ = fixtures.song_stems()

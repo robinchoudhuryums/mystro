@@ -190,7 +190,7 @@ def analyze_audio(
     if role == "mix":
         flags += detectors.run(audio, info.sample_rate, limits)
         low = lowend.analyze(audio, info.sample_rate, music.key if music else None, limits)
-        flags += lowend.flags(low, limits)
+        flags += lowend.flags(low, limits, music.key_confidence if music else None)
     return AnalysisReport(
         source_path=str(source_path),
         role=role,

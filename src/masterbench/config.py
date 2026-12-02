@@ -23,8 +23,10 @@ REGIONS: dict[str, tuple[float, float]] = {"mud": (200.0, 500.0), "harsh": (2000
 
 DATA_ROOT_ENV = "MASTERBENCH_HOME"
 STATE_DIR_ENV = "MASTERBENCH_STATE"
-ICLOUD_DRIVE = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
-_SYNCED_FOLDERS = ("Mobile Documents", "CloudStorage", "Dropbox", "OneDrive", "Google Drive")
+# Folders a sync client owns. A client may add to its folder's name ("Dropbox (Personal)",
+# "OneDrive - Work"), so those are matched by how the name starts.
+_SYNCED_FOLDERS = ("Mobile Documents", "CloudStorage")
+_SYNCED_PREFIXES = ("Dropbox", "OneDrive", "Google Drive")
 DEFAULT_GENRES = ("hip-hop", "house", "electronic")
 
 # Named bands for frequency-balance deltas (Hz, low inclusive, high exclusive).
@@ -111,8 +113,15 @@ class Paths:
 
     @property
     def synced(self) -> bool:
-        """True when the data root sits inside a cloud-synced folder."""
-        return any(part in _SYNCED_FOLDERS for part in self.root.expanduser().absolute().parts)
+        """True when the data root sits inside a cloud-synced folder, by its own path or by
+        where a symlink on the way to it leads.
+
+        This errs toward yes. A wrong yes only keeps the index in the state folder, where it
+        is rebuilt from the files; a wrong no puts a live SQLite file where a sync client
+        copies it mid-write.
+        """
+        root = self.root.expanduser().absolute()
+        return any(_in_synced_folder(path) for path in {root, root.resolve()})
 
     @property
     def db(self) -> Path:
@@ -161,6 +170,22 @@ class Paths:
         for genre in DEFAULT_GENRES:
             (self.inbox / genre).mkdir(exist_ok=True)
             (self.references / genre).mkdir(exist_ok=True)
+
+
+def icloud_drive() -> Path:
+    """Where iCloud Drive is on a Mac, set up or not. Worked out when asked, from the home
+    folder as it is then: a test that redirects HOME must never be handed the real one."""
+    return Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+
+
+def _in_synced_folder(path: Path) -> bool:
+    if any(part in _SYNCED_FOLDERS or part.startswith(_SYNCED_PREFIXES) for part in path.parts):
+        return True
+    # With iCloud Drive on, macOS can sync Desktop and Documents too, and their paths do
+    # not say so. Where iCloud Drive exists, both are taken to be synced.
+    home = Path.home()
+    own = any(path.is_relative_to(home / name) for name in ("Documents", "Desktop"))
+    return own and icloud_drive().is_dir()
 
 
 def state_dir() -> Path:

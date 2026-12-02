@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from masterbench import db
+from masterbench import config, db
 from masterbench.cli import app
 
 runner = CliRunner()
@@ -131,9 +131,15 @@ def test_init_home_is_remembered_and_a_new_index_fills_itself(
         database.unlink()
     again = runner.invoke(app, ["init"])
     assert "1 runs indexed" in again.stdout, "a missing index is rebuilt from the files"
-    assert runner.invoke(app, ["init", "--icloud"]).exit_code == 1, (
-        "no iCloud Drive in the test home"
+    refused = runner.invoke(app, ["init", "--icloud"])
+    assert refused.exit_code == 1 and str(Path.home()) in refused.output, (
+        "no iCloud Drive in the test home, which is the only home it looks in"
     )
+    config.icloud_drive().mkdir(parents=True)
+    moved = runner.invoke(app, ["init", "--icloud"])
+    assert moved.exit_code == 0 and (config.icloud_drive() / "MasterBench" / "Inbox").is_dir()
+    assert config.data_root() == config.icloud_drive() / "MasterBench"
+    assert config.data_root().is_relative_to(tmp_path), "and it is inside the test's own folders"
 
 
 def test_stems_from_the_command_line(data_root: Path, tmp_path: Path, fx: dict[str, Path]) -> None:

@@ -6,6 +6,7 @@ import json
 import re
 import secrets
 import shutil
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from importlib import metadata
@@ -33,7 +34,10 @@ def title_from_filename(path: Path) -> str:
 
 
 def slugify(text: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    """A folder name for a title: its letters and digits in any script, lower case, hyphens
+    between. Only a title with neither becomes "untitled"."""
+    folded = unicodedata.normalize("NFC", text).casefold()
+    slug = re.sub(r"[\W_]+", "-", folded).strip("-")
     return slug or "untitled"
 
 
@@ -124,10 +128,15 @@ def open_project(
 
 
 def write_json(path: Path, data: Any) -> None:
+    """Write a JSON file whole or not at all. Each write has a temp file of its own: the app
+    and the watch folder can both be writing the same track.json."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    tmp = path.with_suffix(f"{path.suffix}.{secrets.token_hex(4)}.tmp")
+    try:
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def write_run(run_dir: Path, manifest: RunManifest, reports: dict[str, AnalysisReport]) -> None:

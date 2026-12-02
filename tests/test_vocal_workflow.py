@@ -161,6 +161,34 @@ def test_vocal_stem_of_a_track_is_used_in_place(paths: Paths, tmp_path: Path) ->
         workflow.from_stems(paths, "nope")
 
 
+def test_a_stem_that_was_replaced_is_not_taken_for_the_take_it_replaced(
+    paths: Paths, tmp_path: Path
+) -> None:
+    """A vocal from a stem points at the stem in place. Its pitch track and tuned files
+    belong to the take they were made from, not to whatever is at that path now."""
+    stems, _ = fixtures.song_stems()
+    names = {"drums": "Drums", "bass": "808 Bass", "other": "Pads", "vocals": "Lead Vox"}
+    for role, audio in stems.items():
+        fixtures.write_wav(tmp_path / "stems" / f"{names[role]}.wav", audio)
+    stem_workflow.import_logic_stems(paths, tmp_path / "stems", "Night Drive")
+    source = workflow.from_stems(paths, "night-drive")
+    workflow.pitch_of(source)
+    first_take = source.path.read_bytes()
+    assert workflow.load_source(paths, source.id) == source
+
+    fixtures.write_wav(source.path, stems["vocals"][::-1].copy())
+    with pytest.raises(VocalError, match="has been replaced since it was brought in"):
+        workflow.load_source(paths, source.id)
+    assert workflow.list_sources(paths) == [], "the old entry is not offered"
+    again = workflow.from_stems(paths, "night-drive")
+    assert again.id != source.id and again.sha256 == audio_io.file_sha256(source.path)
+    assert not (again.folder / "pitch.npy").exists(), "the new take starts with no pitch track"
+    assert [found.id for found in workflow.list_sources(paths)] == [again.id]
+
+    source.path.write_bytes(first_take)
+    assert workflow.load_source(paths, source.id) == source, "the same audio is the same vocal"
+
+
 def test_full_mix_path_swaps_the_vocal_and_calls_it_a_preview(
     paths: Paths, settings: Settings, tmp_path: Path
 ) -> None:
