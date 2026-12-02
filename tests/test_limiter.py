@@ -75,3 +75,13 @@ def test_finalize_without_a_target_only_limits(loop) -> None:
     result = limiter.finalize(audio * 10 ** (10 / 20), sr, None, -1.0)
     assert result.gain_db == 0.0 and result.iterations == 1
     assert tp_db(result.audio) <= -1.0 + 1e-6
+
+
+def test_finalize_without_a_target_still_refuses_to_crush(loop) -> None:
+    audio, sr = loop
+    hot = audio * 10 ** (20 / 20)
+    assert limiter.true_peak_limit(hot, sr, -1.0).max_reduction_db > 9, "well past the cap"
+    result = limiter.finalize(hot, sr, None, -1.0)
+    assert result.max_reduction_db <= limiter.MAX_REDUCTION_DB + 0.5
+    assert result.gain_db < -3, "turned down first, by what the cap would not allow"
+    assert tp_db(result.audio) <= -1.0 + 1e-6

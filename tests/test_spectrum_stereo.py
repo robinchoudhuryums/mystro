@@ -8,6 +8,7 @@ from scipy import signal
 
 from masterbench import audio_io, fixtures
 from masterbench.analysis import compare, loudness, spectrum, stereo
+from masterbench.analysis.report import against_reference, analyze_file
 from masterbench.config import BANDS, Settings, Thresholds
 
 SR = fixtures.SR
@@ -44,6 +45,28 @@ def test_band_levels_ignore_overall_gain() -> None:
     assert spectrum.band_deltas(quiet, bands_of(noise)) == pytest.approx(
         dict.fromkeys(BANDS, 0), abs=0.03
     )
+
+
+def test_a_mono_file_reads_like_the_same_sound_on_two_channels(
+    tmp_path: Path, settings: Settings
+) -> None:
+    mono = fixtures.pink_noise(10.0)[:, :1]
+    twin = np.repeat(mono, 2, axis=1)
+    assert loudness.integrated(twin, SR) - loudness.integrated(mono, SR) == pytest.approx(
+        3.01, abs=0.01
+    ), "loudness counts the second channel, which is why the bands have to allow for it"
+    assert bands_of(mono) == pytest.approx(bands_of(twin), abs=0.02)
+
+    mix = analyze_file(fixtures.write_wav(tmp_path / "mono.wav", mono), "mix", settings)
+    reference = analyze_file(fixtures.write_wav(tmp_path / "twin.wav", twin), "reference", settings)
+    assert mix.info.channels == 1 and reference.info.channels == 2
+    assert mix.spectrum is not None and reference.spectrum is not None
+    assert mix.spectrum.level_db == pytest.approx(reference.spectrum.level_db, abs=0.02)
+    assert mix.regions == pytest.approx(reference.regions, abs=0.02)
+    compared = against_reference(mix, reference, settings)
+    assert compared.band_deltas == pytest.approx(dict.fromkeys(BANDS, 0.0), abs=0.02)
+    raised = {f.code for f in compared.flags} - {f.code for f in mix.flags}
+    assert raised == set(), "the same sound is not over or under itself"
 
 
 def test_band_deltas_show_an_eq_move() -> None:

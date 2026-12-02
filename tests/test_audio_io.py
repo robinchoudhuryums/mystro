@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -34,6 +35,50 @@ def test_lossy_files_load_and_are_marked(
     assert info.lossy and info.bit_depth is None and info.channels == 2
     assert abs(info.duration_s - sf.info(fx["loop"]).duration) < 0.1
     assert np.abs(audio).max() > 0.1
+
+
+@pytest.mark.parametrize("extension", [".mp3", ".m4a"])
+def test_lossy_audio_is_known_by_what_is_inside_not_by_its_name(
+    fx: dict[str, Path], tmp_path: Path, extension: str
+) -> None:
+    lossy = encode(fx["loop"], tmp_path / f"loop{extension}")
+    renamed = tmp_path / "loop.wav"
+    shutil.copy(lossy, renamed)
+    audio, info = audio_io.load(renamed)
+    assert info.lossy and info.bit_depth is None and info.format != "WAV"
+    assert len(audio) == len(audio_io.load(lossy)[0])
+
+
+@pytest.mark.parametrize(
+    ("extension", "subtype"),
+    [(".wav", "PCM_24"), (".wav", "FLOAT"), (".aiff", "PCM_24"), (".flac", "PCM_24")],
+)
+@pytest.mark.parametrize("kept", [0.5, 0.999])
+def test_a_file_cut_short_is_refused(
+    tmp_path: Path, extension: str, subtype: str, kept: float
+) -> None:
+    audio = np.random.default_rng(0).uniform(-0.5, 0.5, (44100, 2))
+    whole = tmp_path / f"whole{extension}"
+    sf.write(whole, audio, 44100, subtype=subtype)
+    assert len(audio_io.load(whole)[0]) == len(audio)
+    data = whole.read_bytes()
+    cut = tmp_path / f"cut{extension}"
+    cut.write_bytes(data[: int(len(data) * kept)])
+    with pytest.raises(audio_io.AudioError, match="cut.* is incomplete"):
+        audio_io.load(cut)
+
+
+def test_a_wav_of_unknown_length_still_loads(fx: dict[str, Path], tmp_path: Path) -> None:
+    # Written to a pipe, ffmpeg cannot go back and fill the sizes in, and leaves them open.
+    piped = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", str(fx["loop"]), "-f", "wav", "-"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    assert piped[4:8] == b"\xff\xff\xff\xff"
+    path = tmp_path / "piped.wav"
+    path.write_bytes(piped)
+    assert len(audio_io.load(path)[0]) == sf.info(fx["loop"]).frames
 
 
 def test_missing_and_unreadable_files_raise(tmp_path: Path) -> None:

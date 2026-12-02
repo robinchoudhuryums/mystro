@@ -17,16 +17,27 @@ _SEGMENT = 32768
 
 @dataclass(frozen=True)
 class CrossSpectra:
-    """Welch auto- and cross-spectra of the left and right channels."""
+    """Welch auto- and cross-spectra of the left and right channels.
+
+    A mono file's one channel stands in both places, and `channels` says so.
+    """
 
     freqs: np.ndarray
     left: np.ndarray
     right: np.ndarray
     cross: np.ndarray
+    channels: int = 2
 
     @property
     def power(self) -> np.ndarray:
-        return (self.left + self.right) / 2
+        """Half the power that loudness adds up, per frequency.
+
+        Loudness sums the channels, so a mono file's one channel counts once where the same
+        sound on two channels counts twice. Taking half of that sum either way keeps a level
+        relative to loudness the same for a mono file as for a stereo one.
+        """
+        total = self.left if self.channels == 1 else self.left + self.right
+        return total / 2
 
     def band(self, low_hz: float, high_hz: float) -> np.ndarray:
         return (self.freqs >= low_hz) & (self.freqs < high_hz)
@@ -45,7 +56,7 @@ def cross_spectra(audio: np.ndarray, sample_rate: int) -> CrossSpectra:
     segment = min(_SEGMENT, len(audio))
     freqs, pxx = signal.welch(left, sample_rate, nperseg=segment)
     if audio.shape[1] == 1:
-        return CrossSpectra(freqs, pxx, pxx, pxx.astype(complex))
+        return CrossSpectra(freqs, pxx, pxx, pxx.astype(complex), channels=1)
     _, pyy = signal.welch(right, sample_rate, nperseg=segment)
     _, pxy = signal.csd(left, right, sample_rate, nperseg=segment)
     return CrossSpectra(freqs, pxx, pyy, pxy)

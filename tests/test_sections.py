@@ -107,6 +107,50 @@ def test_hand_set_sections_are_used_as_given() -> None:
     assert Sections.from_dict(asdict(found)) == found
 
 
+def test_a_marker_that_no_longer_fits_is_dropped_and_the_rest_keep_their_labels() -> None:
+    song, truth = fixtures.arranged_song()
+    starts = [t.start_s for t in truth]
+    whole = sections.build(song, SR, starts, KINDS, source="manual")
+    assert whole.dropped == [] and sections.marker_flags(whole) == []
+
+    # A bounce with the outro cut off: its marker is past the end.
+    trimmed = song[: int((starts[-1] - 1.0) * SR)]
+    found = sections.build(trimmed, SR, starts, KINDS, source="manual")
+    assert found.source == "manual" and [i.kind for i in found.items] == KINDS[:-1]
+    assert [i.start_s for i in found.items] == [round(s, 2) for s in starts[:-1]]
+    assert found.dropped == [{"kind": "outro", "start_s": round(starts[-1], 2)}]
+    (flag,) = sections.marker_flags(found)
+    assert flag.code == "section_markers_dropped" and flag.severity == "warn"
+    assert "1 of your section markers does not fit" in flag.message
+    assert "(outro at 1:01)" in flag.message
+    assert Sections.from_dict(asdict(found)) == found
+
+    # A first marker a few hundredths in is the start, not a second section.
+    near = sections.build(song, SR, [0.03, *starts[1:]], KINDS, source="manual")
+    assert [i.kind for i in near.items] == KINDS and near.items[0].start_s == 0.0
+    assert near.dropped == []
+
+
+def test_markers_are_fitted_to_the_audio_they_are_laid_over() -> None:
+    fit = sections.fit_markers
+    assert fit([5.0], ["hook"], 60.0) == ([0.0, 5.0], ["intro", "hook"], [])
+    # Lined up with a bounce that starts later in the song: the verse is what it opens on.
+    assert fit([-8.0, -1.1, 12.6], ["intro", "verse", "hook"], 60.0) == (
+        [0.0, 12.6],
+        ["verse", "hook"],
+        [{"kind": "intro", "start_s": -8.0}],
+    )
+    assert fit([0.0, 30.0, 60.0, 75.0], ["verse", "hook", "bridge", "outro"], 60.0) == (
+        [0.0, 30.0],
+        ["verse", "hook"],
+        [{"kind": "bridge", "start_s": 60.0}, {"kind": "outro", "start_s": 75.0}],
+    )
+    early = Sections("manual", [], 0.0, 0.0, 0.0, None, [{"kind": "intro", "start_s": -8.0}])
+    assert "(intro, before the start)" in sections.marker_flags(early)[0].message
+    with pytest.raises(ValueError):
+        fit([0.0, 5.0], ["verse"], 60.0)
+
+
 def test_markers_follow_a_bounce_that_starts_earlier_or_later() -> None:
     song, _ = fixtures.arranged_song()
     saved = list(sections.envelope(song, SR))

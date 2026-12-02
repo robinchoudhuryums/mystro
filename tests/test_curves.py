@@ -194,6 +194,28 @@ def test_mastering_to_the_curve(
     assert rows[0] == 4 * 7, "mix and master of both runs"
 
 
+def test_curve_mode_compares_with_the_reference_that_was_named(
+    house: target_curve.TargetCurve, paths: Paths, settings: Settings, tmp_path: Path
+) -> None:
+    mix = fixtures.write_wav(tmp_path / "Flat Track.wav", fixtures.pink_noise(20.0, seed=3))
+
+    def master(reference: str) -> pipeline.RunResult:
+        options = MasterOptions.from_settings(settings, reference, mode="curve", genre="house")
+        return pipeline.master(mix, options, paths, settings)
+
+    default = library.get(paths, "house", "default")
+    other = next(r for r in library.list_references(paths, "house") if not r.is_default)
+    unnamed, named = master("house/default"), master(other.spec)
+    assert unnamed.manifest.settings["reference"]["spec"] == default.spec
+    assert named.manifest.settings["reference"]["spec"] == other.spec
+    assert named.reports["reference"].sha256 == other.report.sha256
+    assert named.reports["mix"].band_deltas != unnamed.reports["mix"].band_deltas
+    # The reference is only what the result is compared with; the curve makes the master.
+    assert named.output("master_24").read_bytes() == unnamed.output("master_24").read_bytes()
+    with pytest.raises(library.ReferenceError, match="no reference 'nope' in genre 'house'"):
+        master("house/nope")
+
+
 def test_curve_mode_errors_and_the_curve_judging_other_runs(
     house: target_curve.TargetCurve, paths: Paths, settings: Settings, tmp_path: Path, fx
 ) -> None:

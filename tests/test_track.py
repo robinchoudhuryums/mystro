@@ -86,6 +86,23 @@ def test_markers_move_with_a_re_bounce_that_starts_later(
     )
 
 
+def test_a_re_bounce_without_its_outro_keeps_the_other_hand_set_labels(
+    song_run: RunResult, paths: Paths, settings: Settings, tmp_path: Path
+) -> None:
+    track_tools.set_sections(song_run, MARKERS)
+    song, _ = fixtures.arranged_song()
+    rebounce = fixtures.write_wav(tmp_path / "Night Drive v2.wav", song[: 60 * SR])
+    mix = pipeline.analyze(rebounce, paths, settings).reports["mix"]
+    assert mix.sections is not None and mix.sections.source == "manual"
+    assert [i.kind for i in mix.sections.items] == KINDS[:-1], "as set, not guessed again"
+    assert mix.sections.dropped == [{"kind": "outro", "start_s": 61.7}]
+    flag = next(f for f in mix.flags if f.code == "section_markers_dropped")
+    assert "outro at 1:01" in flag.message
+
+    whole = pipeline.analyze(song_run.mix_path, paths, settings, title="Night Drive")
+    assert "section_markers_dropped" not in {f.code for f in whole.reports["mix"].flags}
+
+
 def test_a_hand_set_key_wins_over_detection(
     song_run: RunResult, paths: Paths, settings: Settings
 ) -> None:

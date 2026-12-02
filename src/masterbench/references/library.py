@@ -34,6 +34,15 @@ def auto_genre(spec: str) -> str | None:
     return genre
 
 
+def names_one(spec: str) -> bool:
+    """Whether a spec names one reference, a file or 'genre/name', and not a choice or nothing."""
+    if not spec.strip():
+        return False
+    if Path(spec).expanduser().is_file():
+        return True
+    return normalize(spec.rpartition("/")[2]) not in RESERVED
+
+
 def default_spec(settings: Settings, genre: str | None) -> str:
     """The reference to use when none was named: the genre's default, or its closest."""
     if settings.default_reference not in RESERVED:

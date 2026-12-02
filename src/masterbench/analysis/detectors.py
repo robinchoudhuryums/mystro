@@ -226,9 +226,9 @@ def phase_events(audio: np.ndarray, sample_rate: int, limits: Thresholds) -> lis
     if audio.shape[1] < 2:
         return []
     window, hop = 2 * sample_rate, sample_rate // 2
-    starts = np.arange(0, max(len(audio) - window, 0) + 1, hop)
-    if len(starts) == 0:
+    if len(audio) < window:
         return []
+    starts = np.arange(0, len(audio) - window + 1, hop)
     left, right = audio[:, 0], audio[:, 1]
     sums = [np.concatenate([[0.0], np.cumsum(x)]) for x in (left * right, left**2, right**2)]
     cross, ll, rr = ((c[starts + window] - c[starts]) for c in sums)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import librosa
@@ -30,6 +30,8 @@ _HARMONY_WEIGHT = 0.25
 _SNAP_REACH_S = 2.5
 _HOOK_WITHIN_LU = 1.5
 _EDGE_QUIETER_LU = 2.0
+# A marker this close to the start marks the start.
+_AT_START_S = 0.05
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class Sections:
     loudest_end_s: float
     loudest_lufs: float
     contrast_lu: float | None
+    # Hand-set markers that do not fit this audio, each as its kind and where it would start.
+    dropped: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Sections:
@@ -272,6 +276,56 @@ def _labels(kinds: list[str]) -> list[str]:
     return labels
 
 
+def fit_markers(
+    starts: list[float], kinds: list[str], duration_s: float
+) -> tuple[list[float], list[str], list[dict[str, Any]]]:
+    """Markers as the sections of audio this long, and the markers that have no place in it.
+
+    A marker at or before the start names what the audio opens with; when several land
+    there, as on a bounce that begins later than the one they were set on, the last of them
+    is what is playing. A marker at or past the end has nothing to name. Whatever plays
+    before the first marker is the intro. Times may be negative: a marker moved to before
+    the start by lining the bounces up.
+    """
+    placed: dict[float, tuple[float, str]] = {}
+    dropped: list[dict[str, Any]] = []
+
+    def drop(start: float, kind: str) -> None:
+        dropped.append({"kind": kind, "start_s": round(start, 2)})
+
+    for start, kind in sorted(zip(starts, kinds, strict=True), key=lambda marker: marker[0]):
+        at = 0.0 if start <= _AT_START_S else round(start, 2)
+        if at >= duration_s:
+            drop(start, kind)
+            continue
+        if at in placed:
+            drop(*placed[at])
+        placed[at] = (start, kind)
+    fitted = {at: kind for at, (_, kind) in placed.items()}
+    if 0.0 not in fitted:
+        fitted = {0.0: "intro", **fitted}
+    return list(fitted), list(fitted.values()), dropped
+
+
+def marker_flags(found: Sections) -> list[Flag]:
+    """Say so when hand-set markers were left out, so the labels shown are known to be partial."""
+    if not found.dropped:
+        return []
+    count = len(found.dropped)
+    names = ", ".join(
+        f"{m['kind']} at {int(m['start_s'] // 60)}:{int(m['start_s'] % 60):02d}"
+        if m["start_s"] > _AT_START_S
+        else f"{m['kind']}, before the start"
+        for m in found.dropped
+    )
+    message = (
+        f"{count} of your section markers {'does' if count == 1 else 'do'} not fit this bounce "
+        f"and {'was' if count == 1 else 'were'} left out ({names}). The other sections keep "
+        "your labels. Set the sections again if the song changed."
+    )
+    return [Flag("section_markers_dropped", "warn", message, float(count))]
+
+
 def build(
     audio: np.ndarray,
     sample_rate: int,
@@ -281,14 +335,22 @@ def build(
     env: np.ndarray | None = None,
     features: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> Sections:
-    """Measure the sections that begin at the given times. Kinds are guessed when not given."""
+    """Measure the sections that begin at the given times.
+
+    Kinds are guessed when not given. When they are given, one for each start, the two are
+    markers: each that fits keeps its kind, and the rest are listed as dropped.
+    """
     duration = len(audio) / sample_rate
     env = envelope(audio, sample_rate) if env is None else env
-    starts = sorted({0.0, *[round(s, 2) for s in starts if 0 < s < duration]})
+    dropped: list[dict[str, Any]] = []
+    if kinds is None:
+        starts = sorted({0.0, *[round(s, 2) for s in starts if 0 < s < duration]})
+    else:
+        starts, kinds, dropped = fit_markers(starts, kinds, duration)
     ends = [*starts[1:], round(duration, 2)]
     levels = [_level(env, a, b) for a, b in zip(starts, ends, strict=True)]
     lengths = [b - a for a, b in zip(starts, ends, strict=True)]
-    if kinds is None or len(kinds) != len(starts):
+    if kinds is None:
         times, feats = features or _features(audio, sample_rate)
         centroids = [_centroid(times, feats, a, b) for a, b in zip(starts, ends, strict=True)]
         kinds = _kinds(levels, lengths, centroids)
@@ -311,7 +373,13 @@ def build(
     contrast = round(float(np.mean(hooks) - np.mean(verses)), 2) if hooks and verses else None
     window = loudest_window(env, duration)
     return Sections(
-        source, items, round(window[0], 2), round(window[1], 2), round(window[2], 2), contrast
+        source,
+        items,
+        round(window[0], 2),
+        round(window[1], 2),
+        round(window[2], 2),
+        contrast,
+        dropped,
     )
 
 

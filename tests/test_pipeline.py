@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 import soundfile as sf
 
-from masterbench import audio_io, fixtures, index
+from masterbench import audio_io, fixtures, index, summary
 from masterbench.analysis import loudness
 from masterbench.config import Paths, Settings
-from masterbench.master import pipeline
+from masterbench.master import limiter, matchering_engine, pipeline
 from masterbench.master.matchering_engine import MasteringError
 from masterbench.master.pipeline import MasterOptions
 from masterbench.references.library import Reference
@@ -133,14 +133,45 @@ def test_louder_target_is_reported_honestly(
 
 
 def test_reference_loudness_can_be_kept(
+    paths: Paths,
+    settings: Settings,
+    reference: Reference,
+    fx: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    match = matchering_engine.match
+    # This loop matched to this reference needs more limiting than is allowed (the test
+    # below), so the match is taken down a little here to see the plain case.
+    monkeypatch.setattr(matchering_engine, "match", lambda *args: match(*args) * 10 ** (-3 / 20))
+    result = pipeline.master(
+        fx["loop"], MasterOptions("hip-hop/default", None, -1.0), paths, settings
+    )
+    assert result.manifest.stats["gain_db"] == 0.0
+    assert 0 < result.manifest.stats["max_reduction_db"] <= limiter.MAX_REDUCTION_DB
+    master = result.reports["master"]
+    assert master.loudness.true_peak_dbtp <= -1.0 and master.loudness.lufs_i > -13.0
+    assert "loudness_held_back" not in {f.code for f in master.flags}
+    # The run had no target, so the release checklist has none to hold it to.
+    passed, text = summary.release_checklist(result, -14.0, -1.0)[0]
+    assert passed and "as matched (no target)" in text
+
+
+def test_keeping_the_reference_loudness_stops_at_the_limiting_cap(
     paths: Paths, settings: Settings, reference: Reference, fx: dict[str, Path]
 ) -> None:
     result = pipeline.master(
         fx["loop"], MasterOptions("hip-hop/default", None, -1.0), paths, settings
     )
-    assert result.manifest.stats["gain_db"] == 0.0
-    assert result.reports["master"].loudness.true_peak_dbtp <= -1.0
-    assert result.reports["master"].loudness.lufs_i > -12.0
+    stats = result.manifest.stats
+    assert stats["max_reduction_db"] <= limiter.MAX_REDUCTION_DB + 0.5
+    assert stats["gain_db"] < -1, "turned down by what the cap would not allow"
+    master = result.reports["master"]
+    assert master.loudness.true_peak_dbtp <= -1.0
+    flags = {f.code: f for f in master.flags}
+    assert flags["loudness_held_back"].value == pytest.approx(stats["gain_db"], abs=0.01)
+    assert f"turned down {-stats['gain_db']:.1f} dB" in flags["loudness_held_back"].message
+    passed, text = summary.release_checklist(result, -14.0, -1.0)[0]
+    assert not passed and "turned down to stay within the limiting cap (no target)" in text
 
 
 def test_engine_errors_are_clear(

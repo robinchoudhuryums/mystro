@@ -4,10 +4,16 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from masterbench import audio_io, fixtures, validate
+from masterbench.analysis import detectors
 from masterbench.analysis.report import analyze_file
-from masterbench.config import Settings
+from masterbench.audio_io import AudioError
+from masterbench.config import Paths, Settings
+from masterbench.master import pipeline
+from masterbench.master.pipeline import MasterOptions
+from masterbench.references.library import Reference
 
 
 def codes(path: Path, settings: Settings) -> set[str]:
@@ -46,6 +52,28 @@ def test_lossy_target_and_mono_are_called_out(
     )
     found = codes(mp3, settings)
     assert {"lossy_target", "mono"} <= found
+
+
+def test_a_file_too_short_or_too_quiet_to_measure_is_refused(
+    tmp_path: Path, paths: Paths, settings: Settings, reference: Reference
+) -> None:
+    sr = fixtures.SR
+    short = audio_io.save_wav(tmp_path / "short.wav", fixtures.pink_noise(1.5), sr)
+    silent = audio_io.save_wav(tmp_path / "silent.wav", np.zeros((10 * sr, 2)), sr)
+    for role in ("mix", "reference"):
+        with pytest.raises(AudioError, match="is 1.5 s long; at least 3 s is needed"):
+            analyze_file(short, role, settings)
+        with pytest.raises(AudioError, match="the file is silent"):
+            analyze_file(silent, role, settings)
+    with pytest.raises(AudioError, match="at least 3 s"):
+        pipeline.analyze(short, paths, settings)
+    with pytest.raises(AudioError, match="the file is silent"):
+        pipeline.master(silent, MasterOptions("hip-hop/default", -14.0, -1.0), paths, settings)
+
+    enough = audio_io.save_wav(tmp_path / "enough.wav", fixtures.pink_noise(3.0), sr)
+    assert analyze_file(enough, "mix", settings).loudness.lufs_i > -30
+    # A detector handed less than its own window finds nothing; it used to index past the end.
+    assert detectors.phase_events(fixtures.pink_noise(1.5), sr, settings.thresholds) == []
 
 
 def test_dc_offset_and_edge_silence(tmp_path: Path, settings: Settings) -> None:

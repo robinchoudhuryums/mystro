@@ -1152,6 +1152,18 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    "stems versus bounce" should be far under -25 dB. Do the same for a vocal-mix master;
    its a cappella is the processed vocal. (d) With two stem sets on a track, Release offers
    "From which stems".
+6v. **Batch 7 of the broad scan, on the Mac:** (a) a WAV or AIFF whose header promises
+   more audio than the file holds is now refused as incomplete. Every real bounce should
+   still load: master one WAV and one AIFF bounced from Logic, and one file that has been
+   through iCloud Drive. If a whole file is ever called incomplete, that is a bug in
+   `audio_io._refuse_cut_short`; send me the first twelve bytes and the file's size.
+   (b) Analyze a mono bounce against a stereo reference: the band differences should look
+   like those of the stereo bounce of the same mix, not 3 dB over in every band. A mono
+   reference added before 2026-12-02 still holds the old figures; remove it and add it
+   again. (c) Set sections by hand, then analyze a re-bounce with the ending cut off: the
+   remaining sections keep your labels and the analysis says which marker was left out.
+   (d) `masterbench master FILE --match-loudness` against a much louder reference: the
+   limiter stops at 6 dB and the summary says the master was turned down, and by how much.
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.
