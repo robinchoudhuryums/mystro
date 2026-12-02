@@ -170,6 +170,104 @@ def test_stems_that_miss_part_of_the_mix_are_called_out(
     assert made.stems_vs_mix_db > versions.GOOD_SUM_DB
 
 
+def test_the_sum_and_the_stems_are_each_graded_good_warning_or_problem() -> None:
+    """INV-11: -25 dB or better is good, to -15 dB a warning, above that a problem."""
+
+    def grades(sum_error: float, stems_error: float) -> dict[str, str]:
+        return {f.code: f.severity for f in versions._flags(False, "exact", sum_error, stems_error)}
+
+    assert grades(-25.0, -25.0) == {}
+    assert grades(-20.0, -90.0) == {"versions_sum_loosely": "warn"}
+    assert grades(-15.0, -90.0) == {"versions_sum_loosely": "warn"}
+    assert grades(-14.9, -90.0) == {"versions_do_not_sum": "problem"}
+    assert grades(-30.0, -20.0) == {"stems_differ_from_mix": "warn"}
+    both = versions._flags(False, "exact", -8.0, -8.0)
+    assert [(f.code, f.severity) for f in both] == [
+        ("stems_differ_from_mix", "problem"),
+        ("versions_do_not_sum", "problem"),
+    ], "stems that are far off no longer hide the versions' own grade"
+    assert "stems do not add up" in both[1].message and "fixed filter" not in both[1].message
+    alone = versions._flags(False, "exact", -8.0, -90.0)
+    assert "fixed filter" in alone[0].message
+
+
+def test_a_missing_part_is_a_problem_and_a_small_difference_a_warning(
+    song, paths: Paths, settings: Settings
+) -> None:
+    _, stem_set = song
+    run = master(song, paths, settings)
+    pads = stem_set.load("pads")
+    fixtures.write_wav(stem_set.path("pads"), pads * 0.5, SR, "FLOAT")
+    slightly = versions.make(run, paths, settings)
+    assert versions.POOR_SUM_DB >= slightly.stems_vs_mix_db > versions.GOOD_SUM_DB
+    assert {f.code: f.severity for f in slightly.flags}["stems_differ_from_mix"] == "warn"
+
+    fixtures.write_wav(stem_set.path("drums"), np.zeros((stem_set.frames, 2)), SR, "FLOAT")
+    badly = {f.code: f.severity for f in versions.make(run, paths, settings).flags}
+    assert badly["stems_differ_from_mix"] == "problem"
+    assert badly["versions_do_not_sum"] == "problem"
+
+
+def test_the_newest_stems_are_used_and_an_older_set_can_be_named(
+    song, paths: Paths, settings: Settings, tmp_path: Path
+) -> None:
+    project, first = song
+    run = master(song, paths, settings)
+    stems, _ = fixtures.song_stems()
+    for role, audio in stems.items():
+        changed = audio * (0.0 if role == "other" else 1.0)
+        fixtures.write_wav(tmp_path / "later" / f"{NAMES[role]}.wav", changed)
+    later = separate.import_stems(tmp_path / "later", project.dir / "stems")
+    assert later.name != first.name and later.created_at > first.created_at
+
+    assert [s.name for s in versions.usable_sets(run)] == [later.name, first.name]
+    assert versions.make(run, paths, settings).stem_set == later.name, "the newest import"
+    named = versions.make(run, paths, settings, stem_set_name=first.name)
+    assert named.stem_set == first.name and named.stems_vs_mix_db < -90
+    assert workflow.find_set(paths, "night-drive") == later, "the same choice everywhere"
+
+
+def test_versions_of_a_rebalanced_master_come_from_the_stems_as_rebalanced(
+    song, paths: Paths, settings: Settings
+) -> None:
+    project, stem_set = song
+    options = MasterOptions.from_settings(
+        settings, "hip-hop/default", title="Night Drive", genre="hip-hop"
+    )
+    gains = {"lead-vox": 4.0, "drums": -3.0}
+    _, run = workflow.rebalance_and_master(
+        paths, settings, stem_set, gains, options, chains={"808-bass": "warm"}
+    )
+    made_from = run.manifest.settings["made_from"]
+    assert made_from["kind"] == "rebalance" and made_from["stem_set"] == stem_set.name
+    assert made_from["gains_db"] == gains and made_from["chains"] == {"808-bass": "warm"}
+
+    mix, _ = audio_io.load(run.mix_path)
+    plain = versions.error_db(separate.mixdown(stem_set), mix)
+    assert plain > versions.POOR_SUM_DB, "the stems as imported are not this run's mix"
+    made = versions.make(run, paths, settings)
+    assert made.stem_set == stem_set.name and made.stems_vs_mix_db < -90
+    assert "stems_differ_from_mix" not in {f.code for f in made.flags}
+    assert made.sum_error_db < versions.GOOD_SUM_DB
+    assert versions.usable_sets(run) == [], "its parts are its own: there is nothing to choose"
+    with pytest.raises(VersionError, match="built from its own parts"):
+        versions.make(run, paths, settings, stem_set_name="logic-other")
+
+
+def test_a_rebalance_that_cannot_be_repeated_says_so(
+    song, paths: Paths, settings: Settings
+) -> None:
+    _, stem_set = song
+    options = MasterOptions.from_settings(
+        settings, "hip-hop/default", title="Night Drive", genre="hip-hop"
+    )
+    _, run = workflow.rebalance_and_master(paths, settings, stem_set, {"drums": -2.0}, options)
+    for file in stem_set.dir.iterdir():
+        file.unlink()
+    with pytest.raises(VersionError, match="no longer with the track"):
+        versions.make(run, paths, settings)
+
+
 def test_versions_need_a_master_and_usable_stems(
     paths: Paths, settings: Settings, reference, fx: dict[str, Path], tmp_path: Path
 ) -> None:

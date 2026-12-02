@@ -242,6 +242,20 @@ class StoredMix:
         return self.folder / self.files[name]
 
 
+def _read_stored(record: Path) -> StoredMix:
+    data = json.loads(record.read_text(encoding="utf-8"))
+    names = {
+        "mix": f"vocal-mix-{data['id']}.wav",
+        "lead_vocal": "lead_vocal.wav",
+        "instrumental": "instrumental.wav",
+        "adlibs": "adlibs.wav",
+    }
+    files = {name: file for name, file in names.items() if (record.parent / file).is_file()}
+    return StoredMix(
+        data["id"], record.parent, files, data["run_id"], data["chain"]["name"], data["result"]
+    )
+
+
 def stored(paths: Paths) -> list[StoredMix]:
     """The vocal mixes on disk, newest first.
 
@@ -253,27 +267,13 @@ def stored(paths: Paths) -> list[StoredMix]:
         key=lambda file: file.stat().st_mtime,
         reverse=True,
     )
-    found = []
-    for record in records:
-        data = json.loads(record.read_text(encoding="utf-8"))
-        names = {
-            "mix": f"vocal-mix-{data['id']}.wav",
-            "lead_vocal": "lead_vocal.wav",
-            "instrumental": "instrumental.wav",
-            "adlibs": "adlibs.wav",
-        }
-        files = {name: file for name, file in names.items() if (record.parent / file).is_file()}
-        found.append(
-            StoredMix(
-                data["id"],
-                record.parent,
-                files,
-                data["run_id"],
-                data["chain"]["name"],
-                data["result"],
-            )
-        )
-    return found
+    return [_read_stored(record) for record in records]
+
+
+def stored_mix(project_dir: Path, mix_id: str) -> StoredMix | None:
+    """One vocal mix of a project, by the id its master keeps under made_from."""
+    record = project_dir / MIX_DIR / mix_id / "vocal_mix.json"
+    return _read_stored(record) if record.is_file() else None
 
 
 def summarize(fields: dict[str, Any]) -> dict[str, Any]:

@@ -154,7 +154,8 @@ def render_streaming(run_id: str, ctx: Ctx) -> dict[str, Any]:
 
     def work(progress: Progress) -> dict[str, Any]:
         progress("Encoding and decoding with each codec", 0.1)
-        preview = streaming.render(run, settings)
+        # Asked for from the page, this is always done afresh: "Encode again" has to mean it.
+        preview = streaming.render(run, settings, force=True)
         return {"codecs": [codec.name for codec in preview.codecs], "skipped": preview.skipped}
 
     title = f"Streaming previews of {run.manifest.track.title}"
@@ -167,7 +168,7 @@ def render_speakers(run_id: str, ctx: Ctx) -> dict[str, Any]:
 
     def work(progress: Progress) -> dict[str, Any]:
         progress("Simulating each speaker", 0.1)
-        return {"speakers": [sim.name for sim in speakers.render(run, paths)]}
+        return {"speakers": [sim.name for sim in speakers.render(run, paths, force=True)]}
 
     title = f"Speaker simulations of {run.manifest.track.title}"
     return ctx.jobs.submit("speaker-preview", title, work).to_dict()

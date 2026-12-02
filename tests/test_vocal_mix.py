@@ -15,6 +15,7 @@ from masterbench.analysis import detectors, loudness
 from masterbench.config import Paths, Settings, Thresholds
 from masterbench.notes import mix_notes
 from masterbench.references import library
+from masterbench.release import versions
 from masterbench.stems import workflow as stem_workflow
 from masterbench.ui import vocal_tab
 from masterbench.vocal import dynamics, mix_assistant
@@ -375,6 +376,16 @@ def test_one_click_gives_a_mastered_track_with_analysis_and_notes(mixed, song, s
     with index.open_index(paths) as conn:
         assert conn.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
         assert conn.execute("SELECT count(*) FROM notes").fetchone()[0] == 1
+
+
+def test_versions_of_a_vocal_mix_are_the_vocal_and_the_beat_as_mixed(mixed) -> None:
+    """The a cappella of a vocal mix is the processed vocal, not the dry file it came from."""
+    paths, result, _, _ = mixed
+    made = versions.make(result.run, paths, Settings())
+    assert made.stem_set.startswith("vocal-mix-") and not made.separated
+    assert made.stems_vs_mix_db < -80, "the vocal and the beat the mix wrote add up to it"
+    assert "stems_differ_from_mix" not in {f.code for f in made.flags}
+    assert versions.usable_sets(result.run) == []
 
 
 def test_the_mix_holds_the_vocal_on_target_in_every_section(mixed, song, sung) -> None:

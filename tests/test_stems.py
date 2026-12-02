@@ -269,6 +269,44 @@ def test_import_then_rebalance_and_master_as_one_track(
     assert workflow.sets_for_run(mastered) == [stem_set]
 
 
+def test_a_refused_import_leaves_the_earlier_set_as_it_was(tmp_path: Path) -> None:
+    folder, cache = tmp_path / "in", tmp_path / "cache"
+    for number, name in enumerate(("Vocal", "Keys", "Beat")):
+        fixtures.write_wav(folder / f"{name}.wav", fixtures.pink_noise(1.0, seed=number + 1))
+    first = separate.import_stems(folder, cache)
+    kept = {file.name: file.stat().st_mtime_ns for file in first.dir.iterdir()}
+
+    with pytest.raises(StemError, match="unknown roles"):
+        separate.import_stems(folder, cache, roles={"Beat.wav": "guitar"})
+    assert separate.load_set(first.dir) == first, "the same files, refused, cost nothing"
+    assert {file.name: file.stat().st_mtime_ns for file in first.dir.iterdir()} == kept
+    assert [each.name for each in cache.iterdir()] == [first.name], "nothing half-made is left"
+
+    again = separate.import_stems(folder, cache, roles={"Keys.wav": "instrumental"})
+    assert again.name == first.name and again.roles["keys"] == "instrumental"
+
+
+def test_a_set_is_named_after_every_stem_not_the_first_and_last(tmp_path: Path) -> None:
+    folder, cache = tmp_path / "in", tmp_path / "cache"
+    for number, name in enumerate(("Beat", "Keys", "Vocal")):
+        fixtures.write_wav(folder / f"{name}.wav", fixtures.pink_noise(1.0, seed=number + 1))
+    first = separate.import_stems(folder, cache)
+    fixtures.write_wav(folder / "Keys.wav", fixtures.pink_noise(1.0, seed=9))
+    second = separate.import_stems(folder, cache)
+    assert second.name != first.name, "a changed middle stem is another set"
+    assert separate.load_set(first.dir) == first, "and the earlier one is still there"
+    assert len(first.input_sha256) == len(second.input_sha256) == 64
+
+
+def test_stems_at_another_rate_than_the_bounce_are_refused(paths: Paths, tmp_path: Path) -> None:
+    """INV-14: a stem set is at the mix's rate, so a mismatch is caught on the way in."""
+    folder, _ = write_song(tmp_path / "at-48k", sr=48000)
+    _, bounce = write_song(tmp_path / "at-44k")
+    with pytest.raises(StemError, match="stems are at 48000 Hz and the bounce at 44100 Hz"):
+        workflow.import_logic_stems(paths, folder, "Night Drive", mix=bounce)
+    assert not (paths.projects / "night-drive").exists(), "nothing was brought in"
+
+
 def test_import_with_the_bounce_uses_it_as_the_mix(paths: Paths, song: tuple[Path, Path]) -> None:
     project, _ = workflow.import_logic_stems(paths, song[0], "Night Drive", mix=song[1])
     assert project.input_path.name == "Night Drive.wav"

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -62,10 +62,12 @@ def import_logic_stems(
 ) -> tuple[Project, StemSet]:
     """Bring a folder of Logic stems into a track's project.
 
-    Without the bounce, the stems' sum stands in as the mix.
+    Without the bounce, the stems' sum stands in as the mix. With it, the stems have to be at
+    the bounce's sample rate, or nothing made from them would line up with it.
     """
     project_dir = paths.projects / projects.slugify(title)
-    stem_set = separate.import_stems(folder, project_stems_dir(project_dir))
+    rate = None if mix is None else audio_io.load(mix)[1].sample_rate
+    stem_set = separate.import_stems(folder, project_stems_dir(project_dir), sample_rate=rate)
     if mix is not None:
         return projects.open_project(paths, mix, title, genre), stem_set
     with tempfile.TemporaryDirectory(prefix="masterbench-") as tmp:
@@ -114,14 +116,23 @@ def vocal_flags(stem_set: StemSet, settings: Settings) -> list[Flag]:
     ]
 
 
+def preferred(sets: list[StemSet]) -> StemSet | None:
+    """The set to use when none is named: the newest from Logic, else the newest separated.
+
+    list_sets gives the oldest first within each kind, so the newest is the last.
+    """
+    real = [s for s in sets if not s.separated]
+    return (real or sets)[-1] if sets else None
+
+
 def find_set(paths: Paths, track_slug: str, name: str | None = None) -> StemSet:
     """A track's stem set by name, or its preferred one (real stems, else the newest)."""
     sets = separate.list_sets(paths.projects / track_slug)
-    if not sets:
+    best = preferred(sets)
+    if best is None:
         raise StemError(f"track '{track_slug}' has no stems yet; separate or import some first")
     if name is None:
-        real = [s for s in sets if not s.separated]
-        return real[-1] if real else sets[-1]
+        return best
     match = next((s for s in sets if s.name == name), None)
     if match is None:
         raise StemError(f"no stem set '{name}'; have {', '.join(s.name for s in sets)}")
@@ -140,6 +151,16 @@ def rebalance_and_master(
     """Rebalance the stems and master the result as a new run of the same track."""
     progress("Rebalancing the stems", 0.02)
     rebalanced = rebalancing.rebalance(stem_set, gains_db, paths, chains)
+    # The run keeps how its mix was built, so that its alternate versions can be made from
+    # the stems as they went into it and not as they were imported.
+    made_from = {
+        "kind": rebalancing.KIND,
+        "stem_set": stem_set.name,
+        "gains_db": rebalanced.gains_db,
+        "chains": rebalanced.chains,
+        "trim_db": rebalanced.trim_db,
+    }
+    options = replace(options, made_from=made_from)
     result = pipeline.master(rebalanced.path, options, paths, settings, progress)
     return rebalanced, result
 

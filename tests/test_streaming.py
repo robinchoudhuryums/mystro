@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -104,6 +105,37 @@ def test_missing_encoders_are_skipped_not_fatal(
     preview = streaming.render(mastered, settings)
     assert [c.encoder for c in preview.codecs] == ["libvorbis", "aac"]
     assert len(preview.skipped) == 1 and "libopus" in preview.skipped[0]
+
+
+def test_a_skipped_codec_is_made_once_its_encoder_is_there(
+    mastered: RunResult, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A preview made with an ffmpeg that lacked an encoder is not kept for ever."""
+    real = streaming.available_encoders()
+    monkeypatch.setattr(streaming, "available_encoders", lambda: real - {"libvorbis"})
+    partial = streaming.render(mastered, settings)
+    assert [c.name for c in partial.codecs] == ["aac", "opus"] and len(partial.skipped) == 1
+    stamp = (mastered.run_dir / partial.codecs[0].encoded_file).stat().st_mtime_ns
+    assert streaming.render(mastered, settings) == partial, "nothing new to try: the cache"
+    assert (mastered.run_dir / partial.codecs[0].encoded_file).stat().st_mtime_ns == stamp
+
+    monkeypatch.setattr(streaming, "available_encoders", lambda: real)
+    whole = streaming.render(mastered, settings)
+    assert [c.name for c in whole.codecs] == ["vorbis", "aac", "opus"] and whole.skipped == []
+    assert streaming.load(mastered) == whole
+
+
+def test_the_encoders_are_asked_for_each_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    listings = iter(
+        [" A..... libopus  Opus\n", " A..... libopus  Opus\n A..... libvorbis  Vorbis\n"]
+    )
+
+    def fake_run(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 0, stdout=next(listings), stderr="")
+
+    monkeypatch.setattr(streaming.subprocess, "run", fake_run)
+    assert "libvorbis" not in streaming.available_encoders()
+    assert "libvorbis" in streaming.available_encoders(), "an ffmpeg installed since is seen"
 
 
 def test_apple_encoder_is_preferred_when_ffmpeg_has_it() -> None:

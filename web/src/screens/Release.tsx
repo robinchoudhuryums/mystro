@@ -37,9 +37,13 @@ function Mark({ passed }: { passed: boolean | null }) {
   return <span role="img" aria-label="Not checked yet" className={styles.open} />
 }
 
+const day = (stamp: string) => new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
 function Versions({ page, onMade }: { page: ReleasePage; onMade: () => void }) {
   const job = useJob<VersionsView>()
   const made = job.job?.result ?? page.versions
+  const [picked, setPicked] = useState<string | null>(null)
+  const set = page.sets.some((option) => option.name === picked) ? picked : (page.sets[0]?.name ?? null)
   useResult(job.job?.result, onMade)
 
   return (
@@ -67,9 +71,21 @@ function Versions({ page, onMade }: { page: ReleasePage; onMade: () => void }) {
           ))}
         </>
       )}
+      {page.sets.length > 1 && (
+        <label className={ui.field}>
+          <span className="label">From which stems</span>
+          <select value={set ?? ''} onChange={(event) => setPicked(event.target.value)}>
+            {page.sets.map((option) => (
+              <option key={option.name} value={option.name}>
+                {option.separated ? `Separated with ${option.source}` : 'From Logic'}, {day(option.created_at)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {page.has_stems ? (
         <div>
-          <Button disabled={job.busy || !page.has_master} onClick={() => job.start(() => api.post<Job<VersionsView>>(`/api/runs/${page.run.id}/versions`))}>
+          <Button disabled={job.busy || !page.has_master} onClick={() => job.start(() => api.post<Job<VersionsView>>(`/api/runs/${page.run.id}/versions`, { set }))}>
             {made ? 'Make them again' : 'Make them'}
           </Button>
         </div>
