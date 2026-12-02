@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import shutil
 from dataclasses import replace
 
@@ -111,6 +112,66 @@ def test_output_has_the_same_length_start_and_level(natural, vocal) -> None:
         assert abs(starts[1] - starts[0]) < 0.003 * SR, "a corrected note starts within 3 ms"
     levels = [loudness.integrated(x[:, None], SR) for x in (audio, tuned)]
     assert levels[1] == pytest.approx(levels[0], abs=0.1), "tuning does not move the level"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_splices_in_breath_keep_the_original_outside_and_leave_no_hole(engine: str) -> None:
+    """INV-15's control. The plain fixture is digital silence between its notes, so every
+    switch between the original and the engine's output lands where both are zero, and
+    "identical outside the sung stretches" holds whatever is put there. Here breath noise
+    runs under the whole take, as on a real recording."""
+    clean, _ = fixtures.synthetic_vocal()
+    breath = fixtures._butter(
+        np.random.default_rng(5).standard_normal(len(clean)), 2, 1500.0, "highpass", SR
+    )
+    audio = clean + breath / np.sqrt(np.mean(breath**2)) * fixtures.db_to_lin(-45.0)
+    pitch = pitch_track.track(audio, SR)
+    result = tuning.tune(audio, SR, replace(NATURAL, engine=engine), pitch=pitch)
+    tuned = result.audio
+    assert tuned.shape == audio.shape
+
+    def level_change(a: int, b: int) -> float:
+        return float(10 * np.log10(np.mean(tuned[a:b] ** 2) / np.mean(audio[a:b] ** 2)))
+
+    # A corrected stretch is a sung run with 20 ms of room, or several runs that lie
+    # closer together than 60 ms: the breath in so short a gap goes through the engine.
+    hop, room = SR * 0.005, int(0.02 * SR)
+    runs = [
+        (max(0, int(first * hop) - room), min(len(audio), int(last * hop) + room))
+        for first, last in pitch_track.voiced_runs(pitch.voiced)
+    ]
+    spans = engines._spans(len(audio), SR, pitch, result.plan.correction, 0.0)
+    untouched = np.ones(len(audio), dtype=bool)
+    for a, b in spans:
+        untouched[a:b] = False
+        within = [run for run in runs if a <= run[0] and run[1] <= b]
+        assert within[0][0] == a and within[-1][1] == b, "a stretch starts and ends at a sung run"
+        for before, after in itertools.pairwise(within):
+            assert after[0] - before[1] < 0.06 * SR, "and takes in no gap of 60 ms or more"
+            if after[0] > before[1]:
+                assert -3.0 < level_change(before[1], after[0]) < 1.0, "the breath in a short gap"
+    assert len(spans) >= 3 and untouched.mean() > 0.05, "some of the take lies outside them"
+    assert np.sqrt(np.mean(audio[untouched] ** 2)) > fixtures.db_to_lin(-50.0), "and is not silent"
+    assert np.array_equal(tuned[untouched], audio[untouched]), "the original, sample for sample"
+    assert (tuned[~untouched] != audio[~untouched]).mean() > 0.9, "the rest was resynthesized"
+
+    # At each switch the engine's output comes in gradually, where a cut would put all of
+    # the difference between the two into one sample, and the breath neither drops out nor
+    # jumps: two unlike renderings of the same noise, crossfaded, dip about 3 dB.
+    fade = int(engines.SPLICE_FADE_S * SR)
+    moved = np.abs(tuned - audio)
+    for a, b in spans:
+        assert a > 0 and b < len(audio), "the take starts and ends outside every stretch"
+        for at_edge, settled in (
+            (moved[a : a + 10], moved[a + fade : a + 2 * fade]),
+            (moved[b - 10 : b], moved[b - 2 * fade : b - fade]),
+        ):
+            assert np.sqrt(np.mean(settled**2)) > fixtures.db_to_lin(-60.0), (
+                "the two do differ here"
+            )
+            assert at_edge.max() < 0.05 * np.sqrt(np.mean(settled**2)), "a fade, not a cut"
+        for lo in (a, b - fade):
+            assert -6.0 < level_change(lo, lo + fade) < 3.0, f"the breath at {lo / SR:.2f} s"
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -20,6 +20,7 @@ from masterbench.stems import workflow as stem_workflow
 from masterbench.ui import vocal_tab
 from masterbench.vocal import dynamics, mix_assistant
 from masterbench.vocal.mix_assistant import MixError, MixOptions, VocalChain
+from test_loudness import ffmpeg_ebur128
 
 SR = fixtures.SR
 TARGET = -2.0
@@ -91,6 +92,18 @@ def section_ratio(vocal: np.ndarray, beat: np.ndarray, start_s: float, end_s: fl
     return found
 
 
+def ffmpeg_ratio(
+    vocal: np.ndarray, beat: np.ndarray, start_s: float, end_s: float, folder: Path
+) -> float:
+    """The same figure from ffmpeg's loudness meter, which the rider has never seen."""
+    a, b = int(start_s * SR), int(end_s * SR)
+    files = [
+        audio_io.save_wav(folder / f"{name}.wav", dynamics._stereo(audio[a:b]), SR, 32)
+        for name, audio in (("vocal", vocal), ("beat", beat))
+    ]
+    return ffmpeg_ebur128(files[0])["i"] - ffmpeg_ebur128(files[1])["i"]
+
+
 def band_db(audio: np.ndarray, band: tuple[float, float], start_s: float, end_s: float) -> float:
     part = dynamics.band_split(audio[int(start_s * SR) : int(end_s * SR)], SR, band)
     return float(10 * np.log10(np.mean(part**2) + 1e-20))
@@ -133,14 +146,20 @@ def test_deesser_leaves_a_clean_vocal_alone() -> None:
     assert silent.events == 0 and not silent.audio.any()
 
 
-def test_rider_holds_each_section_within_a_db_of_target(song, sung) -> None:
+def test_rider_holds_each_section_within_a_db_of_target(song, sung, tmp_path: Path) -> None:
     """Phase 9 criterion: vocal-to-instrumental within ±1 dB of target in each section."""
     vocal, beat, _ = song
     before = [section_ratio(vocal, beat, a, b) for _, a, b in sung]
     assert max(before) - min(before) > 5, "as sung, verses sit 6 dB hotter than hooks"
+    outside = [ffmpeg_ratio(vocal, beat, a, b, tmp_path) for _, a, b in sung]
+    assert max(outside) - min(outside) > 5, "and ffmpeg hears the same before the ride"
     ridden = dynamics.ride(vocal, beat, SR, TARGET, sung)
     for (label, a, b), found in zip(sung, ridden.sections, strict=True):
         assert section_ratio(ridden.audio, beat, a, b) == pytest.approx(TARGET, abs=1.0), label
+        # INV-16's control: the rider's own measure agreeing with itself proves little.
+        assert ffmpeg_ratio(ridden.audio, beat, a, b, tmp_path) == pytest.approx(TARGET, abs=1.0), (
+            f"{label}, by ffmpeg"
+        )
         assert found.after_db == pytest.approx(TARGET, abs=0.2) and not found.limited
         assert found.before_db is not None and found.gain_db is not None
     low, high = ridden.range_db
@@ -388,13 +407,18 @@ def test_versions_of_a_vocal_mix_are_the_vocal_and_the_beat_as_mixed(mixed) -> N
     assert versions.usable_sets(result.run) == []
 
 
-def test_the_mix_holds_the_vocal_on_target_in_every_section(mixed, song, sung) -> None:
+def test_the_mix_holds_the_vocal_on_target_in_every_section(
+    mixed, song, sung, tmp_path: Path
+) -> None:
     """The rider's criterion again, measured on the files the assistant wrote."""
     _, result, _, _ = mixed
     lead = audio_io.load(result.path("lead_vocal"))[0]
     beat = audio_io.load(result.path("instrumental"))[0]
     for label, start_s, end_s in sung:
         assert section_ratio(lead, beat, start_s, end_s) == pytest.approx(TARGET, abs=1.0), label
+        assert ffmpeg_ratio(lead, beat, start_s, end_s, tmp_path) == pytest.approx(
+            TARGET, abs=1.0
+        ), f"{label}, by ffmpeg"
     assert (result.target_db, result.target_source) == (TARGET, "the default for hip-hop")
     assert result.final_ratio_db == pytest.approx(TARGET, abs=0.5)
     assert [s.label for s in result.sections] == [

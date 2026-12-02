@@ -1,6 +1,6 @@
 // Browser check for the new app's Vocal and Stems screens: a dry vocal is brought in,
 // checked, a note is left alone in the editor, it is tuned and played; then stems are
-// imported and a rebalance is mastered.
+// imported, a rebalance is mastered, and its instrumental and a cappella are made.
 //
 //   export MASTERBENCH_HOME=$(mktemp -d)
 //   uv run masterbench fixtures $MASTERBENCH_HOME/fx
@@ -151,6 +151,26 @@ const check = (ok, message) => {
   await page.waitForURL(/\/\?run=/, { timeout: 240000 });
   await page.getByRole("heading", { level: 1, name: "Stem Song is ready." }).waitFor();
   check(true, "the rebalance is mastered and opens as a new run of the track");
+
+  // Release: the versions are made by the real engine, and the page settles afterwards
+  const run = new URL(page.url()).searchParams.get("run");
+  await page.goto(`${base}/release?run=${run}`, { waitUntil: "networkidle" });
+  const versionsPanel = page.getByRole("region", { name: "Instrumental and a cappella" });
+  await versionsPanel.getByRole("button", { name: "Make them", exact: true }).click();
+  await versionsPanel.getByRole("button", { name: "Make them again" }).waitFor({ timeout: 240000 });
+  const made = await versionsPanel.innerText();
+  const copies = await versionsPanel.getByRole("link", { name: "Save a copy" }).count();
+  check(/instrumental/i.test(made) && /a cappella|acapella/i.test(made) && copies >= 2, `the instrumental and a cappella are made (${copies} files)`);
+  const sum = made.match(/within (-?\d+) dB/);
+  check(sum !== null && Number(sum[1]) <= -25, `together they add up to the master (${sum ? sum[1] : "no figure"} dB)`);
+  await page.waitForLoadState("networkidle");
+  let reads = 0;
+  const tally = (request) => request.url().includes("/api/runs/") && reads++;
+  page.on("request", tally);
+  await page.waitForTimeout(2000);
+  page.off("request", tally);
+  check(reads === 0, `the page is quiet once they are made (${reads} requests in 2 s)`);
+  await shot("release-versions");
 
   await page.setViewportSize({ width: 390, height: 844 });
   const over = [];

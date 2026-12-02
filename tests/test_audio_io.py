@@ -115,6 +115,25 @@ def test_16_bit_export_is_tpdf_dithered_and_repeatable(tmp_path: Path) -> None:
     assert abs(error.mean()) < 0.05 / 32768
 
 
+@pytest.mark.parametrize("offset", [0.0, 0.25, 0.5, 100.3])
+def test_16_bit_dither_is_triangular_whatever_the_level(tmp_path: Path, offset: float) -> None:
+    """INV-07's control. Triangular dither makes the rounding error the same size wherever the
+    signal sits between two steps: a quarter of a step squared. Rectangular dither, or none,
+    gives no error at all on a whole step and more between steps, which is heard as noise
+    that comes and goes with the music."""
+    steady = np.full((200_000, 2), offset / 32768)
+    stored, _ = sf.read(audio_io.save_wav(tmp_path / "dc.wav", steady, 48000, 16), dtype="int16")
+    error = stored.astype(float) - offset
+    assert error.var() == pytest.approx(0.25, abs=0.01), "in steps squared"
+    assert abs(error.mean()) < 0.01, "and no offset"
+    if offset == 0.0:
+        # On a whole step, one sample in eight goes a step up and one in eight a step down.
+        shares = {step: float(np.mean(error == step)) for step in (-1.0, 0.0, 1.0)}
+        assert shares[-1.0] == pytest.approx(0.125, abs=0.01)
+        assert shares[1.0] == pytest.approx(0.125, abs=0.01)
+        assert shares[0.0] == pytest.approx(0.75, abs=0.01)
+
+
 def test_sha256_tracks_content(tmp_path: Path) -> None:
     a, b = tmp_path / "a.bin", tmp_path / "b.bin"
     a.write_bytes(b"x" * 3_000_000)
