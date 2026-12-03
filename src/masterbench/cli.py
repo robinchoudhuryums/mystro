@@ -69,6 +69,39 @@ def _loaded() -> tuple[config.Paths, config.Settings]:
         raise _fail(exc) from None
 
 
+YesOption = Annotated[
+    bool, typer.Option("--yes", "-y", help="Send to Claude without being asked first.")
+]
+
+
+def _quote_line(quote: mix_notes.Estimate) -> str:
+    return (
+        f"{quote.model}: about {quote.input_tokens} tokens in, roughly ${quote.cost_usd:.3f}. "
+        f"Spent this month: ${quote.spent_this_month_usd:.2f} of ${quote.cap_usd:.2f}."
+    )
+
+
+def _agreed(quote: mix_notes.Estimate, yes: bool) -> bool:
+    """Say what a request to Claude would cost and ask before sending it, unless told --yes.
+
+    The app shows what would be sent and waits for a second press; this is the command
+    line's form of the same step. No answer (a script, a closed terminal) is a no.
+    """
+    typer.echo(_quote_line(quote), err=True)
+    if yes:
+        return True
+    try:
+        sure = typer.confirm(
+            "Send these numbers to Claude? (--payload prints them instead)", err=True
+        )
+    except typer.Abort:
+        typer.echo("\nNo answer, so nothing was sent. --yes sends without asking.", err=True)
+        return False
+    if not sure:
+        typer.echo("Nothing was sent.", err=True)
+    return sure
+
+
 def _or(value: float | None, default: float) -> float:
     return default if value is None else value
 
@@ -637,8 +670,13 @@ def notes(
         bool, typer.Option("--payload", help="Print exactly what would be sent, then stop.")
     ] = False,
     force: Annotated[bool, typer.Option("--force", help="Send even past the monthly cap.")] = False,
+    yes: YesOption = False,
 ) -> None:
-    """Ask Claude for mix notes from a run's measurements. Sends numbers, never audio."""
+    """Ask Claude for mix notes from a run's measurements. Sends numbers, never audio.
+
+    Says what it would cost and asks before sending; an answer already stored is shown
+    without asking, since nothing is sent for it.
+    """
     paths, settings = _loaded()
     try:
         run = pipeline.load_run(paths, run_id)
@@ -646,13 +684,11 @@ def notes(
         quote = mix_notes.estimate(payload, model or settings.notes_model, paths, settings)
         if show_payload:
             typer.echo(mix_notes.payload_json(payload))
-            typer.echo(
-                f"\n{quote.model}: about {quote.input_tokens} tokens in, roughly "
-                f"${quote.cost_usd:.3f}. Spent this month: ${quote.spent_this_month_usd:.2f} "
-                f"of ${quote.cap_usd:.2f}. API key: {mix_notes.key_status()}.",
-                err=True,
-            )
+            typer.echo(f"\n{_quote_line(quote)} API key: {mix_notes.key_status()}.", err=True)
             return
+        stored = mix_notes.answered(run, paths, settings, intent, model)
+        if not stored and not _agreed(quote, yes):
+            raise typer.Exit(1)
         result = mix_notes.generate(run, paths, settings, intent, model, force=force)
     except ENGINE_ERRORS as exc:
         raise _fail(exc) from exc
@@ -823,24 +859,25 @@ def trends_command(
         bool, typer.Option("--payload", help="Print exactly what would be sent, then stop.")
     ] = False,
     force: Annotated[bool, typer.Option("--force", help="Send even past the monthly cap.")] = False,
+    yes: YesOption = False,
 ) -> None:
-    """Ask Claude for your top habits and a practice exercise for each. Sends numbers only."""
+    """Ask Claude for your top habits and a practice exercise for each. Sends numbers only.
+
+    Says what it would cost and asks before sending, unless the answer is already stored.
+    """
     paths, settings = _loaded()
     with index.open_index(paths) as conn:
         payload = trends.gather(conn, settings)
     try:
+        prompt, _ = mix_notes.load_prompt(trends.PROMPT_FILE)
+        quote = mix_notes.estimate(payload, model or settings.notes_model, paths, settings, prompt)
         if show_payload:
-            prompt, _ = mix_notes.load_prompt(trends.PROMPT_FILE)
-            used = model or settings.notes_model
-            quote = mix_notes.estimate(payload, used, paths, settings, prompt)
             typer.echo(mix_notes.payload_json(payload))
-            typer.echo(
-                f"\n{quote.model}: about {quote.input_tokens} tokens in, roughly "
-                f"${quote.cost_usd:.3f}. Spent this month: ${quote.spent_this_month_usd:.2f} "
-                f"of ${quote.cap_usd:.2f}. API key: {mix_notes.key_status()}.",
-                err=True,
-            )
+            typer.echo(f"\n{_quote_line(quote)} API key: {mix_notes.key_status()}.", err=True)
             return
+        sends = bool(payload["tracks"]) and not trends.answered(payload, paths, settings, model)
+        if sends and not _agreed(quote, yes):
+            raise typer.Exit(1)
         result = trends.generate(payload, paths, settings, model, force=force)
     except ENGINE_ERRORS as exc:
         raise _fail(exc) from exc
@@ -1100,8 +1137,13 @@ def vocal_mix(
         bool, typer.Option("--notes", help="Ask for AI mix notes too (numbers only are sent).")
     ] = False,
     intent: Annotated[str, typer.Option(help="What you are going for, for the notes.")] = "",
+    yes: YesOption = False,
 ) -> None:
-    """Mix a dry vocal into an instrumental and master it: rough to release candidate."""
+    """Mix a dry vocal into an instrumental and master it: rough to release candidate.
+
+    With --notes the mix is made first; then the cost of the notes is shown and sending
+    them is asked about, unless --yes was given.
+    """
     paths, app_settings = _loaded()
     if (vocal is None or instrumental is None) and not from_stems:
         raise typer.BadParameter("give a vocal and an instrumental, or --from-stems TRACK")
@@ -1122,25 +1164,38 @@ def vocal_mix(
         )
         if from_stems:
             result = mix_assistant.from_stems(
-                paths,
-                app_settings,
-                from_stems,
-                options,
-                progress=_progress,
-                notes=notes,
-                intent=intent,
+                paths, app_settings, from_stems, options, progress=_progress
             )
         else:
             assert vocal is not None and instrumental is not None
             result = mix_assistant.mix(
-                paths, app_settings, vocal, instrumental, options, adlib, _progress, notes, intent
+                paths, app_settings, vocal, instrumental, options, adlib, _progress
             )
     except ENGINE_ERRORS as exc:
         raise _fail(exc) from exc
     typer.echo(summary.vocal_mix_text(result))
-    if result.notes is not None:
-        typer.echo("")
-        typer.echo(mix_notes.render(result.notes))
+    if notes:
+        _notes_after_a_mix(result.run, paths, app_settings, intent, yes)
+
+
+def _notes_after_a_mix(
+    run: pipeline.RunResult, paths: config.Paths, settings: config.Settings, intent: str, yes: bool
+) -> None:
+    """Mix notes for a finished vocal mix. The mix stands whatever happens here."""
+    try:
+        if not mix_notes.answered(run, paths, settings, intent):
+            payload = mix_notes.build_payload(run, intent)
+            quote = mix_notes.estimate(payload, settings.notes_model, paths, settings)
+            if not _agreed(quote, yes):
+                return
+        found = mix_notes.generate(run, paths, settings, intent)
+    except ENGINE_ERRORS as exc:
+        typer.echo(f"AI notes were not made: {exc}")
+        return
+    with index.open_index(paths) as conn:
+        index.sync_notes(conn, paths)
+    typer.echo("")
+    typer.echo(mix_notes.render(found))
 
 
 @vocal_app.command("chains")

@@ -63,7 +63,7 @@ def set_view(stem_set: StemSet, ctx: Context) -> dict[str, Any]:
 def chosen(run: RunResult, name: str | None) -> StemSet | None:
     sets = stem_workflow.sets_for_run(run)
     if name is None:
-        return sets[0] if sets else None
+        return stem_workflow.preferred(sets)
     match = next((found for found in sets if found.name == name), None)
     if match is None:
         raise LookupError(f"this run has no stem set '{name}'")

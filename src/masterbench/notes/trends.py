@@ -94,6 +94,20 @@ def gather(conn: sqlite3.Connection, settings: Settings) -> dict[str, Any]:
     return build_payload(points, habits, progress.blind_summary(progress.blind_results(conn)))
 
 
+def _answered(paths: Paths, digest: str) -> dict[str, Any] | None:
+    stored = mix_notes.stored_trends(paths)
+    return next((found for found in stored if found["payload_hash"] == digest), None)
+
+
+def answered(
+    payload: dict[str, Any], paths: Paths, settings: Settings, model: str | None = None
+) -> bool:
+    """Whether generate would hand back a stored answer and send nothing."""
+    _, version = mix_notes.load_prompt(PROMPT_FILE)
+    digest = mix_notes.payload_hash(payload, model or settings.notes_model, version)
+    return _answered(paths, digest) is not None
+
+
 def generate(
     payload: dict[str, Any],
     paths: Paths,
@@ -113,7 +127,7 @@ def generate(
     prompt, version = mix_notes.load_prompt(PROMPT_FILE)
     digest = mix_notes.payload_hash(payload, model, version)
     mix_notes.check_previewed(previewed, digest)
-    earlier = next((t for t in mix_notes.stored_trends(paths) if t["payload_hash"] == digest), None)
+    earlier = _answered(paths, digest)
     if earlier is not None:
         return TrendSummary(**{**earlier, "cost_usd": 0.0, "cached": True})
 
@@ -127,7 +141,7 @@ def generate(
     response = mix_notes.ask(
         client or mix_notes.make_client(), model, prompt, payload, TRENDS_SCHEMA
     )
-    body = mix_notes.parse_reply(response)
+    body = mix_notes.read_reply(response, paths, "trends", model, digest)
     usage = response.usage
     summary = TrendSummary(
         model=model,

@@ -4,6 +4,7 @@ command line makes: the same settings must give the same file."""
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import cast
 
@@ -18,9 +19,11 @@ from masterbench.config import Paths, Settings
 from masterbench.master import pipeline
 from masterbench.master.pipeline import MasterOptions
 from masterbench.references.library import Reference
+from masterbench.stems import separate
 from masterbench.stems import workflow as stem_workflow
 from masterbench.vocal import mix_assistant, presets, workflow
 from masterbench.vocal.mix_assistant import MixOptions
+from test_audio_io import encode
 from test_stems import FILE_NAMES, FakeSeparator, write_song
 
 HOME = "http://127.0.0.1:7860"
@@ -109,6 +112,41 @@ def test_logic_stems_are_imported_measured_and_rebalanced(
     assert client.get(f"/api/runs/{run_id}/stems", params={"set": "nope"}).status_code == 404
     short = client.post("/api/stems/import", files=stems[:1], data={"title": "One"})
     assert short.status_code == 422
+    squeezed = tmp_path / "Drums.wav"
+    shutil.copy(encode(folder / "Drums.wav", tmp_path / "drums.mp3"), squeezed)
+    lossy = client.post(
+        "/api/stems/import", files=[*stems[1:], part("files", squeezed)], data={"title": "Two"}
+    )
+    assert lossy.status_code == 422 and "Drums.wav holds lossy audio" in lossy.json()["detail"]
+    assert not any((paths.root / "uploads").iterdir())
+
+
+def test_the_newest_stems_are_the_ones_shown_and_soloed(
+    client: TestClient, paths: Paths, tmp_path: Path
+) -> None:
+    """Stems and Compare take the set Release takes when none is named."""
+    folder, mix = write_song(tmp_path / "song")
+    stems = [part("files", folder / name) for name in FILE_NAMES.values()]
+    sent = client.post(
+        "/api/stems/import", files=[*stems, part("mix", mix)], data={"title": "Night Drive"}
+    )
+    first = finish(client, sent)["result"]
+    run = pipeline.load_run(paths, first["run_id"])
+    for name in FILE_NAMES.values():
+        audio, _ = audio_io.load(folder / name)
+        fixtures.write_wav(tmp_path / "later" / name, audio * (0.5 if "Vox" in name else 1.0))
+    later = separate.import_stems(tmp_path / "later", run.run_dir.parent.parent / "stems")
+
+    page = client.get(f"/api/runs/{run.manifest.id}/stems").json()
+    assert later.name != first["set"] and later.created_at > page["sets"][0]["created_at"]
+    assert [found["name"] for found in page["sets"]] == [first["set"], later.name]
+    assert page["selected"] == later.name == stem_workflow.find_set(paths, "night-drive").name
+    named = client.get(f"/api/runs/{run.manifest.id}/stems", params={"set": first["set"]})
+    assert named.json()["selected"] == first["set"], "an older set can still be asked for"
+
+    soloed = client.get(f"/api/runs/{run.manifest.id}/compare", params={"stems": "true"}).json()
+    urls = [source["url"] for source in soloed["sources"] if source["group"] == "stem"]
+    assert len(urls) == 4 and all(f"/{later.name}/" in url for url in urls)
 
 
 def test_separation_runs_through_the_app_s_separator(

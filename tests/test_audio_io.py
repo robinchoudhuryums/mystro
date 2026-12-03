@@ -47,6 +47,12 @@ def test_lossy_audio_is_known_by_what_is_inside_not_by_its_name(
     audio, info = audio_io.load(renamed)
     assert info.lossy and info.bit_depth is None and info.format != "WAV"
     assert len(audio) == len(audio_io.load(lossy)[0])
+    # The same is told from the start of the file alone, before anything is decoded.
+    assert audio_io.holds_lossy(renamed) and audio_io.holds_lossy(lossy)
+    assert not audio_io.holds_lossy(fx["loop"])
+    garbage = tmp_path / "garbage.wav"
+    garbage.write_bytes(b"RIFF nope, not audio at all")
+    assert not audio_io.holds_lossy(garbage), "not audio is another fault, with its own words"
 
 
 @pytest.mark.parametrize(

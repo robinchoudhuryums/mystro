@@ -54,6 +54,15 @@ def sweep(paths: Paths, older_than_s: float = STALE_S) -> int:
     return removed
 
 
+def lossy_inside(name: str) -> HTTPException:
+    """What to answer when a file named as lossless holds lossy audio."""
+    return HTTPException(
+        422,
+        f"{name} holds lossy audio (MP3, AAC or similar), whatever its name says. "
+        "Bounce it again as WAV, AIFF or FLAC.",
+    )
+
+
 class Staging:
     """One folder of uploads. The engine copies what it keeps, so the folder is then discarded."""
 
@@ -66,7 +75,8 @@ class Staging:
         kinds: frozenset[str] = audio_io.LOSSLESS_EXTENSIONS,
         into: str = "",
     ) -> Path:
-        """Save one upload under its own name. Only the file types named are accepted."""
+        """Save one upload under its own name. Only the file types named are accepted, and
+        where those are the lossless ones, lossy audio under such a name is refused too."""
         name = Path(file.filename or "").name
         if not name or Path(name).suffix.lower() not in kinds:
             self.discard()
@@ -76,6 +86,9 @@ class Staging:
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("wb") as out:
             shutil.copyfileobj(file.file, out)
+        if kinds <= audio_io.LOSSLESS_EXTENSIONS and audio_io.holds_lossy(target):
+            self.discard()
+            raise lossy_inside(name)
         return target
 
     def discard(self) -> None:

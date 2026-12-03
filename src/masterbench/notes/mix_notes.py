@@ -37,6 +37,10 @@ PRICES = {
 # Refusals on these models can be retried on another model by the API itself.
 SERVER_FALLBACK_MODELS = frozenset({"claude-sonnet-5-5", "claude-opus-5-5"})
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# A request declined before any output is billed only in these categories (the API's
+# "Refusals and fallback" page, "How refusals are billed", as read on 2026-12-03; the list
+# can change). Every other reply is billed, whether or not it can be used.
+BILLED_EMPTY_REFUSALS = frozenset({"bio", "frontier_llm", "reasoning_extraction"})
 MAX_TOKENS = 16000
 EFFORT = "medium"
 _TYPICAL_OUTPUT_TOKENS = 3000
@@ -336,14 +340,20 @@ _SPEND_FIELDS = (
 
 
 def record_spend(
-    paths: Paths, kind: str, answer: dict[str, Any], run_id: str | None = None
+    paths: Paths,
+    kind: str,
+    answer: dict[str, Any],
+    run_id: str | None = None,
+    usable: bool = True,
 ) -> None:
-    """Note one paid request (a stored answer, as a dict) in a file nothing rewrites.
+    """Note one paid request (an answer, as a dict) in a file nothing rewrites.
 
     The stored answers cannot be the count: a run keeps one set of notes, so asking again
-    replaces the record of what the earlier request cost.
+    replaces the record of what the earlier request cost, and a reply that could not be
+    used is paid for and stored nowhere else.
     """
-    entry = {"kind": kind, "run_id": run_id, **{key: answer[key] for key in _SPEND_FIELDS}}
+    paid = {key: answer[key] for key in _SPEND_FIELDS}
+    entry = {"kind": kind, "run_id": run_id, "usable": usable, **paid}
     projects.write_json(spend_dir(paths) / f"{projects.new_run_id()}.json", entry)
 
 
@@ -463,6 +473,61 @@ def parse_reply(response: Any) -> dict[str, Any]:
         raise NotesError("The reply was not valid JSON; nothing was saved.") from exc
 
 
+def _answered(paths: Paths, digest: str) -> dict[str, Any] | None:
+    return next((n for n in _stored_notes(paths) if n["payload_hash"] == digest), None)
+
+
+def answered(
+    run: RunResult, paths: Paths, settings: Settings, intent: str = "", model: str | None = None
+) -> bool:
+    """Whether generate would hand back a stored answer and send nothing."""
+    digest = payload_hash(
+        build_payload(run, intent), model or settings.notes_model, system_prompt()[1]
+    )
+    return _answered(paths, digest) is not None
+
+
+def was_billed(response: Any) -> bool:
+    """Whether the API charged for a reply: every one, except some that were declined
+    before any output."""
+    if response.stop_reason != "refusal" or response.content:
+        return True
+    details = getattr(response, "stop_details", None)
+    return getattr(details, "category", None) in BILLED_EMPTY_REFUSALS
+
+
+def read_reply(
+    response: Any,
+    paths: Paths,
+    kind: str,
+    model: str,
+    digest: str,
+    run_id: str | None = None,
+) -> dict[str, Any]:
+    """The reply as JSON. One that cannot be used was paid for all the same, so what it
+    cost is recorded before the error goes on, and the error says so."""
+    try:
+        return parse_reply(response)
+    except NotesError as exc:
+        if not was_billed(response):
+            raise
+        usage = response.usage
+        paid = {
+            "model": model,
+            "served_by": response.model,
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            "cost_usd": cost_usd(model, usage.input_tokens, usage.output_tokens),
+            "payload_hash": digest,
+            "created_at": projects.now_iso(),
+        }
+        record_spend(paths, kind, paid, run_id, usable=False)
+        raise NotesError(
+            f"{exc} It was billed all the same: ${paid['cost_usd']:.3f}, counted toward "
+            "this month's cap."
+        ) from exc
+
+
 def generate(
     run: RunResult,
     paths: Paths,
@@ -485,7 +550,7 @@ def generate(
     digest = payload_hash(payload, model, version)
     check_previewed(previewed, digest)
 
-    earlier = next((n for n in _stored_notes(paths) if n["payload_hash"] == digest), None)
+    earlier = _answered(paths, digest)
     if earlier is not None:
         notes = MixNotes(**{**earlier, "run_id": run.manifest.id, "cost_usd": 0.0, "cached": True})
         if earlier["run_id"] != run.manifest.id:
@@ -501,7 +566,7 @@ def generate(
         )
     prompt, _ = system_prompt()
     response = ask(client or make_client(), model, prompt, payload, NOTES_SCHEMA)
-    body = parse_reply(response)
+    body = read_reply(response, paths, "mix_notes", model, digest, run.manifest.id)
     usage = response.usage
     notes = MixNotes(
         run_id=run.manifest.id,

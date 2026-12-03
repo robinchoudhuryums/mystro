@@ -118,8 +118,15 @@ with Master and Library tabs. 110 tests pass.
 
 ### Known gaps
 
-- The limiter's true peak is a 4x estimate. Against the default -1.0 dBTP ceiling the
-  remaining error is under 0.1 dB; raise `OVERSAMPLE` if a stricter figure is ever needed.
+- The limiter's true peak is a 4x estimate, as BS.1770 asks for and as ffmpeg measures. A
+  finer meter can read higher. How much was put too low here at first ("under 0.1 dB");
+  measured on 2026-12-02 with a 16x meter, an ordinary master at the -14 LUFS target reads
+  0.002 dB over the -1.0 dBTP ceiling and the fixture pushed 18 dB into the limiter
+  0.036 dB over (an earlier reading with another interpolator gave up to 0.3 dB). Decided
+  on 2026-12-03: 4x stays. The ceiling is a promise on a 4x meter, the default ceiling
+  leaves a full dB under 0, and limiting against a finer meter would cost time on every
+  master to move a figure nothing downstream reads. `OVERSAMPLE` in `master/limiter.py`
+  is the one number to raise if that ever changes.
 - `mg.log` is process-global, so two masters in parallel threads would share Matchering's
   log handlers. Jobs run one at a time today.
 - The UI stores an uploaded file's Gradio temp path as `original_path` in the manifest.
@@ -830,9 +837,10 @@ measurement: true peak at or under the ceiling on this project's meter and on ff
 loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceiling after
 dither, the same master from the same input. The defects are in the layers around it.
 
-**Where it stands (2026-12-02):** all nine batches are done, 55 findings and half of one
-more (F42). The items that need a decision or a measurement are open, below. After
-batch 9: 499 Python tests, 57 front-end tests, 114 browser checks.
+**Where it stands (2026-12-03):** all nine batches are done, 55 findings and half of one
+more (F42), and six follow-on items were settled after them ("Settled after the batches").
+The items that need the Mac, a decision or a measurement are open, below. Now: 504 Python
+tests, 57 front-end tests, 114 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
 
@@ -1042,6 +1050,42 @@ on the macOS runner.
   and the page makes no further request. "Separate this bounce" is still not pressed
   (FO-12).
 
+### Settled after the batches (2026-12-03)
+
+Six follow-on items: one fix that was waiting for its turn and five decisions, each taken
+as recommended.
+
+- **FO-19** The Compare and Stems screens take the stems `workflow.preferred` names, the
+  newest from Logic or else the newest separated, as Release has since batch 6. They took
+  the oldest set, so stems imported again after a new bounce were not the ones soloed,
+  rebalanced or offered in Compare. A set can still be named.
+- **FO-1** A reply that was billed but cannot be used is counted toward the cap: one cut
+  off at the token limit, one that is not valid JSON, one declined part-way, and one
+  declined before any output in the three categories the API bills for
+  (`mix_notes.BILLED_EMPTY_REFUSALS`, from the API's page on refusals as read that day).
+  `mix_notes.read_reply` writes a record in `spend/` marked `"usable": false`, and the
+  error names what was paid. No answer is stored, so asking again sends again. A request
+  the API refused outright (no key, an error status) and one declined before any output
+  in any other category cost nothing and leave nothing. INV-18 is reworded.
+- **FO-4** `masterbench notes`, `masterbench trends` and `vocal mix --notes` print the
+  cost and what was spent this month, then ask before sending. `--yes` skips the question;
+  no answer (a script, a pipe) is a no, and the command ends with status 1. An answer that
+  is already stored is shown without asking, since nothing is sent for it. `vocal mix`
+  makes the mix first and asks afterwards, so a no or a failed request leaves the mix as
+  it is. Scripts that called these commands unattended now need `--yes`.
+- **FO-26** Lossy audio under a lossless name is refused where the app takes a file: a
+  bounce to master or analyze, a batch, stems, a vocal, references. `audio_io.holds_lossy`
+  reads the start of the file (what libsndfile says it holds, else the marks of MP4, MP3,
+  Ogg and AAC). The answer is a 422 that names the file and says to bounce it again. A
+  file that is not audio at all is not called lossy; loading it still says what is wrong.
+  The command line and the watch folder take lossy files on purpose and still flag them
+  (FO-41).
+- **FO-15** Accepted: a title with accents gets its folder under the new name (`café`),
+  and nothing looks for the old one (`caf`). Nothing has been mastered on the Mac yet, so
+  no project is left behind.
+- **FO-38** Decided: the 4x meter stays, and the Phase 1 note that claimed "under 0.1 dB"
+  now gives the measured figures and the reason. That closes F29.
+
 ### Open
 
 Every batch is done. Each item here needs a decision or a measurement. Severity in
@@ -1053,11 +1097,6 @@ brackets: M is medium, L low.
   zero: Rubber Band's output correlates 0.81 with the input, WORLD's -0.33; an 8 ms
   crossfade would dip about 0.4 dB with Rubber Band and nearly 5 dB at its middle with
   WORLD. To be judged by ear (item 6h below); INV-15 says so.
-- F29 [L] The ceiling holds on a 4x meter and on ffmpeg's, but a finer interpolator reads
-  up to 0.3 dB over under heavy limiting; the Phase 1 note above says under 0.1 dB. Raise
-  the oversampling (slower) or correct the claim. Measured again in batch 9 with a 16x
-  meter: an ordinary master at -14 LUFS reads -0.998 dBTP against the -1.0 ceiling, and
-  the loop pushed 18 dB into the limiter 0.036 dB over (FO-38).
 - F34 [L] "Closest reference" ranks by angle, not distance. What should "closest" mean?
 - F38 [M] The corrective EQ, on by default, notches the voice's own harmonics on
   synthetic input. Needs a real voice; whether it stays on by default is Robin's call.
@@ -1067,7 +1106,9 @@ brackets: M is medium, L low.
   sidecar, reference stems after removal).
 - F59 [L] Compare decodes every version in full: about 1.1 GB for twelve by arithmetic.
   Measure on the Mac first.
-- F13 was a doc line (`launchd/`), corrected in `HANDOFF.md`. F8 was retracted.
+- F13 was a doc line (`launchd/`), corrected in `HANDOFF.md`. F8 was retracted. F29 (a
+  finer meter reads over the ceiling) was closed on 2026-12-03 by keeping the 4x meter and
+  correcting the claim (FO-38).
 
 ### Follow-on items
 
@@ -1075,15 +1116,16 @@ Noticed while fixing, outside the batch at hand. Each has one way forward: a dec
 Robin's, "next audit" is a lead for the next audit that covers the file, "roadmap" is too
 large for one session.
 
-- FO-1 A reply that was billed but unusable (cut off, refused after output, invalid JSON)
-  is not counted as spend. Decision: counting it changes INV-18's "a failed request
-  stores nothing".
-- FO-2 Cost is priced by the requested model even when a fallback model served it. Next
-  audit.
+- FO-1 A reply that was billed but unusable was not counted as spend. Done 2026-12-03: it
+  is counted, and INV-18 says so.
+- FO-2 Cost is priced by the requested model even when a fallback model served it, and
+  since FO-1 that holds for an unusable reply too; where the API tried twice, only the
+  attempt that answered is counted. Next audit.
 - FO-3 A run keeps one set of notes, so a second question replaces the first answer and
   asking the first again costs again. Next audit.
-- FO-4 `masterbench notes` and `vocal mix --notes` send without a preview unless
-  `--payload` is used. Decision: should the command line ask first?
+- FO-4 `masterbench notes` and `vocal mix --notes` sent without a preview unless
+  `--payload` was used. Done 2026-12-03: they and `trends` show the cost and ask; `--yes`
+  skips the question.
 - FO-5 `analyze/MixNotes.tsx` duplicates the preview-and-send code of `ui/AskClaude.tsx`.
   Next audit.
 - FO-6 Paths stored in run files other than the reference's (outputs, previews, stems)
@@ -1106,15 +1148,14 @@ large for one session.
   `masterbench reindex`. Next audit.
 - FO-14 An index file left in a data folder that now counts as synced is not removed or
   mentioned. Next audit.
-- FO-15 Accented titles get a new folder name (F21). Decision: accept it, since nothing
-  has been mastered on the Mac yet, or also look for the old name.
+- FO-15 Accented titles get a new folder name (F21). Decided 2026-12-03: accepted, the
+  old name is not looked for.
 - FO-16 F42's other half, above. Decision, after a listen.
 - FO-17 Listening items for batch 5. Done: added to item 6h below.
 - FO-18 The old app's Vocal tab was not checked against the `key_uncertain` flag and the
   "replaced" error. Not to be done: that UI is frozen and due for removal.
-- FO-19 The Compare and Stems routes still take `sets[0]`, the oldest stem set
-  (`compare.compare_page`, `stems.chosen`), where Release now takes the newest. To be
-  fixed by its ID.
+- FO-19 The Compare and Stems routes took `sets[0]`, the oldest stem set, where Release
+  took the newest. Done 2026-12-03: both use `workflow.preferred`.
 - FO-20 Release captions the versions of a vocal-mix master "From Logic stems". Next audit.
 - FO-21 Each import or separation leaves the earlier stem sets in place; nothing removes
   them. Roadmap (G4).
@@ -1124,13 +1165,13 @@ large for one session.
 - FO-24 Importing stems loads the whole bounce to read its sample rate. Next audit.
 - FO-25 A file that is refused (too short, silent, the same as the reference) has already
   been copied into a project folder with no run. Next audit; it joins F35.
-- FO-26 "Lossless only" at upload and at stem import goes by the file's name: lossy bytes
-  named `.wav` are accepted, then flagged by the analysis. Decision: refuse at upload, or
-  keep the warning.
+- FO-26 "Lossless only" at upload and at stem import went by the file's name. Done
+  2026-12-03: the app refuses lossy audio under a lossless name.
 - FO-27 A reference's stored analysis carries no version, so `ref refresh` cannot tell a
   mono reference measured before F16. Next audit.
 - FO-28 Anything ffmpeg decodes is called lossy, Apple Lossless in an `.m4a` included, and
-  a cut-short MP3 or AAC is not detected. Next audit.
+  a cut-short MP3 or AAC is not detected. Since FO-26 the app also refuses Apple Lossless
+  renamed `.wav` as lossy, with a message that is then wrong about the file. Next audit.
 - FO-29 The vocal workflow, the vocal mix assistant and `track.set_sections` load audio
   without the new length check; a very short vocal or instrumental may still crash in
   `sections._features`. Next audit.
@@ -1152,12 +1193,29 @@ large for one session.
   in a 500 (`config.save_settings` reads the file without the new error). Next audit.
 - FO-38 A 16x meter reads an ordinary master 0.002 dB over the ceiling, and a heavily
   limited one up to 0.036 dB over; ffmpeg and the project's 4x meter read under. It is
-  F29 again, with smaller figures. Decision: keep 4x and say so, or limit against a finer
-  meter.
+  F29 again, with smaller figures. Decided 2026-12-03: 4x stays, and the Phase 1 note
+  says what a finer meter reads.
 - FO-39 With room tone that has low-frequency content under a vocal (pink noise at -50 to
   -40 dB), the pitch tracker finds a note that is not there and bridges gaps, and the
   tone dips up to 4.8 dB through a switch between original and engine. With breath noise
   above 1.5 kHz neither happens. Next audit; it needs a real recording (item 6h).
+- FO-40 The engine can still send in one step: `mix_assistant.mix(notes=True)` asks for
+  notes with no question, and only the old app's Vocal tab uses it (`ui/vocal_tab.py`).
+  Not to be done on its own: remove the parameter with that UI, at the end of slice 10f.
+- FO-41 `masterbench master`, `analyze` and `batch` on the command line, the watch folder
+  and the MCP server still take lossy audio under a lossless name and flag it
+  (`lossy_source`), where the app now refuses it. Decision: refuse there too, or keep the
+  flag, since the command line also takes an honest MP3.
+- FO-42 A batch upload with one lossy file among the bounces is refused as a whole, where
+  a bounce that cannot be read fails alone and the rest are mastered
+  (`uploads.Staging.add`). Next audit.
+- FO-43 The command line's question shows the cost, not the payload; `--payload` prints
+  it, as a separate run. The app shows both in one step. The question is also asked when
+  no key is set, and the answer "yes" then ends in the missing-key error. Next audit.
+- FO-44 The list of refusal categories that are billed with no output is copied from the
+  API's documentation (`mix_notes.BILLED_EMPTY_REFUSALS`) and can go out of date; a
+  category added later would be paid for and not counted. Next audit; the API's `usage`
+  has no field that says "billed".
 
 ### Ideas, not fixes
 
@@ -1201,7 +1259,8 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    and whether the flags match what you hear. Add five or more references to a genre and
    run `masterbench curve build GENRE`.
 6a. **AI notes:** run `masterbench notes RUN_ID --payload` to see what would be sent, then
-   without `--payload` once a key is set. This is the first live call.
+   without `--payload` once a key is set: it shows the cost and asks before sending. This
+   is the first live call. Afterwards `spend/` in the data folder holds one record of it.
 6b. **Quick Action:** follow `quick_action/README.md`.
 6d. **MCP from Claude Code:** `claude mcp add masterbench -- uv run --project "$PWD" masterbench mcp`,
    then ask it to compare two runs and to list your habits. This is the first time a model
@@ -1333,3 +1392,5 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
 8. **Phase 1 on a real Logic bounce:** master it from the app's Master screen, listen to the limiter on
    808-heavy material, and drop a bounce into `~/MasterBench/Inbox/<genre>/` while
    `masterbench watch` runs.
+   Since 2026-12-03 the app refuses lossy audio under a lossless name: check that Logic's
+   own bounces (WAV, AIFF, and one with "Broadcast Wave" metadata) are taken as before.

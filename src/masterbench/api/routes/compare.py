@@ -86,9 +86,8 @@ def compare_page(run: RunResult, ctx: Context, extra: list[str], stems: bool) ->
         }
         for sim in sims
     ]
-    sets = stem_workflow.sets_for_run(run)
-    if stems and sets:
-        chosen = sets[0]
+    chosen = stem_workflow.preferred(stem_workflow.sets_for_run(run))
+    if stems and chosen is not None:
         kind = "separated" if chosen.separated else "from Logic"
         listed += [
             {
@@ -109,7 +108,7 @@ def compare_page(run: RunResult, ctx: Context, extra: list[str], stems: bool) ->
         "sections": pages.sections(run),
         "has_master": bool(run.manifest.outputs),
         "other_masters": other_masters(ctx, run),
-        "has_stems": bool(sets),
+        "has_stems": chosen is not None,
         "streaming": (
             {
                 "master_true_peak_dbtp": preview.source_true_peak_dbtp,
