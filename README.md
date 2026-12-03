@@ -238,7 +238,9 @@ uv run masterbench trends --payload
 
 Set a repeatable listening level: this writes 30 seconds of band-limited pink noise at
 -20 dBFS RMS and prints the steps. The app plays the same file on its Settings screen and
-reminds you to take a break every 50 minutes.
+reminds you to take a break every 50 minutes. A listening session ends once the app's page
+has been closed for half an hour, even if the app itself keeps running; the next time you
+open it you start fresh, and the picks you put aside for fresh ears are offered.
 
 ```bash
 uv run masterbench calibrate

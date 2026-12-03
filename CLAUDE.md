@@ -121,6 +121,18 @@ checks are not part of it.
   decimal), and the vocal fixtures are digital silence between notes, so a test of where
   the tuner switches between original and engine needs noise under the take, as
   `test_splices_in_breath_keep_the_original_outside_and_leave_no_hole` has.
+- **A run that fails takes back what it put on disk.** `pipeline.analyze` and `master`
+  note the project they opened and the run folder they started (`pipeline._Attempt`); on
+  any error the folder goes while it has no `run.json`, and so does a bounce that was
+  copied in for this run, with a project made for it (`projects.discard_unused`). A test
+  that wants to look at a failed run's files finds none, and a new engine entry that writes
+  into a project before its `run.json` needs the same.
+- **The session in progress is `ctx.session()`.** It opens a new one when the page has
+  been quiet for `monitoring.SESSION_GAP_MIN` (30 minutes) and moves `ctx.session_id`
+  along, so a route never reads `ctx.session_id` itself.
+- **`library.remove` also removes the stems separated from that reference**
+  (`library.stems_cache`, `separate.remove_sets`), which makes `references` import
+  `stems.separate`. Keep `separate` free of imports from `references`.
 - **A pragma that takes a lock when a connection opens is not covered by the busy
   timeout.** `db._use_wal` retries the switch to write-ahead mode for that reason; the
   macOS runner found the failure, Linux never did.
@@ -141,7 +153,7 @@ next; INV-20, 23 and 24 were reworded after it. Batch 9, which changed tests onl
 the scan's batches that day: INV-07, 13 and 15 gained tests that fail when the rule is
 broken, and INV-08 and INV-15 were reworded. On 2026-12-03 six follow-on items were settled
 (`NOTES.md`, "Settled after the batches"); INV-18 and INV-23 were reworded and INV-26
-gained the command line's test.
+gained the command line's test. F44, F35 and FO-41 followed that day; INV-02 was reworded.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -191,7 +203,7 @@ Gradio UI:
 
 ### Invariant Library
 INV-01 | No audio file is tracked in the repository; test audio is generated at test time | Subsystem: Core & Storage | Verify: `git ls-files` shows no .wav/.aif/.aiff/.flac/.mp3/.m4a/.aac/.ogg/.opus; .gitignore lists them
-INV-02 | An input bounce is copied into its project and never modified or overwritten; a different file with the same name gets a hash-suffixed name | Subsystem: Core & Storage | Verify: tests/test_projects.py::test_a_new_bounce_with_the_same_name_never_overwrites, ::test_open_project_stores_the_bounce_once
+INV-02 | An input bounce is copied into its project and never modified or overwritten; a different file with the same name gets a hash-suffixed name; a run that fails takes back only what it added itself (its run folder, a copy made for it, a project made for it), and nothing once the run is whole | Subsystem: Core & Storage | Verify: tests/test_projects.py::test_a_new_bounce_with_the_same_name_never_overwrites, ::test_open_project_stores_the_bounce_once; tests/test_pipeline.py::test_a_run_that_fails_leaves_nothing_behind
 INV-03 | JSON files on disk are the source of truth; deleting the database and reindexing restores the same index, a new or emptied index fills itself when opened, and every open brings it level with the run folders | Subsystem: Core & Storage | Verify: tests/test_pipeline.py::test_deleting_the_database_and_reindexing_restores_it; tests/test_notes.py::test_notes_are_indexed_and_survive_reindex; tests/test_index.py::test_a_fill_that_does_not_finish_is_done_again, ::test_a_run_that_was_saved_but_not_indexed_is_caught_up
 INV-04 | When the data root is in a synced folder (iCloud Drive, Dropbox, OneDrive, Google Drive, Documents or Desktop where iCloud Drive exists, or a link into one), the SQLite index lives in the local state folder, never in the data root | Subsystem: Core & Storage | Verify: tests/test_config.py::test_index_stays_local_when_the_data_root_is_synced, ::test_a_data_root_reached_through_a_link_or_in_documents_counts_as_synced
 INV-05 | Migrations are numbered contiguously from 1, each applied once in a transaction, also when connections open a new database together; a database newer than the code is refused | Subsystem: Core & Storage | Verify: tests/test_db.py::test_migrations_are_contiguous_from_one, ::test_failed_migration_rolls_back, ::test_connections_opening_a_new_database_together_do_not_collide, ::test_opening_waits_for_a_connection_that_is_opening_or_closing, ::test_database_newer_than_code_is_refused

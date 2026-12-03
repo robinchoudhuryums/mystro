@@ -86,21 +86,26 @@ class Project:
     dir: Path
     input_path: Path
     input_sha256: str
+    # What opening it added, so that discard_unused can take it back.
+    new_input: bool = False
+    new_track: bool = False
 
     def run_dir(self, run_id: str) -> Path:
         return self.dir / "runs" / run_id
 
 
-def _store_input(project_dir: Path, source: Path, sha256: str) -> Path:
-    """Copy the bounce into the project. An existing different file is never overwritten."""
+def _store_input(project_dir: Path, source: Path, sha256: str) -> tuple[Path, bool]:
+    """Copy the bounce into the project, and say whether a copy was made. An existing
+    different file is never overwritten."""
     inputs = project_dir / "input"
     inputs.mkdir(parents=True, exist_ok=True)
     dest = inputs / source.name
     if dest.exists() and audio_io.file_sha256(dest) != sha256:
         dest = inputs / f"{source.stem}-{sha256[:8]}{source.suffix}"
-    if not dest.exists():
+    copied = not dest.exists()
+    if copied:
         shutil.copy2(source, dest)
-    return dest
+    return dest, copied
 
 
 def ensure_track(paths: Paths, title: str, genre: str | None = None) -> tuple[Track, Path]:
@@ -122,9 +127,27 @@ def open_project(
     paths: Paths, source: Path, title: str | None = None, genre: str | None = None
 ) -> Project:
     """Find or create the project for a bounce and store the bounce in it."""
-    track, project_dir = ensure_track(paths, title or title_from_filename(source), genre)
+    title = title or title_from_filename(source)
+    new_track = not (paths.projects / slugify(title) / "track.json").exists()
+    track, project_dir = ensure_track(paths, title, genre)
     sha256 = audio_io.file_sha256(source)
-    return Project(track, project_dir, _store_input(project_dir, source, sha256), sha256)
+    stored, copied = _store_input(project_dir, source, sha256)
+    return Project(track, project_dir, stored, sha256, copied, new_track)
+
+
+def discard_unused(project: Project) -> None:
+    """Take back what open_project added, for a bounce no run came of (one that was
+    refused, or whose master failed). What was there before stays: an earlier bounce, a
+    project that already had runs, and anything put in the folder since."""
+    if project.new_input:
+        project.input_path.unlink(missing_ok=True)
+    for folder in (project.dir / "input", project.dir / "runs"):
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+    track_file = project.dir / "track.json"
+    if project.new_track and project.dir.is_dir() and list(project.dir.iterdir()) == [track_file]:
+        track_file.unlink()
+        project.dir.rmdir()
 
 
 def write_json(path: Path, data: Any) -> None:

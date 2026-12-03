@@ -50,7 +50,7 @@ def separate_reference(
     runner: Runner = separate.audio_separator_runner,
 ) -> StemSet:
     """Stems of a reference track, cached beside it."""
-    return separate.separate(reference.path, reference.path.parent / ".stems", model_key, runner)
+    return separate.separate(reference.path, library.stems_cache(reference), model_key, runner)
 
 
 def import_logic_stems(

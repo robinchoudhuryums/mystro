@@ -41,7 +41,7 @@ def remind(session: Session, ctx: Context) -> None:
 
 @router.get("")
 def current(ctx: Ctx) -> dict[str, Any]:
-    return view(monitoring.load_session(ctx.paths, ctx.session_id), ctx)
+    return view(ctx.session(), ctx)
 
 
 @router.get("/calibration")
@@ -56,17 +56,17 @@ def calibration(ctx: Ctx) -> dict[str, Any]:
 
 @router.post("/heartbeat")
 def heartbeat(ctx: Ctx) -> dict[str, Any]:
-    session = monitoring.heartbeat(ctx.paths, ctx.session_id)
+    session = monitoring.heartbeat(ctx.paths, ctx.session().id)
     remind(session, ctx)
     return view(session, ctx)
 
 
 @router.post("/calibrated")
 def calibrated(ctx: Ctx) -> dict[str, Any]:
-    return view(monitoring.mark_calibrated(ctx.paths, ctx.session_id), ctx)
+    return view(monitoring.mark_calibrated(ctx.paths, ctx.session().id), ctx)
 
 
 @router.post("/break")
 def took_break(ctx: Ctx) -> dict[str, Any]:
     ctx.break_reminders.clear()
-    return view(monitoring.take_break(ctx.paths, ctx.session_id), ctx)
+    return view(monitoring.take_break(ctx.paths, ctx.session().id), ctx)

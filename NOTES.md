@@ -838,8 +838,9 @@ loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceilin
 dither, the same master from the same input. The defects are in the layers around it.
 
 **Where it stands (2026-12-03):** all nine batches are done, 55 findings and half of one
-more (F42), and six follow-on items were settled after them ("Settled after the batches").
-The items that need the Mac, a decision or a measurement are open, below. Now: 504 Python
+more (F42), and after them six follow-on items, two more findings (F44, F35) and FO-41
+were settled ("Settled after the batches"). The items that need the Mac, a decision or a
+measurement are open, below. Now: 509 Python
 tests, 57 front-end tests, 114 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
@@ -1086,6 +1087,33 @@ as recommended.
 - **FO-38** Decided: the 4x meter stays, and the Phase 1 note that claimed "under 0.1 dB"
   now gives the measured figures and the reason. That closes F29.
 
+Three more followed the same day, again as recommended:
+
+- **F44** A listening session ends when the page has not reported in for 30 minutes
+  (`monitoring.SESSION_GAP_MIN`; the page reports once a minute while it is open). The
+  next thing the page asks then opens a new session: not calibrated, the break clock at
+  zero, and yesterday's fresh-ears picks due. Before, a session lasted as long as the app
+  process, so an app left running overnight counted the night as listening and never
+  offered the re-check. The old session keeps its file as it ended. Routes ask
+  `ctx.session()`; the old Gradio app keeps its one session (frozen). Whether a browser
+  keeps reporting from a tab in the background is for the Mac (item 6x).
+- **F35, FO-25** A failure no longer leaves pieces behind, in the four places found:
+  - A master or an analysis that fails removes its run folder, which had the two WAVs and
+    no `run.json` and so was found by nothing (`pipeline._Attempt`).
+  - The same failure, or a bounce that is refused (too short, silent, the reference
+    itself), removes the copy of the bounce it had just put in the project, and the project
+    if it was made for it (`projects.discard_unused`). What was there before stays, and so
+    does everything once the run is whole.
+  - A reference that cannot be analyzed is not left in the library as a file with no
+    analysis, which was listed nowhere and still held its name against another file.
+  - Removing a reference removes the stems separated from it (`separate.remove_sets`),
+    unless the same recording is in the genre under another name.
+  Not covered: a process that is stopped mid-master runs no cleanup (FO-46).
+- **FO-41** Decided: the command line, the watch folder and the MCP server keep taking
+  lossy audio under a lossless name and flagging it. They take an honest MP3 with the
+  same warning, so refusing only the misnamed one would be inconsistent. The app, which
+  takes lossless files only, refuses it. No code changed.
+
 ### Open
 
 Every batch is done. Each item here needs a decision or a measurement. Severity in
@@ -1101,14 +1129,12 @@ brackets: M is medium, L low.
 - F38 [M] The corrective EQ, on by default, notches the voice's own harmonics on
   synthetic input. Needs a real voice; whether it stays on by default is Robin's call.
 - F43 [M] One mix fault is reported as many habits, the real one fourth.
-- F44 [L] A session lasts as long as the app process. What should end one?
-- F35 [L] Leftovers on failure (run folders with no manifest, a reference with no
-  sidecar, reference stems after removal).
 - F59 [L] Compare decodes every version in full: about 1.1 GB for twelve by arithmetic.
   Measure on the Mac first.
 - F13 was a doc line (`launchd/`), corrected in `HANDOFF.md`. F8 was retracted. F29 (a
   finer meter reads over the ceiling) was closed on 2026-12-03 by keeping the 4x meter and
-  correcting the claim (FO-38).
+  correcting the claim (FO-38). F44 (what ends a session) and F35 (leftovers on failure)
+  were fixed the same day.
 
 ### Follow-on items
 
@@ -1163,8 +1189,8 @@ large for one session.
 - FO-23 The test for the write-ahead retry catches the old behaviour about three runs in
   four. Next audit.
 - FO-24 Importing stems loads the whole bounce to read its sample rate. Next audit.
-- FO-25 A file that is refused (too short, silent, the same as the reference) has already
-  been copied into a project folder with no run. Next audit; it joins F35.
+- FO-25 A file that is refused (too short, silent, the same as the reference) had already
+  been copied into a project folder with no run. Done 2026-12-03, with F35.
 - FO-26 "Lossless only" at upload and at stem import went by the file's name. Done
   2026-12-03: the app refuses lossy audio under a lossless name.
 - FO-27 A reference's stored analysis carries no version, so `ref refresh` cannot tell a
@@ -1204,8 +1230,8 @@ large for one session.
   Not to be done on its own: remove the parameter with that UI, at the end of slice 10f.
 - FO-41 `masterbench master`, `analyze` and `batch` on the command line, the watch folder
   and the MCP server still take lossy audio under a lossless name and flag it
-  (`lossy_source`), where the app now refuses it. Decision: refuse there too, or keep the
-  flag, since the command line also takes an honest MP3.
+  (`lossy_source`), where the app now refuses it. Decided 2026-12-03: the flag stays,
+  since they also take an honest MP3. Not to be done.
 - FO-42 A batch upload with one lossy file among the bounces is refused as a whole, where
   a bounce that cannot be read fails alone and the rest are mastered
   (`uploads.Staging.add`). Next audit.
@@ -1216,6 +1242,17 @@ large for one session.
   API's documentation (`mix_notes.BILLED_EMPTY_REFUSALS`) and can go out of date; a
   category added later would be paid for and not counted. Next audit; the API's `usage`
   has no field that says "billed".
+- FO-45 A session now ends after 30 minutes without a word from the page. If a browser
+  stops a background tab's once-a-minute report for that long while Robin works in Logic,
+  the break clock starts again although the listening went on. Next audit, after the Mac
+  check (item 6x); the fix would be to report on returning to the tab and count the gap.
+- FO-46 A master that is stopped rather than failing (the process killed, the power gone)
+  still leaves a run folder with no `run.json` and the copy of its bounce. Roadmap: the
+  repair command (G4).
+- FO-47 The vocal mix assistant writes its own parts before it masters; whether a master
+  that then fails leaves them was not looked at. Next audit, as a lead.
+- FO-48 The old app's session never ends while it runs (`ui/app.py` holds one id). Not to
+  be done: that UI is frozen and due for removal.
 
 ### Ideas, not fixes
 
@@ -1386,6 +1423,10 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    follows at once. (g) With VoiceOver on, follow a link in the nav: the new screen's name
    is read. (h) Put a typo in `settings.toml`: every command answers with one line naming
    the file and the setting.
+6x. **A session with the app in the background:** leave the app open in a tab, work in
+   Logic for 40 minutes without looking at it, and come back. The session readout should
+   still count from when you started. If it shows a new session, the browser stopped the
+   tab's once-a-minute report (FO-45).
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

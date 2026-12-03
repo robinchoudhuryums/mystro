@@ -131,6 +131,23 @@ def list_sets(project_dir: Path) -> list[StemSet]:
     return sorted(found, key=lambda s: (s.separated, s.created_at))
 
 
+def remove_sets(cache_root: Path, input_sha256: str) -> int:
+    """Remove what was separated from one file: every model's set, and a folder a
+    separation that failed left for it. Returns how many folders went."""
+    doomed = []
+    for folder in cache_root.glob("*/") if cache_root.is_dir() else []:
+        manifest = folder / MANIFEST
+        if manifest.is_file():
+            made_from = json.loads(manifest.read_text(encoding="utf-8")).get("input_sha256")
+            if made_from == input_sha256:
+                doomed.append(folder)
+        elif folder.name.endswith(f"-{input_sha256[:8]}"):
+            doomed.append(folder)
+    for folder in doomed:
+        shutil.rmtree(folder)
+    return len(doomed)
+
+
 def models_dir() -> Path:
     """Model weights are large and local to a machine; they never go in the data root."""
     return config.state_dir() / "models"

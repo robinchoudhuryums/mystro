@@ -158,7 +158,7 @@ Layers, bottom to top:
 config, audio_io, db
 analysis (+ validate)      ← imports config, audio_io
 projects                   ← imports analysis.report
-references                 ← analysis, projects
+references                 ← analysis, projects (and stems.separate, see below)
 index                      ← projects, references, blind, monitoring
 master                     ← analysis, references, projects, index
 stems, preview, track, batch            ← master and below
@@ -177,6 +177,10 @@ Edges worth knowing:
 - `validate` and `analysis` import each other at package level: `analysis.report` uses
   `validate`, which uses `analysis.flags` and `analysis.loudness`.
 - `projects` (storage) imports the `AnalysisReport` type.
+- `references.library` imports `stems.separate` (since 2026-12-03) to remove a reference's
+  stems with it, and `stems.workflow` imports `references.library`: the two packages reach
+  each other, with no cycle between modules while `separate` imports nothing from
+  `references`.
 - `index` imports `references`, `blind` and `monitoring`.
 - `master.pipeline` writes the index itself.
 - `errors` imports nine engine packages to list their error classes, so it sits near the
@@ -238,7 +242,7 @@ config, audio_io, db  →  (nothing internal)
 analysis  →  config, audio_io, validate
 validate  →  analysis.flags, analysis.loudness, config, audio_io
 projects  →  analysis.report, config, audio_io
-references  →  analysis, projects, validate, config, audio_io
+references  →  analysis, projects, validate, stems.separate, config, audio_io
 index  →  db, projects, analysis.report, references, blind, monitoring
 blind, monitoring  →  projects, config (monitoring also audio_io)
 master  →  analysis, references, projects, index, config, audio_io

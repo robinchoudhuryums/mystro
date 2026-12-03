@@ -9,6 +9,7 @@ import soundfile as sf
 
 from masterbench import audio_io, fixtures, index, summary
 from masterbench.analysis import loudness
+from masterbench.audio_io import AudioError
 from masterbench.config import Paths, Settings
 from masterbench.master import limiter, matchering_engine, pipeline
 from masterbench.master.matchering_engine import MasteringError
@@ -326,3 +327,63 @@ def test_reports_compare_frequency_balance_with_the_reference(
     assert pipeline.analyze(fx["pink_noise"], paths, settings, genre="house").reports.keys() == {
         "mix"
     }
+
+
+def test_a_run_that_fails_leaves_nothing_behind(
+    paths: Paths,
+    settings: Settings,
+    reference: Reference,
+    fx: dict[str, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stored() -> list[str]:
+        found = paths.projects.rglob("*") if paths.projects.is_dir() else []
+        return sorted(str(path.relative_to(paths.projects)) for path in found)
+
+    # A bounce that is refused is not kept: no copy, and no project made for it.
+    short = audio_io.save_wav(tmp_path / "short.wav", fixtures.pink_noise(1.5), fixtures.SR)
+    with pytest.raises(AudioError, match="at least 3 s"):
+        pipeline.analyze(short, paths, settings)
+    with pytest.raises(AudioError, match="at least 3 s"):
+        pipeline.master(short, options(settings), paths, settings)
+    with pytest.raises(MasteringError, match="the same file"):
+        pipeline.master(reference.path, options(settings), paths, settings)
+    assert stored() == []
+
+    analyzed = pipeline.analyze(fx["loop"], paths, settings)
+    title = analyzed.manifest.track.title
+    before, indexed = stored(), dump(paths)
+    assert any(name.endswith("run.json") for name in before)
+
+    # A master that breaks after its files are written: the run folder goes, since nothing
+    # would ever find it, and what the project held before stays.
+    def broken(*args: object, **kwargs: object) -> list:
+        raise RuntimeError("the analysis of the master broke")
+
+    monkeypatch.setattr(pipeline.analysis, "master_flags", broken)
+    with pytest.raises(RuntimeError):
+        pipeline.master(fx["loop"], options(settings), paths, settings)
+    assert stored() == before
+
+    # A second bounce of the same track that fails: its copy goes, the first stays.
+    with pytest.raises(RuntimeError):
+        pipeline.master(fx["pink_noise"], options(settings, title=title), paths, settings)
+    assert stored() == before
+    # And as a track of its own, the project made for it goes too.
+    with pytest.raises(RuntimeError):
+        pipeline.master(fx["pink_noise"], options(settings), paths, settings)
+    assert stored() == before and dump(paths) == indexed
+
+    # Once the run is whole, something failing afterwards takes nothing away.
+    monkeypatch.undo()
+
+    def late(stage: str, fraction: float) -> None:
+        if stage == "Done":
+            raise RuntimeError("the page went away")
+
+    with pytest.raises(RuntimeError):
+        pipeline.master(fx["pink_noise"], options(settings), paths, settings, late)
+    kept = [name for name in stored() if name not in before]
+    assert any(name.endswith("run.json") for name in kept)
+    assert any(name.endswith("input/pink_noise.wav") for name in kept)

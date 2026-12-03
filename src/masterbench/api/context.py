@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
@@ -9,9 +10,10 @@ from urllib.parse import quote
 
 from fastapi import Depends, Request
 
-from masterbench import audio_io
+from masterbench import audio_io, monitoring
 from masterbench.api.jobs import JobRunner
 from masterbench.config import Paths, Settings
+from masterbench.monitoring import Session
 from masterbench.stems import separate
 from masterbench.stems.separate import Runner
 
@@ -25,6 +27,17 @@ class Context:
     break_reminders: list[float] = field(default_factory=list)
     # The stem separator. Tests swap in a stand-in for the model.
     separator: Runner = separate.audio_separator_runner
+    _session_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def session(self) -> Session:
+        """The listening session in progress. One the page has not reported to for a while
+        is over (the app can stay open for days), so a new one takes its place."""
+        with self._session_lock:
+            found = monitoring.current_session(self.paths, self.session_id)
+            if found.id != self.session_id:
+                self.session_id = found.id
+                self.break_reminders.clear()
+            return found
 
     def inside(self, path: Path | str) -> bool:
         """Whether a path is in the data root, which is all the app will serve."""

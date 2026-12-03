@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import sqlite3
 import tempfile
 import time
@@ -167,6 +168,29 @@ def measure(
     return reports
 
 
+class _Attempt:
+    """What one call has put on disk before its run is whole, so that a failure can take
+    it back: nothing finds a run folder with no run.json, and a bounce that was refused has
+    no business in a project."""
+
+    def __init__(self) -> None:
+        self.project: projects.Project | None = None
+        self.run_dir: Path | None = None
+
+    def undo(self) -> None:
+        """Called while an error is on its way out, so it must not raise one of its own."""
+        if self.run_dir is not None:
+            if (self.run_dir / "run.json").exists():
+                # The run is whole; whatever failed came after it.
+                return
+            shutil.rmtree(self.run_dir, ignore_errors=True)
+        if self.project is not None:
+            try:
+                projects.discard_unused(self.project)
+            except OSError as exc:
+                log.warning("could not clear up after a run that failed: %s", exc)
+
+
 def analyze(
     source: Path,
     paths: Paths,
@@ -176,8 +200,25 @@ def analyze(
     progress: ProgressFn = _noop,
 ) -> RunResult:
     """Validate and analyze a mix, stored as an analysis-only run."""
+    attempt = _Attempt()
+    try:
+        return _analyze(attempt, source, paths, settings, genre, title, progress)
+    except BaseException:
+        attempt.undo()
+        raise
+
+
+def _analyze(
+    attempt: _Attempt,
+    source: Path,
+    paths: Paths,
+    settings: Settings,
+    genre: str | None,
+    title: str | None,
+    progress: ProgressFn,
+) -> RunResult:
     progress("Validating the mix", 0.1)
-    project = projects.open_project(paths, source, title, genre)
+    project = attempt.project = projects.open_project(paths, source, title, genre)
     audio, info = audio_io.load(project.input_path)
     progress("Analyzing the mix", 0.3)
     mix = analysis.analyze_audio(
@@ -212,6 +253,7 @@ def analyze(
         settings=settings_used,
         lib_versions=projects.lib_versions(),
     )
+    attempt.run_dir = project.run_dir(manifest.id)
     return _finish(paths, project, manifest, reports, progress)
 
 
@@ -230,7 +272,26 @@ def master(
     closest to this mix, and the run records the pick. Either way the order is pre-chain, match,
     post-chain, then loudness and the true-peak limiter. The final limiter always runs last,
     so nothing is limited twice by accident and the ceiling holds whatever the chains do.
+
+    A master that fails leaves nothing behind: no run folder, and no copy of a bounce that
+    was not in the project before.
     """
+    attempt = _Attempt()
+    try:
+        return _master(attempt, source, options, paths, settings, progress)
+    except BaseException:
+        attempt.undo()
+        raise
+
+
+def _master(
+    attempt: _Attempt,
+    source: Path,
+    options: MasterOptions,
+    paths: Paths,
+    settings: Settings,
+    progress: ProgressFn,
+) -> RunResult:
     started = time.perf_counter()
     progress("Validating the mix", 0.05)
     by_curve = options.mode == "curve"
@@ -263,7 +324,7 @@ def master(
     else:
         reference = library.resolve(paths, options.reference, settings)
         genre = options.genre or reference.genre or None
-    project = projects.open_project(paths, source, options.title, genre)
+    project = attempt.project = projects.open_project(paths, source, options.title, genre)
     if reference is not None and project.input_sha256 == reference.report.sha256:
         if not by_curve:
             raise MasteringError("the mix and the reference are the same file")
@@ -349,7 +410,7 @@ def master(
         outputs={"master_24": "master_24.wav", "master_16": "master_16.wav"},
         lib_versions=projects.lib_versions(),
     )
-    run_dir = project.run_dir(manifest.id)
+    run_dir = attempt.run_dir = project.run_dir(manifest.id)
     audio_io.save_wav(run_dir / "master_24.wav", final.audio, info.sample_rate, 24)
     audio_io.save_wav(run_dir / "master_16.wav", final.audio, info.sample_rate, 16)
 
