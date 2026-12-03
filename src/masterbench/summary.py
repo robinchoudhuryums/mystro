@@ -444,19 +444,29 @@ def release_checklist(
     if master is None:
         return [(False, "This run has no master yet.")]
     loud = master.loudness
-    wanted = result.manifest.settings.get("target_lufs")
-    target = target_lufs if wanted is None else wanted
-    ceiling = result.manifest.settings.get("ceiling_dbtp", ceiling_dbtp)
-    items: list[tuple[bool | None, str]] = [
-        (
-            abs(loud.lufs_i - target) <= 0.5,
-            f"Loudness {loud.lufs_i:.1f} LUFS (target {target:.1f}).",
-        ),
+    used = result.manifest.settings
+    # A run made before targets were recorded is judged against the settings.
+    target = used.get("target_lufs", target_lufs)
+    ceiling = used.get("ceiling_dbtp", ceiling_dbtp)
+    items: list[tuple[bool | None, str]] = []
+    if target is None:
+        # Mastered to keep the level of the match: there is no target to have missed.
+        held_back = any(f.code == "loudness_held_back" for f in master.flags)
+        how = "turned down to stay within the limiting cap" if held_back else "as matched"
+        items.append((not held_back, f"Loudness {loud.lufs_i:.1f} LUFS, {how} (no target)."))
+    else:
+        items.append(
+            (
+                abs(loud.lufs_i - target) <= 0.5,
+                f"Loudness {loud.lufs_i:.1f} LUFS (target {target:.1f}).",
+            )
+        )
+    items.append(
         (
             loud.true_peak_dbtp <= ceiling + 0.05,
             f"True peak {loud.true_peak_dbtp:+.2f} dBTP (ceiling {ceiling:+.1f}).",
-        ),
-    ]
+        )
+    )
     problems = [f for f in master.flags if f.severity == "problem"]
     warnings = [f for f in master.flags if f.severity == "warn"]
     items.append(

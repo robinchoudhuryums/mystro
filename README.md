@@ -88,6 +88,8 @@ Analyze bounces as they land in `~/MasterBench/Inbox/<genre>/`:
 uv run masterbench watch
 ```
 
+Bouncing again to the same file name counts as a new bounce and is analyzed too.
+
 Run a chain before or after matching, and build one around a plugin:
 
 ```bash
@@ -129,6 +131,10 @@ uv run masterbench curve build hip-hop
 uv run masterbench master ~/Music/Bounces/song.wav --curve --genre hip-hop
 ```
 
+The curve makes the master; a reference is still what the result is compared with. That
+is the genre's default (or the closest one, if that is your setting) unless you name one
+with `--ref`.
+
 Every analysis reports the key and tempo, the song's sections, out-of-tune 808 notes and
 moments worth a listen. To look closer, or to correct what was detected:
 
@@ -139,6 +145,10 @@ uv run masterbench sections RUN_ID
 ```bash
 uv run masterbench sections RUN_ID --set "0 intro, 0:14 verse, 0:41 hook, 1:08 verse"
 ```
+
+Sections set by hand apply to every later bounce of the track. When a new bounce is
+shorter or starts later, a marker that no longer fits is left out and the analysis says
+which; the other sections keep your labels.
 
 ```bash
 uv run masterbench key night-drive "F minor"
@@ -204,6 +214,11 @@ up to the master:
 uv run masterbench versions 20261124-185126-7f55cf
 ```
 
+The newest stems are used, Logic's before separated ones; the app's Release screen offers
+"From which stems" when a track has more than one set. A master made by rebalancing stems
+gets versions with the same rebalance, and a vocal-mix master gets them from its own
+vocal and instrumental.
+
 See what keeps happening across your recent tracks, and ask Claude for the top habits with
 an exercise for each (numbers only; `--payload` shows what would be sent):
 
@@ -258,7 +273,8 @@ uv run masterbench vocal tune ~/Music/Bounces/song-lead-vox.wav --track "Song"
 lists them); `--amount`, `--retune` and `--humanize` adjust it; `--key "F minor"`,
 `--scale dorian` or `--notes "F G# A# C"` set what counts as in tune; `--bypass 3,7` leaves
 notes alone and `--set 5=G#3` sends one somewhere else. The app's Vocal screen does the same
-with an A/B player and a note editor.
+with an A/B player and a note editor. A long take opens showing about half a minute; the
+editor scrolls sideways and has Zoom in, Zoom out and Show all.
 
 With only a full mix, the vocal is separated first and put back after tuning. That is
 preview quality, for trying ideas:
@@ -297,6 +313,9 @@ See what the codecs and Spotify's normalization do to a master:
 uv run masterbench preview 20261124-185126-7f55cf
 ```
 
+A codec ffmpeg could not encode is skipped and named. Once the encoder is installed, the
+same command, or "Encode again" in the app, adds it.
+
 The index keeps up with the files by itself: each time it is opened it adds runs it does
 not know and drops runs whose folder is gone. To read everything again from the files on
 disk, and be told of any file that could not be read:
@@ -309,6 +328,14 @@ Each master is a new folder under `~/MasterBench/projects/<track>/runs/` holding
 `master_24.wav`, `master_16.wav`, `run.json` and `analysis.json`. The input is copied into
 the project and never modified. `masterbench master --help` lists the options (`--ref`,
 `--lufs`, `--ceiling`, `--match-loudness`, `--title`).
+
+Three things a master will not do. It will not take more than 6 dB off with the limiter:
+a target that needs more comes out quieter than asked, and so does `--match-loudness`
+against a much louder reference, with a warning that says by how much. It will not take
+a mix or a reference shorter than 3 seconds, or a silent one. And it will not take a WAV,
+AIFF or FLAC that stops before its end (a bounce still being written, a copy that broke
+off); wait for it to finish or make it again. A lossy file is flagged whatever it is
+named: MP3 or AAC audio in a file called `.wav` counts as lossy.
 
 Defaults can be changed in `~/MasterBench/settings.toml`:
 
@@ -325,6 +352,9 @@ mcp_allowed_dirs = ["~/Music/Bounces"]
 lufs_i = -11.0
 true_peak_dbtp = -1.0
 ```
+
+A name the file gets wrong, or a value of the wrong kind, stops every command with one
+line that names the file and the setting, and the nearest real name for a misspelt one.
 
 ## The app
 
@@ -359,7 +389,12 @@ Things to know about the app's state:
 - The theme, the run you last opened and the vocal you last opened are remembered by the
   browser, not in the data folder: another browser starts fresh.
 - A file you drop on the app is staged in `uploads/` in the data folder and removed when
-  its job ends. The copy that is kept is the one in the track's project.
+  its job ends. The copy that is kept is the one in the track's project. If the app is
+  stopped with a job waiting or running, the staged file stays; it is removed at a later
+  start, once it is a day old.
+- In the player, dragging along the waveform is silent, and playback picks up where you
+  let go. A loop set past the end of a shorter version plays silence there for that
+  version, so all versions stay in step.
 - A job in progress is known to the screen that started it: reloading the page or leaving
   the screen loses sight of it, though the job runs on and its result is saved. Vocal Mix
   lists the mixes already made under "Earlier".
@@ -440,7 +475,7 @@ scripts/check_vocal.js    browser check of the old app's Vocal tab and pitch edi
 scripts/check_app.js      browser check of the new app's shell
 scripts/check_master.js   browser check of the new app's Master screen and player
 scripts/check_screens.js  browser check of the new app's Compare and Analyze screens
-scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens
+scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens, and of making release versions
 scripts/check_rest.js     browser check of Library, Batch, Release, Progress and Settings
 quick_action/             Finder Quick Action script and install steps
 .github/workflows/ci.yml  the checks GitHub runs on pull requests and on main

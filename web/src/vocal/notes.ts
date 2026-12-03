@@ -55,6 +55,33 @@ export function rows(notes: NoteView[], edits: NoteEdits): [number, number] {
   return [Math.ceil(Math.max(...pitches)) + 1, Math.floor(Math.min(...pitches)) - 1]
 }
 
+/** A long vocal opens showing about this many seconds, so its notes are wide enough to grab. */
+const OPENING_VIEW_S = 30
+/** The closest zoom still shows about this many seconds. */
+const CLOSEST_VIEW_S = 2
+const RULER_STEPS_S = [1, 2, 5, 10, 15, 30, 60, 120, 300]
+const RULER_MARKS = 8
+
+/** The zoom steps for a vocal: 1 shows all of it, and each next step half as much. */
+export function zoomSteps(duration: number): number[] {
+  const steps = [1]
+  while (duration / (steps[steps.length - 1] * 2) >= CLOSEST_VIEW_S) steps.push(steps[steps.length - 1] * 2)
+  return steps
+}
+
+/** The zoom a vocal opens at: all of a short one, about half a minute of a long one. */
+export function openingZoom(duration: number): number {
+  const steps = zoomSteps(duration)
+  return steps.find((zoom) => duration / zoom <= OPENING_VIEW_S) ?? steps[steps.length - 1]
+}
+
+/** Seconds between the ruler's marks, so that about eight are in view at a time. */
+export function rulerStep(visible: number): number {
+  return (
+    RULER_STEPS_S.find((step) => visible / step <= RULER_MARKS) ?? RULER_STEPS_S[RULER_STEPS_S.length - 1]
+  )
+}
+
 export function describe(note: NoteView, edits: NoteEdits): string {
   const sung = `${note.name}, ${Math.abs(Math.round(note.cents))} cents ${note.cents >= 0 ? 'sharp' : 'flat'}`
   const state = stateOf(note, edits)

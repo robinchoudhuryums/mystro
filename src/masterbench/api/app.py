@@ -24,6 +24,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from masterbench import monitoring
+from masterbench.api import uploads
 from masterbench.api.context import Context
 from masterbench.api.jobs import JobRunner
 from masterbench.api.routes import (
@@ -90,6 +91,7 @@ class LocalOnly:
 def create_app(paths: Paths, settings: Settings, dist: Path | None = None) -> FastAPI:
     """`dist` is the folder of built front-end files; without it only the API is served."""
     paths.ensure()
+    uploads.sweep(paths)
     runner = JobRunner(ENGINE_ERRORS)
 
     @asynccontextmanager

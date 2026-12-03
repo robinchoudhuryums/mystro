@@ -46,6 +46,8 @@ const check = (ok, message) => {
   await nav.getByRole("link", { name: /Compare/ }).click();
   await page.getByRole("heading", { level: 1, name: /side by side\.$|^Nothing to compare yet\.$/ }).waitFor();
   check(page.url() === `${base}/compare`, "nav changes the address and the screen");
+  const arrived = await page.evaluate(() => [document.title, document.activeElement?.tagName, document.activeElement?.getAttribute("aria-label")]);
+  check(arrived.join("|") === "Compare · MasterBench|MAIN|Compare", `a screen change names the screen and moves focus to it: ${arrived.join(" | ")}`);
 
   await page.goto(`${base}/settings`, { waitUntil: "networkidle" });
   check(await page.getByRole("heading", { level: 1, name: "Settings." }).isVisible(), "a deep link loads its screen");

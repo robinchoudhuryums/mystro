@@ -1,6 +1,6 @@
 // Browser check for the new app's Vocal and Stems screens: a dry vocal is brought in,
 // checked, a note is left alone in the editor, it is tuned and played; then stems are
-// imported and a rebalance is mastered.
+// imported, a rebalance is mastered, and its instrumental and a cappella are made.
 //
 //   export MASTERBENCH_HOME=$(mktemp -d)
 //   uv run masterbench fixtures $MASTERBENCH_HOME/fx
@@ -60,6 +60,20 @@ const check = (ok, message) => {
   const sharp = labels.filter((label) => /(2\d|3\d) cents sharp/.test(label));
   check(count === 8 && sharp.length === 2, `${count} notes drawn, ${sharp.length} of them sharp: ${sharp.join(" | ")}`);
 
+  // Zoomed in, the roll is wider than its view and scrolls; a note still takes a click.
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  const widths = () => page.locator("[class*='_view_']").evaluate((view) => [view.scrollWidth, view.clientWidth]);
+  const [fitted, across] = await widths();
+  await zoom.getByRole("button", { name: "Zoom in" }).click();
+  const [zoomed] = await widths();
+  check(fitted <= across + 1 && zoomed >= across * 1.9, `zooming in doubles the roll (${zoomed}px in a ${across}px view)`);
+  const last = page.getByRole("button", { name: /^Note 8, / });
+  await last.click();
+  check(/left alone/.test(await last.getAttribute("aria-label")), "a note out of view is scrolled to and clicked");
+  await last.click();
+  await zoom.getByRole("button", { name: "Show all" }).click();
+  check((await widths())[0] <= across + 1, "Show all fits the vocal again");
+
   const sixth = page.getByRole("button", { name: /^Note 6, / });
   await sixth.click();
   check(/left alone/.test(await sixth.getAttribute("aria-label")), "a click leaves a note alone");
@@ -107,6 +121,8 @@ const check = (ok, message) => {
   await page.getByRole("link", { name: "Vocal Mix" }).click();
   await page.getByRole("heading", { level: 1, name: "Vocal plus beat, in one go." }).waitFor();
   const tuned = page.getByLabel("Or one you tuned here");
+  // The list is drawn once the screen's choices have arrived, a moment after its heading.
+  await tuned.waitFor({ timeout: 10000 }).catch(() => undefined);
   check((await tuned.locator("option").count()) >= 2, "the tuned vocal is offered as the lead for a mix");
   check(await page.getByRole("button", { name: "Mix and master" }).isDisabled(), "mixing waits for a vocal and a beat");
   await page.getByText("More: rider range, room in the beat, ad-libs").click();
@@ -135,6 +151,26 @@ const check = (ok, message) => {
   await page.waitForURL(/\/\?run=/, { timeout: 240000 });
   await page.getByRole("heading", { level: 1, name: "Stem Song is ready." }).waitFor();
   check(true, "the rebalance is mastered and opens as a new run of the track");
+
+  // Release: the versions are made by the real engine, and the page settles afterwards
+  const run = new URL(page.url()).searchParams.get("run");
+  await page.goto(`${base}/release?run=${run}`, { waitUntil: "networkidle" });
+  const versionsPanel = page.getByRole("region", { name: "Instrumental and a cappella" });
+  await versionsPanel.getByRole("button", { name: "Make them", exact: true }).click();
+  await versionsPanel.getByRole("button", { name: "Make them again" }).waitFor({ timeout: 240000 });
+  const made = await versionsPanel.innerText();
+  const copies = await versionsPanel.getByRole("link", { name: "Save a copy" }).count();
+  check(/instrumental/i.test(made) && /a cappella|acapella/i.test(made) && copies >= 2, `the instrumental and a cappella are made (${copies} files)`);
+  const sum = made.match(/within (-?\d+) dB/);
+  check(sum !== null && Number(sum[1]) <= -25, `together they add up to the master (${sum ? sum[1] : "no figure"} dB)`);
+  await page.waitForLoadState("networkidle");
+  let reads = 0;
+  const tally = (request) => request.url().includes("/api/runs/") && reads++;
+  page.on("request", tally);
+  await page.waitForTimeout(2000);
+  page.off("request", tally);
+  check(reads === 0, `the page is quiet once they are made (${reads} requests in 2 s)`);
+  await shot("release-versions");
 
   await page.setViewportSize({ width: 390, height: 844 });
   const over = [];

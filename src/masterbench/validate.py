@@ -6,12 +6,34 @@ import numpy as np
 
 from masterbench.analysis.flags import Flag
 from masterbench.analysis.loudness import Loudness
-from masterbench.audio_io import AudioInfo
+from masterbench.audio_io import AudioError, AudioInfo
 from masterbench.config import Thresholds
 
 BYPASS_HINT = "Bounce from Logic with the master bus bypassed."
+# The short-term loudness window: with less than this there is no song to measure.
+MIN_DURATION_S = 3.0
+# BS.1770's absolute gate. A file with nothing above it has no integrated loudness.
+SILENT_LUFS = -70.0
 _FULL_SCALE = 0.9999
 _SILENCE = 10 ** (-60 / 20)
+
+
+def require_measurable(info: AudioInfo, loud: Loudness) -> None:
+    """Refuse a file there is nothing to measure in: too short, or silent throughout.
+
+    Every other figure is taken relative to the loudness or over a few seconds of sound, so
+    such a file would only collect flags that mean nothing.
+    """
+    if info.duration_s < MIN_DURATION_S:
+        raise AudioError(
+            f"the file is {info.duration_s:.1f} s long; at least {MIN_DURATION_S:g} s is needed "
+            "to measure it"
+        )
+    if loud.lufs_i <= SILENT_LUFS:
+        raise AudioError(
+            f"the file is silent: nothing in it reaches {SILENT_LUFS:g} LUFS, so there is "
+            "nothing to measure"
+        )
 
 
 def clipped_runs(audio: np.ndarray, min_run: int) -> int:

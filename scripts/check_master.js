@@ -130,9 +130,38 @@ const check = (ok, message) => {
   await page.waitForTimeout(100);
   const half = await state();
   check(Math.abs(half.position - half.duration / 2) < 1.0, `clicking the waveform's middle seeks to ${half.position.toFixed(1)} of ${half.duration.toFixed(1)} s`);
+  // A drag is silent: no voices while the pointer is down, one set again when it lets go.
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 8 });
+  const dragging = await state();
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  const dropped = await state();
+  check(
+    dragging.playing && dragging.gains.length === 0 && Math.abs(dragging.position - dragging.duration * 0.6) < 1.0,
+    `dragging the playhead is silent and holds it at ${dragging.position.toFixed(1)} s`,
+  );
+  check(dropped.gains.length === 3 && dropped.position >= dragging.position, "playback picks up where the drag ended");
+
   await page.keyboard.press("Space");
   await page.waitForTimeout(100);
   check((await state()).playing === false, "space pauses");
+  // Two Plays before the audio has started must give one set of voices, not two.
+  const made = await page.evaluate(async () => {
+    const p = window.masterbenchPlayer;
+    const make = p.ctx.createBufferSource.bind(p.ctx);
+    let count = 0;
+    p.ctx.createBufferSource = () => {
+      count += 1;
+      return make();
+    };
+    await Promise.all([p.play(), p.play()]);
+    p.toggle();
+    p.ctx.createBufferSource = make;
+    return count;
+  });
+  check(made === 3 && (await state()).playing === false, `a second Play while starting adds no voices (${made} made for 3 versions)`);
   await shot("master-result");
 
   await page.getByRole("button", { name: "Blind test" }).click();

@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from masterbench import fixtures, monitoring, notify
-from masterbench.api import frontend
+from masterbench.api import frontend, uploads
 from masterbench.api.app import create_app
 from masterbench.api.context import Context
 from masterbench.api.jobs import DONE, FAILED, QUEUED, RUNNING, JobRunner
@@ -45,6 +45,28 @@ def test_system_reports_targets_and_data_root(client: TestClient, paths: Paths) 
     assert body["data_root"] == str(paths.root)
     assert body["targets"] == {"lufs": -14.0, "true_peak_dbtp": -1.0}
     assert body["default_genre"] in body["genres"]
+
+
+def test_uploads_left_by_an_app_that_stopped_are_removed_at_the_next_start(
+    paths: Paths, settings: Settings
+) -> None:
+    waiting = paths.root / "uploads"
+    left, stray, fresh = waiting / "left-behind", waiting / "stray.wav", waiting / "just-sent"
+    for folder in (left, fresh):
+        folder.mkdir(parents=True)
+        (folder / "bounce.wav").write_bytes(b"RIFF")
+    stray.write_bytes(b"RIFF")
+    two_days_ago = time.time() - 2 * 24 * 3600
+    for old in (left, stray):
+        os.utime(old, (two_days_ago, two_days_ago))
+
+    create_app(paths, settings)
+
+    # What another copy of the app may still be working on is left alone.
+    assert sorted(entry.name for entry in waiting.iterdir()) == ["just-sent"]
+    assert (fresh / "bounce.wav").exists()
+    assert uploads.sweep(paths) == 0
+    assert uploads.sweep(paths, older_than_s=-1) == 1 and not any(waiting.iterdir())
 
 
 def test_jobs_run_one_at_a_time_in_order() -> None:

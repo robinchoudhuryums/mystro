@@ -109,7 +109,9 @@ def build_server(paths: Paths, settings: Settings) -> MCPServer:
     ) -> dict[str, Any]:
         """Recent runs, newest first. track is a slug; kind is 'master' or 'analysis_only'."""
         with index.open_index(paths) as conn:
-            rows = index.recent_runs(conn, limit=200, kind=kind)
+            rows = index.recent_runs(
+                conn, limit=max(1, min(limit, 200)), kind=kind or None, track=track or None
+            )
         runs = [
             {
                 "run_id": r["id"],
@@ -120,9 +122,8 @@ def build_server(paths: Paths, settings: Settings) -> MCPServer:
                 "created_at": r["created_at"],
             }
             for r in rows
-            if track is None or r["slug"] == track
         ]
-        return {"runs": runs[: max(1, limit)]}
+        return {"runs": runs}
 
     @server.tool()
     @explained

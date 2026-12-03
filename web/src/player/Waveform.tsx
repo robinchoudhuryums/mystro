@@ -14,7 +14,10 @@ interface Props {
   position: number
 }
 
-/** The selected version's waveform. Click or drag to move the playhead; arrows step 5 s. */
+/**
+ * The selected version's waveform. Click or drag to move the playhead; arrows step 5 s.
+ * A drag is silent, and playback picks up where the pointer lets go.
+ */
 export function Waveform({ player, state, position }: Props) {
   const track = useRef<HTMLDivElement>(null)
   const { duration, active, blind, loop, status } = state
@@ -31,10 +34,10 @@ export function Waveform({ player, state, position }: Props) {
   const share = duration > 0 ? Math.min(1, position / duration) : 0
   const played = Math.floor(share * BARS)
 
-  const seekTo = (event: PointerEvent<HTMLDivElement>) => {
+  const dragTo = (event: PointerEvent<HTMLDivElement>) => {
     const box = track.current?.getBoundingClientRect()
     if (!box || duration === 0) return
-    player.seek(((event.clientX - box.left) / box.width) * duration)
+    player.scrub(((event.clientX - box.left) / box.width) * duration)
   }
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -64,9 +67,12 @@ export function Waveform({ player, state, position }: Props) {
         className={styles.track}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
-          seekTo(event)
+          dragTo(event)
         }}
-        onPointerMove={(event) => event.buttons === 1 && seekTo(event)}
+        onPointerMove={(event) => event.buttons === 1 && dragTo(event)}
+        onPointerUp={() => player.release()}
+        onPointerCancel={() => player.release()}
+        onLostPointerCapture={() => player.release()}
         onKeyDown={onKey}
       >
         <span aria-hidden="true" className={styles.midline} />

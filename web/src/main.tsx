@@ -5,9 +5,10 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './styles/tokens.css'
 import './styles/base.css'
-import { apply, stored } from './theme'
+import { apply, follow, stored } from './theme'
 
 apply(stored())
+follow()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

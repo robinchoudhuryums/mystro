@@ -1,6 +1,31 @@
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tools span {
+  flex: 1;
+  min-width: min(240px, 100%);
+}
+
 .editor {
   display: flex;
   gap: 10px;
+}
+
+/* The roll is wider than this when zoomed in, and scrolls sideways inside it. */
+.view {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .labels {
@@ -25,10 +50,26 @@
 
 .roll {
   position: relative;
-  flex: 1;
-  min-width: 0;
   border-top: 1px solid var(--line);
-  touch-action: none;
+}
+
+.ruler {
+  position: relative;
+  height: 18px;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.ruler span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.ruler span:first-child {
+  transform: none;
 }
 
 .row,
@@ -74,6 +115,8 @@
   line-height: 14px;
   text-align: left;
   cursor: grab;
+  /* A finger on a note drags the note; anywhere else it scrolls the roll. */
+  touch-action: none;
 }
 
 .note:active {

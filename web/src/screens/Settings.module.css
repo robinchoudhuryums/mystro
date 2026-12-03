@@ -26,9 +26,15 @@
   cursor: pointer;
 }
 
+/* The chosen one is marked by its edge, which leaves the outline to say where the keyboard is. */
 .swatch[aria-pressed='true'] {
-  outline: 2px solid var(--mark);
-  outline-offset: 1px;
+  border-color: var(--mark);
+  box-shadow: inset 0 0 0 2px var(--mark);
+}
+
+/* Drawn inside, in the swatch's own colours: outside it would be Night's ring on Day's page. */
+.swatch:focus-visible {
+  outline-offset: -6px;
 }
 
 .swatch:disabled {

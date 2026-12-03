@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import shutil
-import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -12,7 +11,7 @@ from pydantic import BaseModel
 
 from masterbench import audio_io, blind, index, views
 from masterbench.analysis.report import analyze_audio
-from masterbench.api import pages
+from masterbench.api import pages, uploads
 from masterbench.api.context import Context, Ctx
 from masterbench.api.jobs import Progress
 from masterbench.master import pipeline, presets
@@ -137,7 +136,7 @@ class Bounce:
             if Path(name).suffix.lower() not in audio_io.LOSSLESS_EXTENSIONS:
                 kinds = ", ".join(sorted(audio_io.LOSSLESS_EXTENSIONS))
                 raise HTTPException(422, f"{name} is not a lossless audio file ({kinds}).")
-            self.folder = ctx.paths.root / "uploads" / uuid.uuid4().hex
+            self.folder = uploads.new_folder(ctx.paths)
             self.folder.mkdir(parents=True)
             self.path = self.folder / name
             with self.path.open("wb") as out:

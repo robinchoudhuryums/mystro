@@ -1,6 +1,8 @@
 // Synced, gain-matched player. Every source plays at once from one clock, each through its
 // own gain node, and only the selected one is audible. Switching is a short gain crossfade,
 // so the playhead never moves and, with loudness matching on, neither does the level.
+// Whatever starts or stops the voices (play, pause, a seek, a loop) fades over the same few
+// milliseconds, so a cut in the middle of a wave is not heard as a click.
 
 import { LETTERS, blindResult, gainFor, loopFrom, peaks, shuffled, wrap } from './levels'
 import type { BlindResult } from './levels'
@@ -73,7 +75,13 @@ export class Player {
   private random: () => number
   private ctx: AudioContext | null = null
   private buffers: AudioBuffer[] = []
+  /** A shorter version with silence up to the longest one's end, made when a loop needs it. */
+  private padded: (AudioBuffer | undefined)[] = []
   private voices: Voice[] = []
+  /** Play was asked for and the audio context has not started yet. */
+  private starting = false
+  /** The playhead is being dragged: playing, but silent until `release`. */
+  private held = false
   private offset = 0
   private startedAt = 0
   private loadId = 0
@@ -111,7 +119,9 @@ export class Player {
     const loadId = ++this.loadId
     this.halt()
     this.offset = 0
+    this.held = false
     this.buffers = []
+    this.padded = []
     if (sources.length === 0) {
       this.set({ ...EMPTY, matched: this.state.matched })
       return
@@ -163,7 +173,7 @@ export class Player {
   }
 
   position(): number {
-    if (!this.state.playing || this.ctx === null) return this.offset
+    if (!this.state.playing || this.held || this.ctx === null) return this.offset
     // Playback is scheduled a moment ahead; until it starts the playhead has not moved.
     const run = this.offset + Math.max(0, this.ctx.currentTime - this.startedAt)
     return wrap(run, this.state.loop, this.state.duration)
@@ -172,16 +182,30 @@ export class Player {
   /** Call once a frame while visible: stops cleanly when the track runs out. */
   settle(): void {
     const { playing, loop, duration } = this.state
-    if (playing && !loop && this.position() >= duration) {
+    if (playing && !this.held && !loop && this.position() >= duration) {
       this.halt()
       this.offset = duration
       this.set({ playing: false })
     }
   }
 
+  /**
+   * Start playing. A browser can take a moment to start its audio context, and a second
+   * call in that moment does nothing: two sets of voices would play at once, and only the
+   * later set could be stopped.
+   */
   async play(): Promise<void> {
-    if (this.state.playing || this.buffers.length === 0 || this.ctx === null) return
-    await this.ctx.resume()
+    const ctx = this.ctx
+    if (this.state.playing || this.starting || this.buffers.length === 0 || ctx === null) return
+    const loadId = this.loadId
+    this.starting = true
+    try {
+      await ctx.resume()
+    } finally {
+      this.starting = false
+    }
+    // What was to be played may have been replaced, or the player closed, in the meantime.
+    if (loadId !== this.loadId) return
     if (this.offset >= this.state.duration - 0.01) this.offset = this.state.loop?.[0] ?? 0
     this.start()
     this.set({ playing: true })
@@ -190,6 +214,7 @@ export class Player {
   pause(): void {
     if (!this.state.playing) return
     this.offset = this.position()
+    this.held = false
     this.halt()
     this.set({ playing: false })
   }
@@ -199,46 +224,63 @@ export class Player {
     else void this.play()
   }
 
+  /** Move the playhead. While playing, every version starts again from the new place. */
   seek(seconds: number): void {
-    const wasPlaying = this.state.playing
-    this.halt()
+    this.scrub(seconds)
+    this.release()
+  }
+
+  /**
+   * Move the playhead without sound, as a drag does many times a second. Playback stays
+   * on and is silent until `release`.
+   */
+  scrub(seconds: number): void {
+    if (this.state.playing && !this.held) {
+      this.halt()
+      this.held = true
+    }
     this.offset = Math.max(0, Math.min(seconds, this.state.duration))
-    if (wasPlaying) this.start()
     this.set({})
+  }
+
+  /** End a drag: playback picks up from where the playhead was left. */
+  release(): void {
+    if (!this.held) return
+    this.held = false
+    if (this.state.playing) this.start()
   }
 
   select(index: number): void {
     if (index < 0 || index >= this.state.sources.length) return
     this.set({ active: index })
-    this.applyGains(false)
+    this.applyGains()
   }
 
   setMatched(matched: boolean): void {
     this.set({ matched })
-    this.applyGains(false)
+    this.applyGains()
   }
 
   /** Loop between two times; `end` null runs to the finish; `start` null clears the loop. */
   setLoop(start: number | null, end: number | null): void {
     const position = this.position()
-    const wasPlaying = this.state.playing
     this.halt()
     const loop = loopFrom(start, end, this.state.duration)
     this.offset = loop ? Math.max(loop[0], Math.min(position, loop[1] - 0.01)) : position
     this.set({ loop })
-    if (wasPlaying) this.start()
+    if (this.state.playing && !this.held) this.start()
   }
 
   startBlind(): void {
     if (this.state.sources.length < 2 || this.state.sources.length > LETTERS.length) return
     const order = shuffled(this.state.sources.length, this.random)
     this.set({ blind: { order, ranking: [], revealed: false }, active: order[0] })
-    this.applyGains(false)
+    this.applyGains()
   }
 
   endBlind(): void {
     this.set({ blind: null })
-    this.applyGains(false)
+    this.applyGains()
   }
 
   /** Put a source next in the ranking, or take it out if it is already ranked. */
@@ -275,54 +317,87 @@ export class Player {
     this.ctx = null
   }
 
-  private applyGains(immediate: boolean): void {
+  private level(index: number): number {
+    return index === this.state.active ? this.gain(index) : 0
+  }
+
+  /** Crossfade the running voices to the selected one. */
+  private applyGains(): void {
     if (this.voices.length === 0 || this.ctx === null) return
     const now = this.ctx.currentTime
     this.voices.forEach(({ gain }, index) => {
-      const target = index === this.state.active ? this.gain(index) : 0
       gain.gain.cancelScheduledValues(now)
-      if (immediate) {
-        gain.gain.setValueAtTime(target, now)
-      } else {
-        gain.gain.setValueAtTime(gain.gain.value, now)
-        gain.gain.linearRampToValueAtTime(target, now + FADE_S)
-      }
+      gain.gain.setValueAtTime(gain.gain.value, now)
+      gain.gain.linearRampToValueAtTime(this.level(index), now + FADE_S)
     })
+  }
+
+  /**
+   * The audio one version plays. Inside a loop that ends after a shorter version does, that
+   * version gets silence up to the longest one's end: a node cannot loop past the end of
+   * its buffer, and would otherwise loop on a clock of its own.
+   */
+  private audio(index: number, ctx: AudioContext): AudioBuffer {
+    const buffer = this.buffers[index]
+    const loop = this.state.loop
+    if (loop === null || loop[1] <= buffer.duration) return buffer
+    let padded = this.padded[index]
+    if (padded === undefined) {
+      const frames = Math.ceil(this.state.duration * buffer.sampleRate)
+      padded = ctx.createBuffer(buffer.numberOfChannels, frames, buffer.sampleRate)
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        padded.copyToChannel(buffer.getChannelData(channel), channel)
+      }
+      this.padded[index] = padded
+    }
+    return padded
   }
 
   private start(): void {
     const ctx = this.ctx
     if (ctx === null) return
+    // Never two sets at once: one that is still running here is stopped first.
+    this.halt()
     const loop = this.state.loop
-    this.voices = this.buffers.map((buffer) => {
+    const when = ctx.currentTime + START_DELAY_S
+    this.voices = this.buffers.map((_, index) => {
       const node = ctx.createBufferSource()
       const gain = ctx.createGain()
-      node.buffer = buffer
+      const audio = this.audio(index, ctx)
+      node.buffer = audio
       if (loop) {
         node.loop = true
         node.loopStart = loop[0]
         node.loopEnd = loop[1]
       }
       node.connect(gain).connect(ctx.destination)
+      // Silent at the start, then up to its level over the fade.
+      gain.gain.setValueAtTime(0, when)
+      gain.gain.linearRampToValueAtTime(this.level(index), when + FADE_S)
+      node.start(when, Math.min(this.offset, audio.duration))
       return { node, gain }
     })
-    this.applyGains(true)
-    const when = ctx.currentTime + START_DELAY_S
-    this.voices.forEach(({ node }, index) =>
-      node.start(when, Math.min(this.offset, this.buffers[index].duration)),
-    )
     this.startedAt = when
   }
 
+  /** Fade the running voices out and stop them. They are let go once they have ended. */
   private halt(): void {
+    const now = this.ctx?.currentTime ?? 0
     this.voices.forEach(({ node, gain }) => {
+      const drop = () => {
+        node.disconnect()
+        gain.disconnect()
+      }
+      gain.gain.cancelScheduledValues(now)
+      gain.gain.setValueAtTime(gain.gain.value, now)
+      gain.gain.linearRampToValueAtTime(0, now + FADE_S)
+      node.onended = drop
       try {
-        node.stop()
+        node.stop(now + FADE_S)
       } catch {
         // A node that never started throws on stop; there is nothing to stop.
+        drop()
       }
-      node.disconnect()
-      gain.disconnect()
     })
     this.voices = []
   }

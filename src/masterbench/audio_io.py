@@ -17,6 +17,12 @@ AUDIO_EXTENSIONS = LOSSLESS_EXTENSIONS | LOSSY_EXTENSIONS
 
 _BIT_DEPTHS = {"PCM_S8": 8, "PCM_U8": 8, "PCM_16": 16, "PCM_24": 24, "PCM_32": 32}
 _BIT_DEPTHS |= {"FLOAT": 32, "DOUBLE": 64}
+# What libsndfile calls the lossy codecs it can decode, whatever the file is named.
+_LOSSY_SUBTYPES = frozenset({"VORBIS", "OPUS", "MPEG_LAYER_I", "MPEG_LAYER_II", "MPEG_LAYER_III"})
+# Decoded through ffmpeg: a format libsndfile cannot open, which here means AAC.
+_DECODED = "LOSSY"
+# A size a writer leaves when it does not know the length yet (a stream, or not finished).
+_UNKNOWN_SIZES = (0, 0xFFFFFFFF)
 
 
 class AudioError(RuntimeError):
@@ -61,24 +67,64 @@ def _decode_with_ffmpeg(path: Path, out: Path) -> None:
         raise AudioError(f"cannot read {path.name}: {exc.stderr.decode().strip()}") from exc
 
 
+def _incomplete(path: Path) -> AudioError:
+    return AudioError(
+        f"{path.name} is incomplete: part of the audio is missing. Wait for the bounce or the "
+        "copy to finish, or make the file again."
+    )
+
+
+def _refuse_cut_short(path: Path) -> None:
+    """Refuse a WAV or AIFF that is shorter than its own header says.
+
+    libsndfile reads what is there and reports a shorter song, so a bounce still being
+    written, or a copy that stopped, would otherwise be mastered as if it were whole.
+    """
+    with path.open("rb") as handle:
+        head = handle.read(12)
+    if len(head) < 12:
+        return
+    if head[:4] == b"RIFF" and head[8:] == b"WAVE":
+        size = int.from_bytes(head[4:8], "little")
+    elif head[:4] == b"FORM" and head[8:] in (b"AIFF", b"AIFC"):
+        size = int.from_bytes(head[4:8], "big")
+    else:
+        return
+    # One byte of slack: some writers count a final padding byte they do not write.
+    if size not in _UNKNOWN_SIZES and size + 8 > path.stat().st_size + 1:
+        raise _incomplete(path)
+
+
 def load(path: Path) -> tuple[np.ndarray, AudioInfo]:
     """Read a file as float64 with shape (frames, channels).
 
-    Formats libsndfile cannot open (AAC/M4A) are decoded through ffmpeg.
+    Formats libsndfile cannot open (AAC/M4A) are decoded through ffmpeg. Whether the audio
+    is lossy is read from what the file holds, not from its name, and a file that stops
+    before its end is refused.
     """
     if not path.is_file():
         raise AudioError(f"no such file: {path}")
+    _refuse_cut_short(path)
     try:
-        with sf.SoundFile(path) as handle:
-            audio = handle.read(dtype="float64", always_2d=True)
-            fmt, subtype, sr = handle.format, handle.subtype, handle.samplerate
+        handle = sf.SoundFile(path)
     except sf.LibsndfileError:
         with tempfile.TemporaryDirectory() as tmp:
             decoded = Path(tmp) / "decoded.wav"
             _decode_with_ffmpeg(path, decoded)
             audio, sr = sf.read(decoded, dtype="float64", always_2d=True)
-        fmt, subtype = path.suffix.lstrip(".").upper(), "LOSSY"
-    lossy = is_lossy(path)
+        # A name that claims a lossless format is wrong about what is inside.
+        fmt = path.suffix.lstrip(".").upper() if is_lossy(path) else "AAC or similar"
+        subtype = _DECODED
+    else:
+        with handle:
+            fmt, subtype, sr = handle.format, handle.subtype, handle.samplerate
+            try:
+                audio = handle.read(dtype="float64", always_2d=True)
+            except sf.LibsndfileError as exc:
+                raise _incomplete(path) from exc
+            if len(audio) < handle.frames:
+                raise _incomplete(path)
+    lossy = subtype in _LOSSY_SUBTYPES or subtype == _DECODED
     info = AudioInfo(
         format=fmt,
         subtype=subtype,

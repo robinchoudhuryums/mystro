@@ -13,6 +13,11 @@
   padding: 32px 36px 40px;
 }
 
+/* Focus is moved here when the screen changes, to be read out, not to be shown. */
+.main:focus {
+  outline: none;
+}
+
 .trouble {
   margin: 0;
   padding: 10px 14px;

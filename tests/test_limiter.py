@@ -8,6 +8,7 @@ import pytest
 from masterbench import audio_io
 from masterbench.analysis import loudness
 from masterbench.master import limiter
+from test_loudness import ffmpeg_ebur128
 
 
 @pytest.fixture(scope="module")
@@ -22,13 +23,21 @@ def tp_db(audio: np.ndarray) -> float:
 
 @pytest.mark.parametrize("push_db", [6.0, 9.0, 18.0])
 @pytest.mark.parametrize("ceiling", [-1.0, -2.0])
-def test_ceiling_is_never_exceeded(loop, push_db: float, ceiling: float) -> None:
+def test_ceiling_is_never_exceeded(loop, push_db: float, ceiling: float, tmp_path: Path) -> None:
     audio, sr = loop
     result = limiter.true_peak_limit(audio * 10 ** (push_db / 20), sr, ceiling)
     assert result.audio.shape == audio.shape
     assert tp_db(result.audio) <= ceiling + 1e-6
     assert result.true_peak_dbtp == pytest.approx(tp_db(result.audio), abs=1e-6)
     assert result.max_reduction_db > 0
+    # The limiter is built on this project's own meter, so that meter agreeing proves little.
+    # ffmpeg's is another program's; it prints one decimal. Then the same audio as the
+    # 16-bit file a master ships as: dither is added after the limiter and must not lift it.
+    as_float = audio_io.save_wav(tmp_path / "limited.wav", result.audio, sr, 32)
+    assert ffmpeg_ebur128(as_float)["peak"] <= ceiling
+    as_16 = audio_io.save_wav(tmp_path / "limited_16.wav", result.audio, sr, 16)
+    assert ffmpeg_ebur128(as_16)["peak"] <= ceiling
+    assert tp_db(audio_io.load(as_16)[0]) <= ceiling
 
 
 def test_audio_under_the_ceiling_is_untouched(loop) -> None:
@@ -74,4 +83,14 @@ def test_finalize_without_a_target_only_limits(loop) -> None:
     audio, sr = loop
     result = limiter.finalize(audio * 10 ** (10 / 20), sr, None, -1.0)
     assert result.gain_db == 0.0 and result.iterations == 1
+    assert tp_db(result.audio) <= -1.0 + 1e-6
+
+
+def test_finalize_without_a_target_still_refuses_to_crush(loop) -> None:
+    audio, sr = loop
+    hot = audio * 10 ** (20 / 20)
+    assert limiter.true_peak_limit(hot, sr, -1.0).max_reduction_db > 9, "well past the cap"
+    result = limiter.finalize(hot, sr, None, -1.0)
+    assert result.max_reduction_db <= limiter.MAX_REDUCTION_DB + 0.5
+    assert result.gain_db < -3, "turned down first, by what the cap would not allow"
     assert tp_db(result.audio) <= -1.0 + 1e-6

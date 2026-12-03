@@ -14,6 +14,8 @@ from scipy import ndimage, signal
 from masterbench.analysis import loudness
 
 OVERSAMPLE = 4
+# More limiting than this is audible as pumping or distortion, so no level is chased past it.
+MAX_REDUCTION_DB = 6.0
 _SAFETY_DB = 0.05
 
 
@@ -90,16 +92,17 @@ def finalize(
     sample_rate: int,
     target_lufs: float | None,
     ceiling_dbtp: float,
-    max_reduction_db: float = 6.0,
+    max_reduction_db: float = MAX_REDUCTION_DB,
     tolerance_lu: float = 0.05,
     max_iterations: int = 6,
 ) -> FinalizeResult:
     """Bring audio to a loudness target under a true-peak ceiling.
 
     Limiting lowers loudness a little, so the make-up gain is corrected and the limiter re-run
-    until the result lands on target. A target that would need more than max_reduction_db of
+    until the result lands on target. A level that would need more than max_reduction_db of
     limiting is not chased: the gain is backed off to that amount and the result comes out
-    quieter than asked. With no target, the audio is only limited.
+    quieter than asked. With no target the audio is only limited, and the same holds: audio
+    that arrives too hot for the cap is turned down first, which gain_db then shows.
     """
 
     def run(gain_db: float) -> tuple[LimitResult, float]:
@@ -118,7 +121,7 @@ def finalize(
         gain_db += target_lufs - achieved
         result, achieved = run(gain_db)
         iterations += 1
-    if target_lufs is not None and result.max_reduction_db > max_reduction_db:
+    if result.max_reduction_db > max_reduction_db:
         gain_db -= result.max_reduction_db - max_reduction_db
         result, achieved = run(gain_db)
         iterations += 1

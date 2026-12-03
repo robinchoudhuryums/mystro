@@ -44,8 +44,31 @@ def test_settings_toml_overrides_nested_values(data_root: Path) -> None:
 def test_bad_settings_are_rejected(data_root: Path, toml: str) -> None:
     data_root.mkdir()
     (data_root / "settings.toml").write_text(toml, encoding="utf-8")
-    with pytest.raises(ValueError, match="setting"):
+    with pytest.raises(config.SettingsError, match="setting") as refused:
         config.load_settings()
+    assert str(data_root / "settings.toml") in str(refused.value), "the file is named"
+
+
+def test_a_settings_file_that_cannot_be_read_says_where_and_what(data_root: Path) -> None:
+    data_root.mkdir()
+    file = data_root / "settings.toml"
+
+    file.write_text("watch_stabel_s = 3\n", encoding="utf-8")
+    with pytest.raises(config.SettingsError) as typo:
+        config.load_settings()
+    assert str(typo.value) == (
+        f"{file}: unknown setting watch_stabel_s (did you mean watch_stable_s?)"
+    )
+
+    file.write_text("[targets]\nlufs_j = -9\n", encoding="utf-8")
+    with pytest.raises(config.SettingsError, match=r"did you mean targets\.lufs_i\?"):
+        config.load_settings()
+
+    file.write_text("ui_port = = 7861\n", encoding="utf-8")
+    with pytest.raises(config.SettingsError) as broken:
+        config.load_settings()
+    assert str(broken.value).startswith(f"{file} is not valid TOML: ")
+    assert "line 1" in str(broken.value)
 
 
 def test_bands_are_contiguous() -> None:

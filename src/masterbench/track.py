@@ -65,8 +65,6 @@ def set_sections(run: RunResult, text: str) -> Sections:
     projects.write_overrides(project_dir(run), markers=markers, envelope=envelope)
     starts = [float(m["start_s"]) for m in markers]
     kinds = [str(m["kind"]) for m in markers]
-    if starts[0] > 0.05:
-        starts, kinds = [0.0, *starts], ["intro", *kinds]
     return sections.build(audio, info.sample_rate, starts, kinds, source="manual")
 
 

@@ -101,6 +101,42 @@ def test_unreadable_file_is_reported_not_raised(paths: Paths, settings: Settings
     assert watch.describe(event, settings)[0] == "MasterBench: broken.wav"
 
 
+def test_a_bounce_written_over_an_earlier_one_is_analyzed_too(
+    paths: Paths, fast: Settings, fx: dict[str, Path], notifications
+) -> None:
+    """Bouncing again to the same name does not create a file; it rewrites the one there."""
+    bounce = paths.inbox / "hip-hop" / "song.wav"
+    events: list[WatchEvent] = []
+
+    def wait_for(count: int) -> None:
+        deadline = time.monotonic() + 30
+        while len([e for e in events if e.analysis]) < count and time.monotonic() < deadline:
+            time.sleep(0.1)
+        watcher.drain()
+
+    watcher = InboxWatcher(paths, fast, on_event=events.append)
+    watcher.start()
+    try:
+        shutil.copy(fx["loop"], bounce)
+        wait_for(1)
+        with bounce.open("r+b") as existing:
+            existing.truncate()
+            existing.write(fx["clipped"].read_bytes())
+        wait_for(2)
+        # A change that is not a write (here, the watcher is simply told again) costs nothing.
+        watcher.enqueue(bounce)
+        watcher.drain()
+    finally:
+        watcher.stop()
+
+    assert len(events) == 2, [(e.path.name, e.skipped, e.error) for e in events]
+    analyzed = [e for e in events if e.analysis]
+    assert [e.path for e in analyzed] == [bounce, bounce]
+    first, second = (e.analysis.manifest for e in analyzed if e.analysis)
+    assert first.id != second.id and first.input_sha256 != second.input_sha256
+    assert [title for title, _, _ in notifications] == ["Analyzed: song", "Analyzed: song"]
+
+
 def test_watcher_picks_up_new_and_existing_files(
     paths: Paths, fast: Settings, fx: dict[str, Path], notifications
 ) -> None:

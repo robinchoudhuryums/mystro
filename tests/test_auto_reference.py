@@ -184,6 +184,36 @@ def test_named_and_default_references_behave_as_before(
     assert len(list((bank.projects / "my-trap-mix" / "runs").iterdir())) == 2, "no third run"
 
 
+def test_a_named_reference_wins_over_the_default_and_over_the_automatic_pick(
+    bank: Paths, settings: Settings, audio_files: dict[str, Path]
+) -> None:
+    """INV-13's control: the reference named here is neither the genre's default nor what
+    the automatic pick would take, so a run that fell back to either would show it."""
+    mix = audio_files["boom_mix"]
+    report = library.analyze(mix, settings)[0]
+    assert library.get(bank, "hip-hop", "default").spec == BOOM
+    assert suggest.choose(bank, report, "hip-hop").reference.spec == BOOM
+    closest = replace(settings, default_reference="auto")
+
+    for label, applied in (("default", settings), ("auto", closest)):
+        named = pipeline.master(mix, MasterOptions.from_settings(applied, TRAP), bank, applied)
+        used = named.manifest.settings
+        assert used["reference"]["spec"] == TRAP, label
+        assert "reference_choice" not in used, "nothing was picked: it was named"
+        assert Path(named.reports["reference"].source_path).name == "trap ref.wav"
+        assert summary.reference_line(named) is None
+    unnamed = pipeline.master(
+        mix,
+        MasterOptions.from_settings(closest, library.default_spec(closest, "hip-hop")),
+        bank,
+        closest,
+    )
+    assert unnamed.manifest.settings["reference"]["spec"] == BOOM
+    # Matching another reference gives another master, so the name reached the audio too.
+    assert named.output("master_24").read_bytes() != unnamed.output("master_24").read_bytes()
+    assert named.reports["master"].bands != unnamed.reports["master"].bands
+
+
 def test_auto_as_the_default_reaches_analysis_curves_watch_and_batch(
     bank: Paths, settings: Settings, audio_files: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:

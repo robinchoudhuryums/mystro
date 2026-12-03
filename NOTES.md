@@ -754,7 +754,13 @@ Known gaps:
   repository settings.
 - **The macOS job does not always get a runner.** When GitHub has none free, the job is
   cancelled unrun and the whole run shows as failed, with the Linux jobs green (FO-8 under
-  "Broad scan").
+  "Broad scan"). By 2026-12-02 that had happened on all four pushes to `main` since
+  2026-12-01, so `main` shows a failed run after each merge although the same commit
+  passed on macOS in its pull request.
+- **The macOS job has found one real bug** (2026-12-02): "database is locked" when several
+  connections opened a new index together. The switch to write-ahead mode takes a lock the
+  busy timeout does not cover; `db._use_wal` now retries it. Linux never showed it in CI;
+  here it took 300 rounds of twelve threads to see it seven times.
 - **CI is `.github/workflows/ci.yml`:** two jobs on Ubuntu 24.04, the release this project
   was built on. "Python" installs ffmpeg, libsndfile, Rubber Band and the two free VST3
   packages the chain tests host (`zam-plugins`, `dragonfly-reverb-vst3`), then runs ruff,
@@ -824,9 +830,9 @@ measurement: true peak at or under the ceiling on this project's meter and on ff
 loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceiling after
 dither, the same master from the same input. The defects are in the layers around it.
 
-**Where it stands (2026-12-02):** batches 1 to 5 are fixed, 32 findings and half of one
-more (F42). Batches 6 to 9 and the items that need a decision are open, below. After batch
-5: 453 Python tests, 47 front-end tests, 104 browser checks.
+**Where it stands (2026-12-02):** all nine batches are done, 55 findings and half of one
+more (F42). The items that need a decision or a measurement are open, below. After
+batch 9: 499 Python tests, 57 front-end tests, 114 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
 
@@ -910,55 +916,137 @@ more (F42). Batches 6 to 9 and the items that need a decision are open, below. A
 - **F45** A blind-test record has to cover every candidate exactly once, each with a
   label.
 
-### Open, by batch
+### Fixed: batch 6, stems, versions, previews
 
-Severity in brackets. H is high, M medium, L low.
+- **F25** Alternate versions used the oldest stem set. They use the newest from Logic,
+  else the newest separated (`workflow.preferred`), and Release offers "From which stems"
+  when a track has more than one.
+- **F32** Versions of a rebalanced or vocal-mix master were made from the unmodified
+  stems. A rebalance now records its recipe under `made_from` and the versions repeat it;
+  a vocal mix's versions come from its own parts, so its a cappella is the processed vocal.
+- **F27** Both figures are graded: how closely the versions add up to the master, and the
+  stems to the mix. A missing part is a problem, a small difference a warning.
+- **F33** A stem import is checked before anything is written (rates, lossy files, the
+  bounce's rate, duplicate names and roles), built beside the old set and moved into place,
+  and named from the hashes of all its files.
+- **F30** A codec skipped once is made as soon as its encoder is there; ffmpeg's encoder
+  list is asked each time, and the app's "Encode again" always renders.
+- **F31** No speaker simulation is written over full scale (`trim_db` says by how much it
+  was turned down), and a preview is rendered again when its profile was edited.
 
-**Batch 6, stems, versions, previews**
-- F25 [M] Alternate versions use the oldest stem set (`versions._pick_set`). Reproduced.
-- F30 [M] A codec skipped once stays skipped in the app: previews made with plain
-  `ffmpeg` keep Vorbis missing after `ffmpeg-full` is installed, until
-  `masterbench preview RUN_ID --force`. Reproduced.
-- F32 [L] Versions of a rebalanced or vocal-mix master use the unmodified stems.
-- F27 [L] Version grading: "problem" is never raised when the stems differ from the mix.
-- F33 [L] Stem import deletes the old set before validating the new one, names a set
-  from two hashes only, and does not check the bounce's sample rate.
-- F31 [L] Speaker previews are written up to +3.4 dBFS; their cache ignores profile edits.
+### Fixed: batch 7, mastering and analysis correctness
 
-**Batch 7, mastering and analysis correctness**
-- F26 [M] With no loudness target (`--match-loudness`) the 6 dB limiting cap does not
-  apply; 9.65 dB measured.
-- F16 [M] A mono file reads 3.01 dB over a stereo reference in every band. Reproduced.
-- F17 [M] When a hand-set marker no longer fits, all hand-set section labels are replaced
-  by guesses and still shown as manual. Reproduced.
-- F18 [L] Inputs under about 2 s crash with an index error; silence gets nonsense flags.
-- F28 [L] Curve mode ignores a named reference and records the genre default.
-- F23 [L] Lossy and truncated files are judged by extension only.
-- F9 [L] The release checklist judges a `--match-loudness` master against the settings.
+- **F26** The 6 dB limiting cap holds with no loudness target too. Audio that arrives too
+  hot is turned down first, `gain_db` records by how much, and the master carries a
+  `loudness_held_back` warning. The loop against the fixture reference was such a case:
+  7.3 dB before, 6.0 dB and 1.3 dB quieter now. An existing test had asserted the old gain.
+- **F16** Loudness counts one channel for a mono file and two for a stereo one, while band
+  power was averaged, so mono read 3.01 dB high in every band. `CrossSpectra.power` now
+  takes half of what loudness sums either way. A mono reference analysed before this keeps
+  its old figures (FO-27).
+- **F17** Hand-set markers are fitted to the audio one by one (`sections.fit_markers`):
+  one within 0.05 s of the start is the start, one past the end or overtaken at the start
+  is dropped, and the rest keep their labels. The dropped ones are stored
+  (`sections.dropped`) and raise `section_markers_dropped`.
+- **F18** A mix or reference under 3 s, or with nothing above -70 LUFS, is refused with a
+  plain message (`validate.require_measurable`). `detectors.phase_events` returns nothing
+  for less than its two-second window instead of indexing past the end.
+- **F28** In curve mode a named reference is what the result is compared with and what
+  the run records. The audio is the same either way.
+- **F23** "Lossy" comes from the codec the file holds, or from needing ffmpeg to decode
+  it, so MP3 or AAC bytes named `.wav` are flagged. A WAV or AIFF shorter than its header
+  says, and a FLAC that will not read to its end, are refused as incomplete. Unchecked on
+  real Logic bounces: item 6v below.
+- **F9** The release checklist uses the run's own target, and with none says "as matched
+  (no target)"; the item fails only when the master was held back by the cap.
 
-**Batch 8, player, interfaces, housekeeping**
-- F49 [H] A second Play while the audio context starts doubles the audio and leaves a set
-  Pause cannot stop (`engine.play`). How often a real browser is slow enough is unknown.
-- F3 [M] The watch folder does not notice a bounce written over an existing file name
-  (created and moved events only). Reproduced on Linux; see item 6s below.
-- F64 [M] The note editor cannot zoom or scroll: on a long vocal, notes overlap.
-- F63, F56 [L] Pause, seek and loop are hard cuts; a loop past a shorter version's end
-  parts audio and playhead.
-- F5 [L] Uploads are left behind when the app stops mid-job; nothing sweeps at start.
-- F6 [L] A typo in `settings.toml` gives a traceback on every command.
-- F10 [L] Lists take the newest 200 runs, then filter by track.
-- F65 [L] Three keyboard and assistive gaps (theme swatch focus ring, silent route
-  changes, "follow the Mac" only live on Settings).
+### Fixed: batch 8, player, interfaces, housekeeping
 
-**Batch 9, tests that guard the invariants (after batches 5 to 7)**
-- F60 [M] Tests named in Verify lines would pass with the invariant broken: INV-07 (passes
-  with rectangular dither), INV-08 (the 16-bit file's peak is never measured, and every
-  ceiling check uses the limiter's own meter), INV-09 and INV-11 (the reporting flags are
-  never asserted), INV-13 (the "named" reference is always the default), INV-15 (every
-  splice in the fixture lands in silence), INV-16 (measured by the function the rider
-  optimizes). INV-11 and INV-13 are also untrue as written until F27 and F28 are fixed.
+Nothing here was heard, and what macOS does was not seen: items 6s and 6w below.
 
-**Not batched: each needs a decision or a measurement**
+- **F49** A second Play while the browser was still starting its audio started a second
+  set of voices, about 6 dB louder, of which Pause could stop only the later one.
+  `engine.play` now ignores a call while one is starting, gives up if other audio was
+  loaded meanwhile, and `start` stops any running set first. `check_master.js` presses
+  Play twice in a real browser and counts the voices.
+- **F63** Play, pause, a seek and a loop change cut the sound in mid-wave. Voices now
+  fade in and out over 15 ms. A drag on the waveform restarted every version on each
+  pointer move; it is now silent (`scrub`), and playback picks up where the pointer lets
+  go (`release`). Whether to hear audio while dragging is FO-36. The jump back at the end
+  of a loop is still a plain cut (FO-31).
+- **F56** A node cannot loop past the end of its buffer, so in a loop that ended after a
+  shorter version did (a reference shorter than the mix), that version looped on a clock
+  of its own. Inside such a loop it now plays a copy padded with silence to the longest
+  version's length, made once per load: tens of megabytes and a brief pause the first
+  time.
+- **F64** The note editor drew a whole vocal across one width. It now opens showing about
+  half a minute (`notes.openingZoom`), scrolls sideways, has Zoom in, Zoom out and Show
+  all, each step halving what is in view down to about two seconds, and a time ruler. A
+  finger on a note drags the note; elsewhere it scrolls.
+- **F3** The watch folder heard only of files created or moved in. It now also takes
+  "modified" and "closed", which is what writing over a file is, lets a path queue again
+  once it is being worked on, and passes over a file whose size and time of writing are
+  as they were when it was handled. Tested on Linux by rewriting a bounce in place.
+- **F5** `uploads.sweep` runs when the app is made and removes entries in `uploads/` that
+  are a day old. Younger ones stay, because a second copy of the app starting beside a
+  running one would otherwise remove what that one is working on. Ctrl-C still waits for
+  the running job (FO-32).
+- **F6** `config.load_settings` raises `SettingsError`, which names the file and the
+  fault, with the nearest real name for a misspelt one. Every command loads settings
+  through `cli._loaded`, which prints that one line and exits 1.
+- **F10** `index.recent_runs` takes a track, and "Other masters" and the MCP `list_runs`
+  pass it, so the limit counts that track's runs. The callers are tested with a handful
+  of runs only; the limit itself is tested at the index.
+- **F65** The chosen theme swatch is marked by its edge, and its focus ring is drawn
+  inside it in its own colours. A screen change sets the tab's title and moves focus to
+  the screen (`Shell`). `theme.follow` watches the system's appearance from the start, on
+  every screen.
+
+One browser check was unsound and is fixed: `check_vocal_stems.js` counted the tuned
+vocals on Vocal Mix before the list had arrived (FO-35 for the others).
+
+### Fixed: batch 9, tests that guard the invariants
+
+**F60** Tests named in the Verify lines passed with the invariant broken. This batch
+changed tests and one browser check, no other code. Each new assertion was run against an
+engine broken on purpose (nine breaks) and fails there; the suite then passed on Linux and
+on the macOS runner.
+
+- **INV-07** The old test passed with rectangular dither. The new one writes a steady
+  level at four offsets from a step and measures the error: a quarter of a step squared
+  whatever the offset, which only triangular dither gives.
+- **INV-08** The limiter test and the master test also read the peak with ffmpeg, on the
+  float audio and on the 16-bit file. ffmpeg reads about 0.03 dB above this project's
+  meter and under the ceiling. Broken so that limiter and meter both saw sample peaks
+  only, ffmpeg read -0.5 against a -1.0 ceiling while the project's own meter agreed with
+  itself.
+- **INV-09** The test of a target out of reach asserts the `off_target` warning, its size
+  and its wording, that the release checklist fails the loudness item, and that a still
+  louder target gives the same master.
+- **INV-13** A reference is named that is neither the genre's default nor the automatic
+  pick, with the default set each way; the run, the report and the audio are checked.
+- **INV-15** Breath noise (-45 dB, above 1.5 kHz) runs under the whole take, where the
+  fixture alone is digital silence between notes. Outside the corrected stretches the
+  output is the original sample for sample; each switch is a fade, not a cut; the breath
+  dips at most 2.5 dB through it. What the test brought out: sung runs closer together
+  than 60 ms (after 20 ms of room each side) are one stretch, so the breath in so short a
+  gap goes through the engine (its level stays within 1 dB). That is by design, since two
+  fades that close would be worse, and INV-15 now says so.
+- **INV-16** Each sung section's vocal level is also measured with ffmpeg, in the rider's
+  test and on the files the assistant wrote. With the rider's own measure set 2 dB out,
+  it still agreed with itself; ffmpeg did not.
+- **INV-11, INV-17** Closed earlier: batch 6 asserts the grades of both sums, batch 1 a
+  payload with named stems.
+- **Browser check** `check_vocal_stems.js` presses "Make them" on Release after the
+  rebalance: both versions are made by the real engine, add up to the master (-35 dB),
+  and the page makes no further request. "Separate this bounce" is still not pressed
+  (FO-12).
+
+### Open
+
+Every batch is done. Each item here needs a decision or a measurement. Severity in
+brackets: M is medium, L low.
+
 - F42 [L], the other half. Inside a corrected phrase a note left alone gets no pitch
   change, but the engine still passes over its samples. Putting the original samples back
   means a splice inside sung audio. Measured on the legato fixture where the correction is
@@ -967,7 +1055,9 @@ Severity in brackets. H is high, M medium, L low.
   WORLD. To be judged by ear (item 6h below); INV-15 says so.
 - F29 [L] The ceiling holds on a 4x meter and on ffmpeg's, but a finer interpolator reads
   up to 0.3 dB over under heavy limiting; the Phase 1 note above says under 0.1 dB. Raise
-  the oversampling (slower) or correct the claim.
+  the oversampling (slower) or correct the claim. Measured again in batch 9 with a 16x
+  meter: an ordinary master at -14 LUFS reads -0.998 dBTP against the -1.0 ceiling, and
+  the loop pushed 18 dB into the limiter 0.036 dB over (FO-38).
 - F34 [L] "Closest reference" ranks by angle, not distance. What should "closest" mean?
 - F38 [M] The corrective EQ, on by default, notches the voice's own harmonics on
   synthetic input. Needs a real voice; whether it stays on by default is Robin's call.
@@ -1001,16 +1091,17 @@ large for one session.
   the larger answer.
 - FO-7 A Compare version whose file is missing is still offered in the list. Next audit.
 - FO-8 GitHub's macOS runner is sometimes not available: the job is cancelled unrun and
-  the run shows as failed (three times by 2026-12-02, the push of batches 1 to 3 to `main`
-  among them). Decision: keep the job on every pull request, or run it on `main` and on
-  request only.
+  the run shows as failed (at least five times by 2026-12-02: all four pushes to `main`
+  since 2026-12-01 and one pull-request run). Decision: keep the job on every pull request,
+  or run it on `main` and on request only. It has found one real bug ("Branches and CI").
 - FO-9 Reloading the page mid-job loses sight of the job. Roadmap (G1).
 - FO-10 `mix_assistant.stored` repeats the file names `mix` writes. Next audit.
 - FO-11 `Compare.tsx` (`AddVersions`) and `Library.tsx` still act on a finished job with
   an `if (done) handler()` effect, which depends on the handler keeping its identity.
   Next audit.
-- FO-12 The browser checks never press "Separate this bounce" or "Make them", the two
-  flows that looped (F46). Roadmap (G5).
+- FO-12 The browser checks never pressed "Separate this bounce" or "Make them", the two
+  flows that looped (F46). "Make them" is pressed since batch 9; separating needs the
+  model's weights. Roadmap (G5).
 - FO-13 A run file edited by hand after it was indexed is not read again until
   `masterbench reindex`. Next audit.
 - FO-14 An index file left in a data folder that now counts as synced is not removed or
@@ -1021,16 +1112,64 @@ large for one session.
 - FO-17 Listening items for batch 5. Done: added to item 6h below.
 - FO-18 The old app's Vocal tab was not checked against the `key_uncertain` flag and the
   "replaced" error. Not to be done: that UI is frozen and due for removal.
+- FO-19 The Compare and Stems routes still take `sets[0]`, the oldest stem set
+  (`compare.compare_page`, `stems.chosen`), where Release now takes the newest. To be
+  fixed by its ID.
+- FO-20 Release captions the versions of a vocal-mix master "From Logic stems". Next audit.
+- FO-21 Each import or separation leaves the earlier stem sets in place; nothing removes
+  them. Roadmap (G4).
+- FO-22 A speaker simulation's `trim_db` is stored and shown nowhere. Next audit.
+- FO-23 The test for the write-ahead retry catches the old behaviour about three runs in
+  four. Next audit.
+- FO-24 Importing stems loads the whole bounce to read its sample rate. Next audit.
+- FO-25 A file that is refused (too short, silent, the same as the reference) has already
+  been copied into a project folder with no run. Next audit; it joins F35.
+- FO-26 "Lossless only" at upload and at stem import goes by the file's name: lossy bytes
+  named `.wav` are accepted, then flagged by the analysis. Decision: refuse at upload, or
+  keep the warning.
+- FO-27 A reference's stored analysis carries no version, so `ref refresh` cannot tell a
+  mono reference measured before F16. Next audit.
+- FO-28 Anything ffmpeg decodes is called lossy, Apple Lossless in an `.m4a` included, and
+  a cut-short MP3 or AAC is not detected. Next audit.
+- FO-29 The vocal workflow, the vocal mix assistant and `track.set_sections` load audio
+  without the new length check; a very short vocal or instrumental may still crash in
+  `sections._features`. Next audit.
+- FO-30 The `heavy_limiting` message says "a lower target will sound cleaner" even when
+  the run had no target. Next audit.
+- FO-31 In the player, the jump back at the end of a loop is still a hard cut; every other
+  start and stop fades. Next audit.
+- FO-32 Ctrl-C on `masterbench ui` still waits for the running job (`JobRunner.shutdown`),
+  the other half of F5. Next audit.
+- FO-33 The old app's "other masters" list (`ui/app.py`) still takes the newest 200
+  masters and then picks out the track. Not to be done: that UI is frozen and due for
+  removal.
+- FO-34 A disabled "quiet" button looks the same as an enabled one
+  (`ui/Button.module.css`). Next audit.
+- FO-35 Other browser checks may read a value right after a heading appears, as the one
+  fixed in batch 8 did. Next audit.
+- FO-36 Dragging the waveform is silent. Decision: keep it, or play while dragging.
+- FO-37 If `settings.toml` is broken by hand while the app runs, saving from the app ends
+  in a 500 (`config.save_settings` reads the file without the new error). Next audit.
+- FO-38 A 16x meter reads an ordinary master 0.002 dB over the ceiling, and a heavily
+  limited one up to 0.036 dB over; ffmpeg and the project's 4x meter read under. It is
+  F29 again, with smaller figures. Decision: keep 4x and say so, or limit against a finer
+  meter.
+- FO-39 With room tone that has low-frequency content under a vocal (pink noise at -50 to
+  -40 dB), the pitch tracker finds a note that is not there and bridges gaps, and the
+  tone dips up to 4.8 dB through a switch between original and engine. With breath noise
+  above 1.5 kHz neither happens. Next audit; it needs a real recording (item 6h).
 
 ### Ideas, not fixes
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test
-and which stem set versions come from (G3); a repair command for leftovers and index
-drift (G4); the browser checks in CI, with the flows they skip (G5). Larger: a
-calibration pass over a private folder of real tracks (ST1); independent meters and
-trackers as test oracles (ST2); heavy jobs in a worker process (ST3); habits by root cause
-(ST4); run records with paths relative to the data folder (ST5).
+(G3; its other half, which stem set versions come from, was done with F25); a repair
+command for leftovers and index drift, old stem sets among them (G4, FO-21); the browser
+checks in CI, with the flows they skip (G5). Larger: a calibration pass over a private
+folder of real tracks (ST1); independent meters and trackers as test oracles (ST2; ffmpeg has checked the ceiling
+and the vocal level since batch 9, a second pitch tracker is still an idea); heavy
+jobs in a worker process (ST3); habits by root cause (ST4); run records with paths
+relative to the data folder (ST5).
 
 ## Still to verify on the Mac
 
@@ -1087,7 +1226,9 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    the broad scan: listen to consonants and breaths in the middle of a tuned phrase (the
    correction now runs through them), and set one note to "leave alone" next to a tuned
    one in a legato phrase, with each engine. Does the note left alone sound untouched? That
-   answer settles the open half of F42.
+   answer settles the open half of F42. Since batch 9: on a take with audible room tone or
+   hum, check that the report lists no note where nobody sings, and listen to the room
+   just before and after each sung phrase for a dip (FO-39).
 6i. **Phase 9 by ear.** Bounce a dry lead and its instrumental from the same point and run
    `masterbench vocal mix vocal.wav beat.wav --genre hip-hop --title "Song"` (or the app's
    Vocal Mix screen). Listen to `lead_vocal.wav` alone first: is the de-esser too much, does the
@@ -1136,8 +1277,13 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    there, run `uv run pytest`, and confirm that nothing was created or changed in iCloud
    Drive and that `tests/test_cli.py` passes.
 6s. **Re-bouncing over the same file name:** with `masterbench watch` running, bounce a
-   song into the Inbox, then bounce it again with Logic's "Replace". Does a second
-   analysis appear? On Linux an in-place overwrite is not noticed (F3 above).
+   song into the Inbox, then bounce it again with Logic's "Replace". A second analysis
+   should appear. Since 2026-12-02 the watcher also listens for a file being written
+   again, which is what an overwrite is on Linux; what macOS reports for Logic's
+   "Replace" has not been seen. Also watch the terminal for a while with the Inbox in
+   iCloud Drive: if macOS reports a change when only a file's attributes changed, each one
+   costs a re-read of that file (it is then skipped as already analyzed, with no
+   notification), and I would want to know if that happens often.
 6t. **Where the index lives:** if your data folder is in iCloud Drive, in `~/Documents` or
    `~/Desktop` (which macOS syncs when "Desktop & Documents Folders" is on), in a Dropbox,
    OneDrive or Google Drive folder, or reached through a symlink into one, `masterbench
@@ -1152,6 +1298,35 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    "stems versus bounce" should be far under -25 dB. Do the same for a vocal-mix master;
    its a cappella is the processed vocal. (d) With two stem sets on a track, Release offers
    "From which stems".
+6v. **Batch 7 of the broad scan, on the Mac:** (a) a WAV or AIFF whose header promises
+   more audio than the file holds is now refused as incomplete. Every real bounce should
+   still load: master one WAV and one AIFF bounced from Logic, and one file that has been
+   through iCloud Drive. If a whole file is ever called incomplete, that is a bug in
+   `audio_io._refuse_cut_short`; send me the first twelve bytes and the file's size.
+   (b) Analyze a mono bounce against a stereo reference: the band differences should look
+   like those of the stereo bounce of the same mix, not 3 dB over in every band. A mono
+   reference added before 2026-12-02 still holds the old figures; remove it and add it
+   again. (c) Set sections by hand, then analyze a re-bounce with the ending cut off: the
+   remaining sections keep your labels and the analysis says which marker was left out.
+   (d) `masterbench master FILE --match-loudness` against a much louder reference: the
+   limiter stops at 6 dB and the summary says the master was turned down, and by how much.
+6w. **Batch 8 of the broad scan, on the Mac:** (a) by ear, in Safari and in Chrome: play,
+   pause, click and drag on the waveform, set and clear a loop. None should click. Each
+   starts and stops over 15 ms; the jump back at the end of a loop is still a plain cut.
+   (b) Drag along the waveform while it plays: it is silent during the drag and picks up
+   where you let go. Say if you would rather hear it while dragging. (c) Press Space twice
+   quickly on a page that has just loaded: one set of audio, and Pause stops it.
+   (d) With a reference shorter than your mix, loop a section near the end of the mix and
+   switch to the reference: silence, and the playhead and the other versions stay in step.
+   The first such loop copies the shorter file in memory, so a pause of a moment there is
+   expected. (e) Check the pitch of a full-length vocal: the note editor should open
+   showing about half a minute, scroll sideways with the trackpad, and zoom with its three
+   buttons; notes should be wide enough to grab. On a phone or tablet, a finger on a note
+   drags it and a finger elsewhere scrolls. (f) With "Follow the Mac's appearance" on,
+   switch macOS between light and dark while a screen other than Settings is open: the app
+   follows at once. (g) With VoiceOver on, follow a link in the nav: the new screen's name
+   is read. (h) Put a typo in `settings.toml`: every command answers with one line naming
+   the file and the setting.
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

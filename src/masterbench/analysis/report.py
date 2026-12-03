@@ -137,10 +137,8 @@ def _sections(
         shift = sections.align_offset(
             overrides.envelope, sections.envelope(audio, info.sample_rate)
         )
-    starts = [max(0.0, float(m["start_s"]) + shift) for m in overrides.markers]
+    starts = [float(m["start_s"]) + shift for m in overrides.markers]
     kinds = [str(m["kind"]) for m in overrides.markers]
-    if starts[0] > 0.05:
-        starts, kinds = [0.0, *starts], ["intro", *kinds]
     return sections.build(audio, info.sample_rate, starts, kinds, source="manual")
 
 
@@ -168,10 +166,13 @@ def analyze_audio(
     Mixes get everything: loudness, balance, stereo, key and tempo, sections, the problem
     detectors and the low-end tools. References get all but the last two. A master passes
     the mix it came from as `like` and is measured over the same sections, with the same key.
+    A mix or reference too short or too quiet to measure is refused with an AudioError.
     """
     overrides = overrides or Overrides()
     limits = settings.thresholds
     loud = loudness.measure(audio, info.sample_rate)
+    if role in ("mix", "reference"):
+        validate.require_measurable(info, loud)
     spectra = spectrum.cross_spectra(audio, info.sample_rate)
     image = stereo.analyze(spectra)
     flags = validate.check(audio, info, loud, limits) if role == "mix" else []
@@ -182,6 +183,7 @@ def analyze_audio(
     if role in ("mix", "reference"):
         music = _musical(audio, info, settings, overrides.key)
         parts = _sections(audio, info, music.tempo_bpm if music else None, overrides)
+        flags += sections.marker_flags(parts)
     elif like is not None and like.sections is not None:
         music = like.musical
         starts = [item.start_s for item in like.sections.items]

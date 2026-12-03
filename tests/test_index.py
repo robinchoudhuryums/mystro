@@ -34,6 +34,24 @@ def two_runs(paths: Paths, settings: Settings, fx: dict[str, Path]) -> list[str]
     return sorted([first.manifest.id, second.manifest.id])
 
 
+def test_a_tracks_runs_are_counted_apart_from_every_other_tracks(
+    paths: Paths, settings: Settings, fx: dict[str, Path]
+) -> None:
+    older = pipeline.analyze(fx["loop"], paths, settings, genre="hip-hop")
+    for _ in range(3):
+        newer = pipeline.analyze(fx["clipped"], paths, settings, genre="hip-hop")
+    slug = older.manifest.track.slug
+    with index.open_index(paths) as conn:
+        # The newest run overall is another track's; the limit must not count it.
+        assert [row["id"] for row in index.recent_runs(conn, limit=1)] == [newer.manifest.id]
+        mine = index.recent_runs(conn, limit=1, track=slug)
+        assert [row["id"] for row in mine] == [older.manifest.id]
+        assert index.recent_runs(conn, limit=1, kind="master", track=slug) == []
+        both = index.recent_runs(conn, kind="analysis_only", track=newer.manifest.track.slug)
+        assert {row["slug"] for row in both} == {newer.manifest.track.slug}
+        assert index.recent_runs(conn, track="no-such-track") == []
+
+
 def test_a_fill_that_does_not_finish_is_done_again(
     paths: Paths, two_runs: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

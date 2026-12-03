@@ -25,10 +25,10 @@ SILENT_LUFS = -70.0
 def other_masters(ctx: Context, run: RunResult) -> list[dict[str, Any]]:
     """Other masters of the same track, newest first."""
     with index.open_index(ctx.paths) as conn:
-        rows = index.recent_runs(conn, limit=200, kind="master")
+        rows = index.recent_runs(conn, limit=200, kind="master", track=run.manifest.track.slug)
     found = []
     for row in rows:
-        if row["slug"] != run.manifest.track.slug or row["id"] == run.manifest.id:
+        if row["id"] == run.manifest.id:
             continue
         other = pipeline.load_run(ctx.paths, row["id"])
         found.append(

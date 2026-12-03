@@ -244,10 +244,13 @@ def master(
         wanted = options.curve or options.genre or settings.default_genre
         match_curve = target_curve.get(paths, wanted)
         genre = options.genre or match_curve.genre
-        if bank is None:
-            reference = _genre_default(paths, match_curve.genre)
-        else:
+        # The curve does the matching; the reference is what the result is compared with.
+        if bank is not None:
             bank = match_curve.genre
+        elif library.names_one(options.reference):
+            reference = library.resolve(paths, options.reference, settings)
+        else:
+            reference = _genre_default(paths, match_curve.genre)
     elif bank is not None:
         bank = bank or options.genre or settings.default_genre
         known = library.list_references(paths, bank)
@@ -357,6 +360,16 @@ def master(
         master_audio, master_info, master_path, "master", settings, like=mix
     )
     flags = analysis.master_flags(mastered.loudness, options.target_lufs, options.ceiling_dbtp)
+    if options.target_lufs is None and final.gain_db < 0:
+        # With a target the miss is reported as off_target; here there is no target to miss.
+        needed_db = limiter.MAX_REDUCTION_DB - final.gain_db
+        message = (
+            "With no loudness target the master keeps the level the match gives it, but here "
+            f"that would have taken about {needed_db:.1f} dB of limiting, over the "
+            f"{limiter.MAX_REDUCTION_DB:.0f} dB allowed. It was turned down "
+            f"{-final.gain_db:.1f} dB instead, so it is quieter than what it was matched to."
+        )
+        flags.append(Flag("loudness_held_back", "warn", message, final.gain_db))
     if final.max_reduction_db > HEAVY_LIMITING_DB:
         message = (
             f"The limiter took off up to {final.max_reduction_db:.1f} dB to reach this loudness. "

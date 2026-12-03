@@ -1,12 +1,13 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { afterEach, expect, test } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { Session } from '../api/types'
 import { Nav } from '../shell/Nav'
 import { meter } from '../shell/meter'
-import { sections } from '../shell/sections'
+import { sectionAt, sections } from '../shell/sections'
 import { SessionContext } from '../shell/sessionContext'
-import { resolve } from '../theme'
+import { Shell } from '../shell/Shell'
+import { apply, follow, resolve } from '../theme'
 
 afterEach(cleanup)
 
@@ -61,3 +62,69 @@ test('the theme follows the system only when asked to', () => {
   expect(resolve('system', true)).toBe('day')
   expect(resolve('system', false)).toBe('night')
 })
+
+test('following the system reaches the page on any screen, and only when asked to', () => {
+  let light = false
+  let changed: (() => void) | undefined
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return light
+    },
+    addEventListener: (_: string, listener: () => void) => {
+      changed = listener
+    },
+    removeEventListener: () => {
+      changed = undefined
+    },
+  }))
+  const theme = () => document.documentElement.dataset.theme
+
+  localStorage.setItem('masterbench.theme', 'system')
+  apply('system')
+  const stop = follow()
+  expect(theme()).toBe('night')
+  light = true
+  changed?.()
+  expect(theme()).toBe('day')
+
+  // A theme picked by hand stays, whatever the system does.
+  localStorage.setItem('masterbench.theme', 'night')
+  apply('night')
+  changed?.()
+  expect(theme()).toBe('night')
+
+  stop()
+  expect(changed).toBeUndefined()
+  localStorage.removeItem('masterbench.theme')
+  vi.unstubAllGlobals()
+})
+
+test('a screen change names the screen in the title and moves focus to it', async () => {
+  vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }))
+  expect([sectionAt('/').label, sectionAt('/vocal/mix').label, sectionAt('/nowhere').label]).toEqual(['Master', 'Vocal', 'Master'])
+
+  render(
+    <MemoryRouter initialEntries={['/compare']}>
+      <Routes>
+        <Route element={<Shell />}>
+          <Route path="/compare" element={<h1>Compare here</h1>} />
+          <Route path="/library" element={<h1>Library here</h1>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  )
+  const main = screen.getByRole('main')
+  expect(document.title).toBe('Compare · MasterBench')
+  // The first screen is the browser's to announce; focus is left alone.
+  expect(document.activeElement).not.toBe(main)
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('link', { name: /Library/ }))
+  })
+  expect(screen.getByText('Library here')).toBeTruthy()
+  expect(document.title).toBe('Library · MasterBench')
+  expect(document.activeElement).toBe(main)
+  expect(main.getAttribute('aria-label')).toBe('Library')
+  vi.unstubAllGlobals()
+})
+

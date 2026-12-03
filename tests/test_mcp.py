@@ -148,6 +148,9 @@ def test_reading_tools(paths: Paths, settings: Settings, library_with_runs) -> N
     masters = ok(paths, settings, "list_runs", {"kind": "master"})["runs"]
     assert [r["run_id"] for r in masters] == [loud.manifest.id, quiet.manifest.id]
     assert len(ok(paths, settings, "list_runs", {"track": "song-1"})["runs"]) == 1
+    one = ok(paths, settings, "list_runs", {"track": "song-0", "kind": "master", "limit": 1})
+    assert [r["run_id"] for r in one["runs"]] == [loud.manifest.id]
+    assert ok(paths, settings, "list_runs", {"track": "song-1", "kind": "master"})["runs"] == []
     assert len(ok(paths, settings, "list_runs", {"limit": 2})["runs"]) == 2
 
     full = ok(paths, settings, "get_analysis", {"run_id": quiet.manifest.id})

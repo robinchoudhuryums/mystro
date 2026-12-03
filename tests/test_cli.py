@@ -84,6 +84,19 @@ def test_errors_exit_nonzero_with_a_message(data_root: Path, fx: dict[str, Path]
     assert runner.invoke(app, ["ref", "remove", "house", "nope"]).exit_code == 1
 
 
+def test_a_typo_in_the_settings_file_is_one_line_that_names_it(data_root: Path) -> None:
+    runner.invoke(app, ["init"])
+    (data_root / "settings.toml").write_text("watch_stabel_s = 0.2\n", encoding="utf-8")
+    for command in (["habits"], ["watch", "--once"], ["ref", "refresh"]):
+        result = runner.invoke(app, command)
+        assert result.exit_code == 1, command
+        assert isinstance(result.exception, SystemExit), "a refusal, not a crash"
+        said = " ".join(result.output.split())
+        assert "settings.toml: unknown setting watch_stabel_s" in said, command
+        assert "did you mean watch_stable_s?" in said
+        assert "Traceback" not in result.output
+
+
 def test_watch_once_processes_the_inbox(data_root: Path, fx: dict[str, Path], monkeypatch) -> None:
     runner.invoke(app, ["init"])
     (data_root / "settings.toml").write_text("watch_stable_s = 0.2\n", encoding="utf-8")
