@@ -141,6 +141,9 @@ class Bounce:
             self.path = self.folder / name
             with self.path.open("wb") as out:
                 shutil.copyfileobj(file.file, out)
+            if audio_io.holds_lossy(self.path):
+                self.discard()
+                raise uploads.lossy_inside(name)
         elif run_id:
             self.path = pipeline.load_run(ctx.paths, run_id).mix_path
         else:

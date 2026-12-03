@@ -81,6 +81,8 @@ class FakeAPI:
         self.requests: list[httpx2.Request] = []
         self.reply, self.status, self.stop_reason = reply, status, stop_reason
         self.text: str | None = None
+        # Set to a category (or "none") for a request declined before any output.
+        self.declined: str | None = None
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
@@ -92,22 +94,25 @@ class FakeAPI:
             return httpx2.Response(self.status, json=error)
         body = json.loads(request.content)
         text = self.text if self.text is not None else json.dumps(self.reply)
-        return httpx2.Response(
-            200,
-            json={
-                "id": "msg_test",
-                "type": "message",
-                "role": "assistant",
-                "model": body["model"],
-                "content": [
-                    {"type": "thinking", "thinking": "", "signature": "sig"},
-                    {"type": "text", "text": text},
-                ],
-                "stop_reason": self.stop_reason,
-                "stop_sequence": None,
-                "usage": {"input_tokens": 4000, "output_tokens": 1500},
-            },
-        )
+        message = {
+            "id": "msg_test",
+            "type": "message",
+            "role": "assistant",
+            "model": body["model"],
+            "content": [
+                {"type": "thinking", "thinking": "", "signature": "sig"},
+                {"type": "text", "text": text},
+            ],
+            "stop_reason": self.stop_reason,
+            "stop_sequence": None,
+            "usage": {"input_tokens": 4000, "output_tokens": 1500},
+        }
+        if self.declined is not None:
+            category = None if self.declined == "none" else self.declined
+            details = {"type": "refusal", "category": category, "explanation": None}
+            message |= {"content": [], "stop_reason": "refusal", "stop_details": details}
+            message["usage"] = {"input_tokens": 4000, "output_tokens": 0}
+        return httpx2.Response(200, json=message)
 
     def client(self) -> anthropic.Anthropic:
         http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(self))

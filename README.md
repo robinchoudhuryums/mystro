@@ -186,7 +186,10 @@ uv run masterbench batch ~/Music/Bounces/EP/*.wav --genre hip-hop --name "My EP"
 
 Ask Claude for mix notes on a run. Only measurements are sent, never audio, and no file
 names: a stem goes by what it is ("vocals"), not by what its file was called. `--payload`
-prints exactly what would go out, with a cost estimate, and sends nothing. In the app the
+prints exactly what would go out, with a cost estimate, and sends nothing. Without it the
+command shows the cost and what you have spent this month, then asks before sending;
+`--yes` skips the question (a script needs it: no answer counts as no). An answer that is
+already stored is shown without asking, since nothing is sent for it. In the app the
 preview always comes first, and a send is tied to the preview it follows.
 
 ```bash
@@ -198,7 +201,9 @@ uv run masterbench notes 20261124-185126-7f55cf --intent "Dark and heavy, vocal 
 ```
 
 Every paid request is counted toward `notes_monthly_cap_usd` (5 dollars a month unless you
-change it), from a small record of its own in `spend/` in the data folder.
+change it), from a small record of its own in `spend/` in the data folder. That includes
+a reply that was paid for and could not be used (cut off, or not what was asked for): the
+error says what it cost.
 
 The key is read from `ANTHROPIC_API_KEY`, or from the macOS Keychain if you store it there:
 
@@ -220,7 +225,8 @@ gets versions with the same rebalance, and a vocal-mix master gets them from its
 vocal and instrumental.
 
 See what keeps happening across your recent tracks, and ask Claude for the top habits with
-an exercise for each (numbers only; `--payload` shows what would be sent):
+an exercise for each (numbers only; `--payload` shows what would be sent, and without it
+`trends` asks before sending, as `notes` does):
 
 ```bash
 uv run masterbench habits
@@ -302,7 +308,8 @@ uv run masterbench vocal mix ~/Music/Bounces/song-lead-vox.wav ~/Music/Bounces/s
 
 `--target -1` sets how loud the vocal sits against the beat (in LU), `--ride` how far the
 rider may move, `--carve` and `--duck` how much room is made in the beat, `--adlib FILE`
-adds ad-libs, and `--notes` asks for AI mix notes on the result (in the app, ask for them
+adds ad-libs, and `--notes` asks for AI mix notes on the result: the mix is made first,
+then the cost is shown and you are asked before anything is sent (in the app, ask for them
 on the finished run's Analyze screen, where the preview is). Your own vocal chains are
 TOML files in `~/MasterBench/presets/vocal/`; `insert = "name"` in one runs a chain preset
 of yours (a Soundtoys plugin, say) after the built-in steps.
@@ -335,7 +342,8 @@ against a much louder reference, with a warning that says by how much. It will n
 a mix or a reference shorter than 3 seconds, or a silent one. And it will not take a WAV,
 AIFF or FLAC that stops before its end (a bounce still being written, a copy that broke
 off); wait for it to finish or make it again. A lossy file is flagged whatever it is
-named: MP3 or AAC audio in a file called `.wav` counts as lossy.
+named: MP3 or AAC audio in a file called `.wav` counts as lossy. The app, which takes
+lossless files only, refuses such a file when you drop it.
 
 Defaults can be changed in `~/MasterBench/settings.toml`:
 

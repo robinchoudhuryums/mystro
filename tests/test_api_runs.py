@@ -15,6 +15,7 @@ from masterbench.master import pipeline
 from masterbench.master.pipeline import MasterOptions
 from masterbench.references import library
 from masterbench.references.library import Reference
+from test_audio_io import encode
 
 HOME = "http://127.0.0.1:7860"
 
@@ -212,10 +213,23 @@ def test_bad_requests_are_refused_before_any_work(
     assert [response.status_code for response in refused] == [422] * 5
     assert refused[0].json() == {"detail": "Choose a bounce first."}
     assert "not a lossless audio file" in refused[1].json()["detail"]
+
     assert client.post("/api/analyze", data={"run_id": "nope"}).status_code == 404
     assert client.get("/api/runs/nope").status_code == 404
     assert client.get("/api/jobs").json() == []
     assert not (paths.root / "uploads").exists()
+
+    # A lossless name is not enough: MP3 or AAC under it is refused, and nothing is kept.
+    for extension in (".mp3", ".m4a"):
+        renamed = tmp_path / "bounce.wav"
+        shutil.copy(encode(fx["loop"], tmp_path / f"loop{extension}"), renamed)
+        for route in ("/api/master", "/api/analyze"):
+            asked = {"genre": "hip-hop", "reference": reference.spec}
+            lossy_inside = client.post(route, files=upload(renamed), data=asked)
+            assert lossy_inside.status_code == 422, (extension, route)
+            assert "bounce.wav holds lossy audio" in lossy_inside.json()["detail"]
+    assert not any((paths.root / "uploads").iterdir())
+    assert not (paths.projects / "bounce").exists(), "refused before a project is made"
 
 
 def test_a_failed_master_says_why_and_leaves_no_upload(

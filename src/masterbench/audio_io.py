@@ -49,6 +49,22 @@ def is_lossy(path: Path) -> bool:
     return path.suffix.lower() in LOSSY_EXTENSIONS
 
 
+def holds_lossy(path: Path) -> bool:
+    """Whether a file holds lossy audio, whatever it is named. Only its start is read.
+
+    A file that is not audio at all is not called lossy: loading it says what is wrong.
+    """
+    try:
+        with sf.SoundFile(path) as handle:
+            return handle.subtype in _LOSSY_SUBTYPES
+    except sf.LibsndfileError:
+        with path.open("rb") as handle:
+            head = handle.read(12)
+        # An MP4 container (AAC in an .m4a), a tagged MP3, Ogg, or a bare MPEG or AAC frame.
+        framed = len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0
+        return head[4:8] == b"ftyp" or head[:3] == b"ID3" or head[:4] == b"OggS" or framed
+
+
 def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:

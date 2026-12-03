@@ -241,25 +241,67 @@ def test_a_send_must_be_the_payload_that_was_previewed(
     assert sent.payload_hash == shown and len(api.requests) == 1
 
 
+def declined(category: str) -> FakeAPI:
+    api = FakeAPI(REPLY)
+    api.declined = category
+    return api
+
+
 @pytest.mark.parametrize(
     ("api", "message"),
     [
-        (FakeAPI(REPLY, stop_reason="refusal"), "declined"),
-        (FakeAPI(REPLY, stop_reason="max_tokens"), "cut off"),
         (FakeAPI(REPLY, status=401), "rejected the key"),
+        (declined("none"), "declined"),
+        (declined("cyber"), "declined"),
     ],
 )
 def test_failed_requests_save_nothing(run: RunResult, paths: Paths, settings, api, message) -> None:
-    with pytest.raises(NotesError, match=message):
+    """No reply, or one declined before any output in a category that is not billed."""
+    with pytest.raises(NotesError, match=message) as refused:
         mix_notes.generate(run, paths, settings, client=api.client())
+    assert "billed" not in str(refused.value)
     assert mix_notes.load(run) is None and mix_notes.spent_this_month(paths) == 0.0
+    assert not mix_notes.spend_dir(paths).exists()
 
 
-def test_invalid_json_reply_is_an_error(run: RunResult, paths: Paths, settings) -> None:
+def unreadable() -> FakeAPI:
     api = FakeAPI(REPLY)
     api.text = "Sure! Here are some notes."
-    with pytest.raises(NotesError, match="not valid JSON"):
+    return api
+
+
+@pytest.mark.parametrize(
+    ("api", "message", "tokens_out"),
+    [
+        (FakeAPI(REPLY, stop_reason="max_tokens"), "cut off", 1500),
+        (FakeAPI(REPLY, stop_reason="refusal"), "declined", 1500),
+        (unreadable(), "not valid JSON", 1500),
+        (declined("frontier_llm"), "declined", 0),
+    ],
+)
+def test_a_reply_that_was_billed_but_cannot_be_used_counts_toward_the_cap(
+    run: RunResult, paths: Paths, settings, api, message, tokens_out
+) -> None:
+    """INV-18: no notes are stored, and what the reply cost is on record all the same."""
+    paid = mix_notes.cost_usd(settings.notes_model, 4000, tokens_out)
+    with pytest.raises(NotesError, match=message) as failed:
         mix_notes.generate(run, paths, settings, client=api.client())
+    assert f"billed all the same: ${paid:.3f}" in str(failed.value)
+    assert mix_notes.load(run) is None
+    assert mix_notes.spent_this_month(paths) == pytest.approx(paid) and paid > 0
+    (record,) = mix_notes.spend_dir(paths).glob("*.json")
+    entry = json.loads(record.read_text())
+    assert entry["usable"] is False and entry["run_id"] == run.manifest.id
+    assert (entry["kind"], entry["output_tokens"]) == ("mix_notes", tokens_out)
+
+    # The next request is judged against a cap that already holds this one.
+    quote = mix_notes.estimate(mix_notes.build_payload(run), settings.notes_model, paths, settings)
+    assert quote.spent_this_month_usd == pytest.approx(paid, abs=1e-5)
+    tight = replace(settings, notes_monthly_cap_usd=quote.cost_usd + paid / 2)
+    with pytest.raises(NotesError, match="would pass the monthly cap"):
+        mix_notes.generate(run, paths, tight, client=FakeAPI(REPLY).client())
+    good = mix_notes.generate(run, paths, settings, client=FakeAPI(REPLY).client())
+    assert mix_notes.spent_this_month(paths) == pytest.approx(paid + good.cost_usd)
 
 
 def test_notes_are_indexed_and_survive_reindex(run: RunResult, paths: Paths, settings) -> None:

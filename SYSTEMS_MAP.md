@@ -122,9 +122,14 @@ path.
 4. Otherwise it checks the monthly cap, finds a key (variable, Keychain, then SDK profile),
    and calls the API.
 5. The reply is written to `notes.json` and `notes.md` in the run folder, what it cost to a
-   file of its own in `spend/`, and the notes are indexed.
+   file of its own in `spend/`, and the notes are indexed. A reply that cannot be used
+   (cut off, not valid JSON, declined) is not stored, but what it cost still is.
 
-(Steps 1 to 3 and 5 as changed on 2026-12-01, after the map was drawn.)
+From the command line (`masterbench notes`, `trends`, `vocal mix --notes`) there is no
+hash: the command shows the cost and asks before step 4, unless given `--yes`.
+
+(Steps 1 to 3 and 5 as changed on 2026-12-01, after the map was drawn; the last sentence
+of step 5 and the command line's question on 2026-12-03.)
 
 ## 4. Dependency map
 

@@ -54,7 +54,11 @@ checks are not part of it.
 - **Requests to Claude.** From the app a send needs the hash its preview returned
   (`previewed`), and the engine refuses when the payload no longer matches. What was paid
   is counted from `spend/*.json` in the data root, not from the stored notes: a run keeps
-  one `notes.json`, which a second question replaces.
+  one `notes.json`, which a second question replaces. A reply that was billed but cannot
+  be used gets a record too (`mix_notes.read_reply`, `"usable": false`), so a new kind of
+  request reads its reply through that, not through `parse_reply`. On the command line
+  `cli._agreed` shows the cost and asks first; a test that sends gives `input="y\n"` or
+  `--yes`, and with neither the command ends with status 1.
 - **A stem's name is its file's name.** Anything built from stem names for a request to
   Claude has to go through `mix_notes.stem_labels`.
 - **`Context.file_url` raises `ValueError` for a path outside the data root,** and that is
@@ -76,8 +80,8 @@ checks are not part of it.
   `café`, where it used to be `caf`.
 - **The stems to use are `workflow.preferred(sets)`, never `sets[0]`.**
   `separate.list_sets` returns Logic's sets, then separated ones, each oldest first;
-  `preferred` is the newest from Logic, else the newest separated. Release and alternate
-  versions use it. The Compare and Stems routes still take `sets[0]` (FO-19 in `NOTES.md`).
+  `preferred` is the newest from Logic, else the newest separated. Release, alternate
+  versions and the Compare and Stems routes use it.
 - **A preview is as current as what made it.** A streaming preview is rendered again when
   a codec it skipped now has an encoder (ffmpeg is asked each time), and a speaker preview
   when its profile changed (`speakers.digest`). The app's "again" buttons always render.
@@ -85,7 +89,9 @@ checks are not part of it.
   (`validate.require_measurable`, an `AudioError`). A test file for either role needs
   three seconds of sound.
 - **`audio_io.load` refuses a WAV, AIFF or FLAC that stops before its end,** and reads
-  "lossy" from what the file holds, not its name. A test that builds a WAV by hand needs
+  "lossy" from what the file holds, not its name. The app refuses such a file when it is
+  uploaded (`audio_io.holds_lossy`, a 422); the command line and the watch folder take it
+  and flag it. A test that builds a WAV by hand needs
   sizes in the header that match the file, or 0 or 0xFFFFFFFF for "not known".
 - **Kinds given to `sections.build` are markers,** one for each start. They are fitted to
   the audio (`fit_markers`), never guessed over; the ones that do not fit are listed in
@@ -133,7 +139,9 @@ followed by 2026-12-02; INV-03, 04, 05, 06 and 15 were reworded after them. Batc
 followed the same day; INV-05, 09, 11, 13 and 14 were reworded after those. Batch 8 came
 next; INV-20, 23 and 24 were reworded after it. Batch 9, which changed tests only, closed
 the scan's batches that day: INV-07, 13 and 15 gained tests that fail when the rule is
-broken, and INV-08 and INV-15 were reworded.
+broken, and INV-08 and INV-15 were reworded. On 2026-12-03 six follow-on items were settled
+(`NOTES.md`, "Settled after the batches"); INV-18 and INV-23 were reworded and INV-26
+gained the command line's test.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -199,15 +207,15 @@ INV-14 | A stem set is equal-length float WAVs at the mix's rate and level, whet
 INV-15 | A tuned vocal has the input's length, rate, channels and start, and every sample outside the corrected stretches is identical to the input (a stretch is a sung run with 20 ms of room each side, and runs closer together than 60 ms are one stretch); a note left alone gets no pitch correction, though inside a corrected phrase the engine still passes over its samples (F42, open); Rubber Band's latency is measured, not assumed | Subsystem: Vocal Tuning | Verify: tests/test_tuning.py::test_output_has_the_same_length_start_and_level, ::test_nothing_to_correct_returns_the_input, ::test_splices_in_breath_keep_the_original_outside_and_leave_no_hole, ::test_a_note_left_alone_in_a_phrase_is_not_moved_by_the_note_before_it, ::test_rubberband_latency_is_measured_not_assumed
 INV-16 | The vocal mix holds the vocal-to-instrumental level within 1 dB of target in every sung section, and its mastered result is an ordinary run that records its settings under made_from | Subsystem: Vocal Mix Assistant | Verify: tests/test_vocal_mix.py
 INV-17 | AI requests carry measurements and labels only: no audio, file paths, file names or hashes; a stem is named by its role, never by the file it came from | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_payload_is_measurements_and_labels_only, ::test_no_file_name_reaches_the_payload; tests/test_vocal_mix.py::test_one_click_gives_a_mastered_track_with_analysis_and_notes
-INV-18 | No AI request is sent once it would pass the monthly cap unless forced; every paid request counts toward the cap from a record of its own (spend/), whatever later happens to its answer; a failed request stores nothing | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_monthly_cap_blocks_before_anything_is_sent, ::test_every_paid_request_counts_toward_the_cap, ::test_failed_requests_save_nothing
+INV-18 | No AI request is sent once it would pass the monthly cap unless forced; every paid request counts toward the cap from a record of its own (spend/), whatever later happens to its answer, a reply that cannot be used included (cut off, not valid JSON, declined where the API bills for it); a request that was not billed stores nothing, and no unusable reply is stored as an answer | Subsystem: Learning Loop | Verify: tests/test_notes.py::test_monthly_cap_blocks_before_anything_is_sent, ::test_every_paid_request_counts_toward_the_cap, ::test_failed_requests_save_nothing, ::test_a_reply_that_was_billed_but_cannot_be_used_counts_toward_the_cap; tests/test_habits.py::test_a_trend_summary_that_was_cut_off_is_still_counted_as_spent
 INV-19 | The MCP server is read-only unless mcp_allow_writes is true, and reads only files under the data root or mcp_allowed_dirs, a reference named as a file included | Subsystem: Interfaces | Verify: tests/test_mcp.py::test_read_only_by_default_and_limited_to_allowed_folders, ::test_writing_tools_when_allowed
 INV-20 | The watch folder only analyzes unless watch_auto_master is on, waits for a file to stop growing before reading it, and analyzes a bounce written over an earlier one of the same name | Subsystem: Interfaces | Verify: tests/test_watch.py::test_auto_master_is_opt_in_and_needs_a_default_reference, ::test_wait_until_stable_outlasts_a_chunked_write, ::test_a_bounce_written_over_an_earlier_one_is_analyzed_too
 INV-21 | Local servers bind to 127.0.0.1 only, and the API refuses any request that names another host, carries another origin, or is marked by the browser as coming from another site (following a link to one of the app's pages excepted) | Subsystem: App API | Verify: tests/test_api.py::test_requests_from_other_sites_and_hosts_are_refused; api/app.py `serve` and ui/app.py `launch` pass host 127.0.0.1
 INV-22 | The API serves only audio files that resolve inside the data root: no traversal, no symlink escape, no non-audio file | Subsystem: App API | Verify: tests/test_api.py::test_files_outside_the_data_root_are_refused
-INV-23 | Only lossless uploads are accepted, an upload is removed when its job ends either way, one left by an app that stopped is removed at a later start once it is a day old, heavy jobs run one at a time in order, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked, ::test_uploads_left_by_an_app_that_stopped_are_removed_at_the_next_start
+INV-23 | Only lossless uploads are accepted, by what the file holds as well as by its name, an upload is removed when its job ends either way, one left by an app that stopped is removed at a later start once it is a day old, heavy jobs run one at a time in order, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api_stems_vocal.py::test_logic_stems_are_imported_measured_and_rebalanced; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked, ::test_uploads_left_by_an_app_that_stopped_are_removed_at_the_next_start
 INV-24 | With matching on, the player turns every version down to the quietest and boosts none; switching version neither restarts playback nor moves the playhead; one set of voices plays at a time, on one clock, however Play is pressed and wherever a loop ends | Subsystem: App Front End: Master & Player | Verify: web/src/__tests__/player.test.ts ("matching turns every source down...", "switching keeps every node running...", "a second Play while the audio is still starting...", "a loop past a shorter version's end..."); scripts/check_master.js
 INV-25 | The app's page makes no request to any host but its own | Subsystem: App Front End: Shell & Kit | Verify: scripts/check_app.js and scripts/check_master.js "no requests to other hosts"
-INV-26 | A request to Claude from the app is two steps: a preview that sends nothing and returns the exact payload, its cost and its hash, then a send that must carry that hash and is refused when what would be sent is no longer that payload; no screen sends in one step | Subsystem: App API | Verify: tests/test_api_screens.py::test_notes_show_what_would_be_sent_before_anything_is, ::test_notes_past_the_cap_are_refused; tests/test_api_rest.py::test_progress_gathers_tracks_tests_and_a_trend_summary; tests/test_notes.py::test_a_send_must_be_the_payload_that_was_previewed; web/src/__tests__/claude.test.tsx
+INV-26 | A request to Claude from the app is two steps: a preview that sends nothing and returns the exact payload, its cost and its hash, then a send that must carry that hash and is refused when what would be sent is no longer that payload; no screen sends in one step, and a command that sends shows the cost and asks first unless told --yes | Subsystem: App API | Verify: tests/test_cli.py::test_batch_and_notes_from_the_command_line; tests/test_api_screens.py::test_notes_show_what_would_be_sent_before_anything_is, ::test_notes_past_the_cap_are_refused; tests/test_api_rest.py::test_progress_gathers_tracks_tests_and_a_trend_summary; tests/test_notes.py::test_a_send_must_be_the_payload_that_was_previewed; web/src/__tests__/claude.test.tsx
 INV-27 | A setting changed in the app is written to settings.toml only after it validates, and settings the file did not name stay unnamed | Subsystem: App API | Verify: tests/test_api_rest.py::test_settings_round_trip_through_the_file
 
 ### Policy Configuration

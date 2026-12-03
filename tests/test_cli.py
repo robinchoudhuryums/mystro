@@ -6,10 +6,18 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from conftest import FakeAPI
 from masterbench import config, db
 from masterbench.cli import app
+from masterbench.notes import mix_notes
 
 runner = CliRunner()
+NOTES_REPLY = {
+    "summary": "The low end is doing the work.",
+    "issues": [],
+    "already_good": ["Punchy kick."],
+    "caveats": [],
+}
 
 
 def test_version() -> None:
@@ -193,8 +201,8 @@ def test_stems_from_the_command_line(data_root: Path, tmp_path: Path, fx: dict[s
     assert runner.invoke(app, ["rebalance", "nope", "--gain", "drums=1"]).exit_code == 1
 
 
-def test_batch_and_notes_payload_from_the_command_line(
-    data_root: Path, tmp_path: Path, fx: dict[str, Path]
+def test_batch_and_notes_from_the_command_line(
+    data_root: Path, tmp_path: Path, fx: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runner.invoke(app, ["ref", "add", str(fx["reference"]), "--genre", "hip-hop"])
     broken = tmp_path / "broken.wav"
@@ -210,6 +218,27 @@ def test_batch_and_notes_payload_from_the_command_line(
     assert shown.exit_code == 0, shown.output
     assert '"intent": "Punchy."' in shown.stdout and "claude-sonnet-5-5" in shown.output
     assert runner.invoke(app, ["notes", "20260101-000000-abcdef", "--payload"]).exit_code == 1
+
+    # Sending is asked about first, with the cost; no answer and "n" both send nothing.
+    api = FakeAPI(NOTES_REPLY)
+    monkeypatch.setattr(mix_notes, "make_client", api.client)
+    question = "Send these numbers to Claude?"
+    unanswered = runner.invoke(app, ["notes", run_id])
+    assert unanswered.exit_code == 1 and "No answer, so nothing was sent" in unanswered.output
+    assert "claude-sonnet-5-5: about" in unanswered.output and question in unanswered.output
+    declined = runner.invoke(app, ["notes", run_id], input="n\n")
+    assert declined.exit_code == 1 and "Nothing was sent." in declined.output
+    assert api.requests == []
+    agreed = runner.invoke(app, ["notes", run_id], input="y\n")
+    assert agreed.exit_code == 0, agreed.output
+    assert len(api.requests) == 1 and "The low end is doing the work." in agreed.stdout
+    # The same question again is answered from what is stored: nothing to send or to ask.
+    again = runner.invoke(app, ["notes", run_id])
+    assert again.exit_code == 0 and question not in again.output and len(api.requests) == 1
+    assert "The low end is doing the work." in again.stdout
+    told = runner.invoke(app, ["notes", run_id, "--intent", "Punchy.", "--yes"])
+    assert told.exit_code == 0 and question not in told.output and len(api.requests) == 2
+    assert "roughly $" in told.output, "the cost is said either way"
 
 
 def test_deep_analysis_from_the_command_line(data_root: Path, tmp_path: Path) -> None:
@@ -322,6 +351,8 @@ def test_phase_seven_commands(data_root: Path, tmp_path: Path, fx: dict[str, Pat
     )
     shown = runner.invoke(app, ["trends", "--payload"])
     assert shown.exit_code == 0 and '"tracks_considered": 2' in shown.stdout
+    unasked = runner.invoke(app, ["trends"])
+    assert unasked.exit_code == 1 and "No answer, so nothing was sent" in unasked.output
     tone = runner.invoke(app, ["calibrate"])
     assert (
         "78 dB SPL" in tone.stdout
@@ -396,8 +427,10 @@ def test_vocal_mix_command(data_root: Path, tmp_path: Path, fx: dict[str, Path])
     made = runner.invoke(
         app,
         ["vocal", "mix", str(vox), str(song), "--genre", "hip-hop", "--target", "-3", "--notes"],
+        input="y\n",
     )
     assert made.exit_code == 0, made.output
+    assert "Send these numbers to Claude?" in made.output, "asked once the mix is made"
     assert "target -3.0 LU (set by hand); the mix came out at -2.9 LU." in made.stdout
     assert "verse 1  0:06  0:20" in made.stdout and "hook 2" in made.stdout
     assert "Master: -14.0 LUFS, -1.0 dBTP" in made.stdout

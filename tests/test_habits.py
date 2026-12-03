@@ -200,3 +200,16 @@ def test_trend_summary_respects_the_cap_and_needs_tracks(
     with pytest.raises(NotesError, match="no analyzed tracks"):
         trends.generate({**payload, "tracks": []}, seeded, settings, client=api.client())
     assert api.requests == [] and trends.latest(seeded) is None
+
+
+def test_a_trend_summary_that_was_cut_off_is_still_counted_as_spent(
+    seeded: Paths, settings: Settings
+) -> None:
+    with index.open_index(seeded) as conn:
+        payload = trends.gather(conn, settings)
+    api = FakeAPI(TREND_REPLY, stop_reason="max_tokens")
+    with pytest.raises(NotesError, match="cut off.*billed all the same"):
+        trends.generate(payload, seeded, settings, client=api.client())
+    assert trends.latest(seeded) is None
+    paid = mix_notes.cost_usd(settings.notes_model, 4000, 1500)
+    assert mix_notes.spent_this_month(seeded) == pytest.approx(paid)
