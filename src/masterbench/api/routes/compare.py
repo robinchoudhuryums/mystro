@@ -176,7 +176,7 @@ def render_speakers(run_id: str, ctx: Ctx) -> dict[str, Any]:
 def fresh_ears_due(ctx: Context) -> list[dict[str, Any]]:
     """Comparisons put aside in an earlier session, ready to be judged again."""
     due = []
-    for check in monitoring.fresh_ears_due(ctx.paths, ctx.session_id):
+    for check in monitoring.fresh_ears_due(ctx.paths, ctx.session().id):
         try:
             title = pipeline.load_run(ctx.paths, check.run_ids[0]).manifest.track.title
         except LookupError:
@@ -208,7 +208,7 @@ def queue_fresh_ears(asked: FreshEars, ctx: Ctx) -> dict[str, Any]:
     for run_id in asked.extra:
         pipeline.load_run(ctx.paths, run_id)
     check = monitoring.queue_fresh_ears(
-        ctx.paths, ctx.session_id, run.manifest.track.slug, [asked.run_id, *asked.extra]
+        ctx.paths, ctx.session().id, run.manifest.track.slug, [asked.run_id, *asked.extra]
     )
     return {"track": check.track_slug, "run_ids": check.run_ids}
 

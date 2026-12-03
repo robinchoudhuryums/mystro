@@ -21,6 +21,9 @@ from masterbench.config import Paths, Settings
 CALIBRATION_RMS_DBFS = -20.0
 CALIBRATION_SECONDS = 30.0
 CALIBRATION_RATE = 48000
+# The page reports in once a minute while it is open. Silence this long means it was closed
+# or the machine slept, and what comes next is a new session with rested ears.
+SESSION_GAP_MIN = 30.0
 QUEUE_FILE = "fresh_ears.json"
 
 
@@ -79,6 +82,14 @@ def load_session(paths: Paths, session_id: str) -> Session:
     if not file.is_file() or not session_id.replace("-", "").isalnum():
         raise LookupError(f"no session {session_id}")
     return Session(**json.loads(file.read_text(encoding="utf-8")))
+
+
+def current_session(paths: Paths, session_id: str, now: datetime | None = None) -> Session:
+    """The session to carry on with: the one named, or a new one when nothing has been
+    heard from it for longer than SESSION_GAP_MIN. The old one keeps its file as it ended."""
+    session = load_session(paths, session_id)
+    quiet_min = (_parse(_now(now)) - _parse(session.last_seen_at)).total_seconds() / 60
+    return start_session(paths, now) if quiet_min > SESSION_GAP_MIN else session
 
 
 def all_sessions(paths: Paths) -> list[Session]:

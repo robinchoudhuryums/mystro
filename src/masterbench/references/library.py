@@ -13,6 +13,7 @@ from masterbench.analysis.report import AnalysisReport, analyze_audio
 from masterbench.config import Paths, Settings
 from masterbench.references import quality as quality_check
 from masterbench.references.quality import Quality
+from masterbench.stems import separate
 
 SIDECAR_SUFFIX = ".analysis.json"
 
@@ -169,12 +170,23 @@ def add(
         )
     genre = _match_genre(paths, genre) or projects.slugify(genre)
     dest = paths.references / genre / source.name
+    new_genre = not dest.parent.exists()
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and audio_io.file_sha256(dest) != audio_io.file_sha256(source):
         raise ReferenceError(f"a different reference named {source.name} already exists in {genre}")
-    if not dest.exists():
+    copied = not dest.exists()
+    if copied:
         shutil.copy2(source, dest)
-    report, quality = analyze(dest, settings)
+    try:
+        report, quality = analyze(dest, settings)
+    except BaseException:
+        # A file with no analysis beside it is listed nowhere, yet it would hold its name
+        # against the next file called that, and its folder would count as a genre.
+        if copied:
+            dest.unlink(missing_ok=True)
+        if new_genre and not any(dest.parent.iterdir()):
+            dest.parent.rmdir()
+        raise
     sidecar = {
         "notes": notes,
         "added_at": projects.now_iso(),
@@ -214,10 +226,20 @@ def set_default(paths: Paths, genre: str, name: str) -> None:
     )
 
 
+def stems_cache(reference: Reference) -> Path:
+    """Where the stems separated from a genre's references are kept."""
+    return reference.path.parent / ".stems"
+
+
 def remove(paths: Paths, genre: str, name: str) -> None:
+    """Remove a reference, its analysis, and the stems separated from it (unless another
+    reference in the genre is the same recording under another name)."""
     reference = get(paths, genre, name)
     reference.path.unlink()
     _sidecar(reference.path).unlink(missing_ok=True)
+    made_from = reference.report.sha256
+    if all(other.report.sha256 != made_from for other in list_references(paths, reference.genre)):
+        separate.remove_sets(stems_cache(reference), made_from)
     defaults = _defaults(paths)
     if reference.is_default:
         remaining = list_references(paths, reference.genre)

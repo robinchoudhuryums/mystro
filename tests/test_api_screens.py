@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -124,6 +126,35 @@ def test_fresh_ears_wait_for_a_later_session(
     assert later.delete(f"/api/fresh-ears/{slug}").json() == {"track": slug}
     assert later.get("/api/fresh-ears").json() == []
     assert monitoring.fresh_ears_due(paths, "another-session") == []
+
+
+def test_an_app_left_open_starts_a_new_session_once_the_page_has_gone_quiet(
+    client: TestClient, paths: Paths, run: RunResult
+) -> None:
+    def quiet_for(minutes: float) -> None:
+        """Put the last word from the page that far back, as if it had been closed."""
+        session = monitoring.load_session(paths, client.get("/api/session").json()["id"])
+        heard = datetime.fromisoformat(session.last_seen_at.replace("Z", "+00:00"))
+        back = (heard - timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+        text = json.dumps({**asdict(session), "started_at": back, "last_seen_at": back})
+        (monitoring.sessions_dir(paths) / f"{session.id}.json").write_text(text, encoding="utf-8")
+
+    first = client.post("/api/session/calibrated").json()
+    client.post("/api/fresh-ears", json={"run_id": run.manifest.id})
+    quiet_for(monitoring.SESSION_GAP_MIN - 5)
+    same = client.post("/api/session/heartbeat").json()
+    assert same["id"] == first["id"] and same["calibrated"] and same["minutes"] >= 25
+    assert client.get("/api/fresh-ears").json() == []
+
+    # Overnight with the app still running: the next thing the page asks opens a new session.
+    quiet_for(8 * 60)
+    due = client.get("/api/fresh-ears").json()
+    assert [d["run_ids"] for d in due] == [[run.manifest.id]], "yesterday's pick is now due"
+    fresh = client.post("/api/session/heartbeat").json()
+    assert fresh["id"] != first["id"]
+    assert (fresh["calibrated"], fresh["break_due"], fresh["minutes"]) == (False, False, 0)
+    assert client.get("/api/session").json()["id"] == fresh["id"]
+    assert len(monitoring.all_sessions(paths)) == 2
 
 
 def test_analysis_page_and_hand_corrections(

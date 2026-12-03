@@ -63,6 +63,28 @@ def test_session_timing_and_break_reminders(paths: Paths, settings: Settings) ->
             monitoring.load_session(paths, bad)
 
 
+def test_a_session_ends_when_nothing_is_heard_from_it(paths: Paths) -> None:
+    first = monitoring.start_session(paths, START)
+    first = monitoring.mark_calibrated(paths, first.id)
+    last_heard = START + timedelta(minutes=90)
+    first = monitoring.heartbeat(paths, first.id, last_heard)
+
+    # Half an hour of silence is still the same sitting; a minute more is not.
+    edge = last_heard + timedelta(minutes=monitoring.SESSION_GAP_MIN)
+    assert monitoring.current_session(paths, first.id, edge) == first
+    later = monitoring.current_session(paths, first.id, edge + timedelta(minutes=1))
+    assert later.id != first.id
+    assert (later.minutes, later.calibrated, later.minutes_since_break) == (0, False, 0)
+    assert monitoring.load_session(paths, first.id) == first, "the old one keeps how it ended"
+    assert [s.minutes for s in monitoring.all_sessions(paths)] == [90, 0]
+
+    # A long sitting with the page open is one session, however long it runs.
+    for minute in range(20, 400, 20):
+        now = edge + timedelta(minutes=1 + minute)
+        assert monitoring.current_session(paths, later.id, now).id == later.id
+        monitoring.heartbeat(paths, later.id, now)
+
+
 def test_sessions_are_indexed_from_their_files(paths: Paths) -> None:
     first = monitoring.start_session(paths, START)
     monitoring.heartbeat(paths, first.id, START + timedelta(minutes=30))

@@ -424,7 +424,7 @@ def target_for(
     reference_db = None
     reference = _reference(paths, settings, options, genre)
     if reference is not None:
-        cached = reference.path.parent / ".stems"
+        cached = library.stems_cache(reference)
         stem_set = _newest_set(cached, reference.report.sha256) if cached.is_dir() else None
         if stem_set is None and options.target_from_reference:
             stem_set = stem_workflow.separate_reference(reference)
