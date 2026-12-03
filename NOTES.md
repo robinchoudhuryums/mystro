@@ -830,9 +830,9 @@ measurement: true peak at or under the ceiling on this project's meter and on ff
 loudness within 0.05 LU of target over 24 runs, the 16-bit file under the ceiling after
 dither, the same master from the same input. The defects are in the layers around it.
 
-**Where it stands (2026-12-02):** batches 1 to 8 are fixed, 54 findings and half of one
-more (F42). Batch 9 and the items that need a decision are open, below. After batch 8:
-492 Python tests, 57 front-end tests, 111 browser checks.
+**Where it stands (2026-12-02):** all nine batches are done, 55 findings and half of one
+more (F42). The items that need a decision or a measurement are open, below. After
+batch 9: 499 Python tests, 57 front-end tests, 114 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
 
@@ -1005,22 +1005,48 @@ Nothing here was heard, and what macOS does was not seen: items 6s and 6w below.
 One browser check was unsound and is fixed: `check_vocal_stems.js` counted the tuned
 vocals on Vocal Mix before the list had arrived (FO-35 for the others).
 
-### Open, by batch
+### Fixed: batch 9, tests that guard the invariants
 
-Severity in brackets. H is high, M medium, L low.
+**F60** Tests named in the Verify lines passed with the invariant broken. This batch
+changed tests and one browser check, no other code. Each new assertion was run against an
+engine broken on purpose (nine breaks) and fails there; the suite then passed on Linux and
+on the macOS runner.
 
-**Batch 9, tests that guard the invariants (every other batch is done, so it can start)**
-- F60 [M] Tests named in Verify lines would pass with the invariant broken: INV-07 (passes
-  with rectangular dither), INV-08 (the 16-bit file's peak is never measured, and every
-  ceiling check uses the limiter's own meter), INV-09 and INV-11 (the reporting flags are
-  never asserted), INV-13 (the "named" reference is always the default), INV-15 (every
-  splice in the fixture lands in silence), INV-16 (measured by the function the rider
-  optimizes). F27 and F28 are fixed, so INV-11 and INV-13 are true as written again, and
-  batches 6 and 7 added tests that assert the version flags, the held-back flag and a named
-  reference that is not the default. Whether those close the INV-09, INV-11 and INV-13
-  parts is for this batch to check, not assumed.
+- **INV-07** The old test passed with rectangular dither. The new one writes a steady
+  level at four offsets from a step and measures the error: a quarter of a step squared
+  whatever the offset, which only triangular dither gives.
+- **INV-08** The limiter test and the master test also read the peak with ffmpeg, on the
+  float audio and on the 16-bit file. ffmpeg reads about 0.03 dB above this project's
+  meter and under the ceiling. Broken so that limiter and meter both saw sample peaks
+  only, ffmpeg read -0.5 against a -1.0 ceiling while the project's own meter agreed with
+  itself.
+- **INV-09** The test of a target out of reach asserts the `off_target` warning, its size
+  and its wording, that the release checklist fails the loudness item, and that a still
+  louder target gives the same master.
+- **INV-13** A reference is named that is neither the genre's default nor the automatic
+  pick, with the default set each way; the run, the report and the audio are checked.
+- **INV-15** Breath noise (-45 dB, above 1.5 kHz) runs under the whole take, where the
+  fixture alone is digital silence between notes. Outside the corrected stretches the
+  output is the original sample for sample; each switch is a fade, not a cut; the breath
+  dips at most 2.5 dB through it. What the test brought out: sung runs closer together
+  than 60 ms (after 20 ms of room each side) are one stretch, so the breath in so short a
+  gap goes through the engine (its level stays within 1 dB). That is by design, since two
+  fades that close would be worse, and INV-15 now says so.
+- **INV-16** Each sung section's vocal level is also measured with ffmpeg, in the rider's
+  test and on the files the assistant wrote. With the rider's own measure set 2 dB out,
+  it still agreed with itself; ffmpeg did not.
+- **INV-11, INV-17** Closed earlier: batch 6 asserts the grades of both sums, batch 1 a
+  payload with named stems.
+- **Browser check** `check_vocal_stems.js` presses "Make them" on Release after the
+  rebalance: both versions are made by the real engine, add up to the master (-35 dB),
+  and the page makes no further request. "Separate this bounce" is still not pressed
+  (FO-12).
 
-**Not batched: each needs a decision or a measurement**
+### Open
+
+Every batch is done. Each item here needs a decision or a measurement. Severity in
+brackets: M is medium, L low.
+
 - F42 [L], the other half. Inside a corrected phrase a note left alone gets no pitch
   change, but the engine still passes over its samples. Putting the original samples back
   means a splice inside sung audio. Measured on the legato fixture where the correction is
@@ -1029,7 +1055,9 @@ Severity in brackets. H is high, M medium, L low.
   WORLD. To be judged by ear (item 6h below); INV-15 says so.
 - F29 [L] The ceiling holds on a 4x meter and on ffmpeg's, but a finer interpolator reads
   up to 0.3 dB over under heavy limiting; the Phase 1 note above says under 0.1 dB. Raise
-  the oversampling (slower) or correct the claim.
+  the oversampling (slower) or correct the claim. Measured again in batch 9 with a 16x
+  meter: an ordinary master at -14 LUFS reads -0.998 dBTP against the -1.0 ceiling, and
+  the loop pushed 18 dB into the limiter 0.036 dB over (FO-38).
 - F34 [L] "Closest reference" ranks by angle, not distance. What should "closest" mean?
 - F38 [M] The corrective EQ, on by default, notches the voice's own harmonics on
   synthetic input. Needs a real voice; whether it stays on by default is Robin's call.
@@ -1071,8 +1099,9 @@ large for one session.
 - FO-11 `Compare.tsx` (`AddVersions`) and `Library.tsx` still act on a finished job with
   an `if (done) handler()` effect, which depends on the handler keeping its identity.
   Next audit.
-- FO-12 The browser checks never press "Separate this bounce" or "Make them", the two
-  flows that looped (F46). Roadmap (G5).
+- FO-12 The browser checks never pressed "Separate this bounce" or "Make them", the two
+  flows that looped (F46). "Make them" is pressed since batch 9; separating needs the
+  model's weights. Roadmap (G5).
 - FO-13 A run file edited by hand after it was indexed is not read again until
   `masterbench reindex`. Next audit.
 - FO-14 An index file left in a data folder that now counts as synced is not removed or
@@ -1091,7 +1120,7 @@ large for one session.
   them. Roadmap (G4).
 - FO-22 A speaker simulation's `trim_db` is stored and shown nowhere. Next audit.
 - FO-23 The test for the write-ahead retry catches the old behaviour about three runs in
-  four. Next audit (with F60).
+  four. Next audit.
 - FO-24 Importing stems loads the whole bounce to read its sample rate. Next audit.
 - FO-25 A file that is refused (too short, silent, the same as the reference) has already
   been copied into a project folder with no run. Next audit; it joins F35.
@@ -1117,10 +1146,18 @@ large for one session.
 - FO-34 A disabled "quiet" button looks the same as an enabled one
   (`ui/Button.module.css`). Next audit.
 - FO-35 Other browser checks may read a value right after a heading appears, as the one
-  fixed in batch 8 did. Next audit (with F60).
+  fixed in batch 8 did. Next audit.
 - FO-36 Dragging the waveform is silent. Decision: keep it, or play while dragging.
 - FO-37 If `settings.toml` is broken by hand while the app runs, saving from the app ends
   in a 500 (`config.save_settings` reads the file without the new error). Next audit.
+- FO-38 A 16x meter reads an ordinary master 0.002 dB over the ceiling, and a heavily
+  limited one up to 0.036 dB over; ffmpeg and the project's 4x meter read under. It is
+  F29 again, with smaller figures. Decision: keep 4x and say so, or limit against a finer
+  meter.
+- FO-39 With room tone that has low-frequency content under a vocal (pink noise at -50 to
+  -40 dB), the pitch tracker finds a note that is not there and bridges gaps, and the
+  tone dips up to 4.8 dB through a switch between original and engine. With breath noise
+  above 1.5 kHz neither happens. Next audit; it needs a real recording (item 6h).
 
 ### Ideas, not fixes
 
@@ -1129,7 +1166,8 @@ Rubber Band and background-thread plugin hosting (G2); choosing what enters a bl
 (G3; its other half, which stem set versions come from, was done with F25); a repair
 command for leftovers and index drift, old stem sets among them (G4, FO-21); the browser
 checks in CI, with the flows they skip (G5). Larger: a calibration pass over a private
-folder of real tracks (ST1); independent meters and trackers as test oracles (ST2); heavy
+folder of real tracks (ST1); independent meters and trackers as test oracles (ST2; ffmpeg has checked the ceiling
+and the vocal level since batch 9, a second pitch tracker is still an idea); heavy
 jobs in a worker process (ST3); habits by root cause (ST4); run records with paths
 relative to the data folder (ST5).
 
@@ -1188,7 +1226,9 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    the broad scan: listen to consonants and breaths in the middle of a tuned phrase (the
    correction now runs through them), and set one note to "leave alone" next to a tuned
    one in a legato phrase, with each engine. Does the note left alone sound untouched? That
-   answer settles the open half of F42.
+   answer settles the open half of F42. Since batch 9: on a take with audible room tone or
+   hum, check that the report lists no note where nobody sings, and listen to the room
+   just before and after each sung phrase for a dip (FO-39).
 6i. **Phase 9 by ear.** Bounce a dry lead and its instrumental from the same point and run
    `masterbench vocal mix vocal.wav beat.wav --genre hip-hop --title "Song"` (or the app's
    Vocal Mix screen). Listen to `lead_vocal.wav` alone first: is the de-esser too much, does the

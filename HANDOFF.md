@@ -13,10 +13,11 @@ Plotly is the last step of 10f. Nothing in the new app has been heard, or seen i
 See section 7.
 
 **Broad scan (2026-12-01):** a whole-codebase audit found 64 issues, none critical, twelve
-high. Batches 1 to 8 are fixed (what leaves the machine, runs that would not open, app
+high. All nine batches are done (what leaves the machine, runs that would not open, app
 flows, the index, the vocal engine, stems and versions, mastering and analysis, the player
-and the interfaces); batch 9, which strengthens the tests behind the invariants, is listed
-with its plan in `NOTES.md` under "Broad scan". Read that before building on any screen.
+and the interfaces, and the tests behind the invariants). What is left needs a decision or
+a measurement and is listed in `NOTES.md` under "Broad scan". Read that before building on
+any screen.
 
 **Changes made to this plan after the Phase 0 spike** (details in `NOTES.md`; each is also
 edited in place below and marked *[P0]*):
@@ -805,7 +806,7 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
   - Tested: 35 API tests, a command test for the switch and the fallback, and all five browser checks against the app as `masterbench ui` starts it (104 checks).
 - **Deliberately not done yet:** deleting `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js` and `scripts/check_vocal.js`, and dropping `gradio` and `plotly`. Robin asked for the new app to be the default, not for the old one to go, and the new one has not run on his Mac or in Safari; the old UI is the fallback if it does not. Do this once he has used it (NOTES.md 6k to 6p), then re-run `/setup-cycle`.
 
-**Broad scan and its fix batches — BATCHES 1 TO 8 DONE (2026-12-02); batch 9 open**
+**Broad scan and its fix batches — ALL NINE BATCHES DONE (2026-12-02)**
 - A three-stage scan of the whole codebase (four independent readers for the engine and the front end, the rest read directly, every finding re-checked against the code). The findings, their batch plan, the expansion ideas and the follow-on items are in `NOTES.md` under "Broad scan".
 - **Batch 1, what leaves the machine (F36, F2, F37, F4, F11, F7, F12):** stems go to Claude by role, not file name; every paid request is recorded under `spend/`; a send from the app must carry its preview's hash; Vocal Mix no longer sends in one step; the MCP `reference` is held to the allowed folders; requests the browser marks as cross-site are refused. 433 Python tests, 34 front-end tests, 104 browser checks.
 - **Batch 2, runs that will not open or play (F1, F50, F51, F61, F62):** a run opens when its reference is outside the data folder or the folder moved; one version that fails to load no longer stops the player; audio URLs are escaped; failed loads are shown; each screen has an error boundary.
@@ -815,8 +816,9 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Batch 6, stems, versions and previews (F25, F32, F27, F33, F30, F31):** alternate versions come from the newest stems, or the set chosen on Release ("From which stems"), and from a rebalance's or a vocal mix's own parts; both of their sum figures are graded; a stem import is checked before it replaces anything; a skipped codec is encoded once its encoder exists; speaker simulations stay under full scale and follow profile edits. 466 Python tests, 48 front-end tests, 104 browser checks. On the way the macOS job found that opening a new index from several connections could fail with "database is locked"; fixed in `db._use_wal`.
 - **Batch 7, mastering and analysis (F26, F16, F17, F18, F28, F23, F9):** the 6 dB limiting cap holds with no loudness target; a mono file's band levels are on a stereo file's scale; hand-set section labels survive a marker that no longer fits, and the analysis names it; a mix or reference under 3 s or silent is refused; curve mode compares with the reference that was named; lossy audio is known by its content and a file cut short is refused; the release checklist uses the run's own target. 487 Python tests, 48 front-end tests, 104 browser checks.
 - **Batch 8, player, interfaces, housekeeping (F49, F63, F56, F64, F3, F5, F6, F10, F65):** a second Play while the audio starts no longer doubles it; play, pause, seek and loop changes fade, and a drag on the waveform is silent; a loop past a shorter version's end keeps every version on one clock; the note editor zooms and scrolls; the watch folder analyzes a bounce written over an earlier one; old uploads are removed at start; a typo in `settings.toml` is one line naming the file; lists of one track's runs are filtered in the query; three keyboard and screen-reader gaps are closed. 492 Python tests, 57 front-end tests, 111 browser checks. None of it has been heard or tried on the Mac (`NOTES.md`, items 6s and 6w).
-- **Open:** batch 9, FO-19 (Compare and Stems still pick the oldest stem set), the items in `NOTES.md` that need a decision (FO-1, FO-4, FO-8, FO-15, FO-16, FO-26, FO-36 among them), and the Mac trial. Which comes first is Robin's call.
-- **Roadmap candidates from the follow-on items:** a job indicator that survives a reload (G1, FO-9); the browser checks in CI, with the two flows they never press (G5, FO-12); a repair command that also clears stem sets no longer used (G4, FO-21).
+- **Batch 9, tests that guard the invariants (F60):** tests only. The dither's shape is measured; the ceiling is read with ffmpeg too, on the float audio and the 16-bit file; the warning for a target out of reach is asserted; a reference is named that is neither the default nor the automatic pick; the tuner is tested with breath noise under the take; the vocal level is measured with ffmpeg; the browser check presses "Make them". Each new assertion fails against an engine broken on purpose. 499 Python tests, 57 front-end tests, 114 browser checks.
+- **Open:** FO-19 (Compare and Stems still pick the oldest stem set), the items in `NOTES.md` that need a decision (FO-1, FO-4, FO-8, FO-15, FO-16, FO-26, FO-36, FO-38 among them), and the Mac trial. The scan's batches are spent, so what comes next is Robin's call.
+- **Roadmap candidates from the follow-on items:** a job indicator that survives a reload (G1, FO-9); the browser checks in CI, with a press of "Separate this bounce", the one flow they still skip (G5, FO-12); a repair command that also clears stem sets no longer used (G4, FO-21).
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

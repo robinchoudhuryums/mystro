@@ -475,7 +475,7 @@ scripts/check_vocal.js    browser check of the old app's Vocal tab and pitch edi
 scripts/check_app.js      browser check of the new app's shell
 scripts/check_master.js   browser check of the new app's Master screen and player
 scripts/check_screens.js  browser check of the new app's Compare and Analyze screens
-scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens
+scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens, and of making release versions
 scripts/check_rest.js     browser check of Library, Batch, Release, Progress and Settings
 quick_action/             Finder Quick Action script and install steps
 .github/workflows/ci.yml  the checks GitHub runs on pull requests and on main
