@@ -435,8 +435,10 @@ cd web && npm run lint && npm test && npm run build
 `scripts/check_app.js`, `check_master.js`, `check_screens.js`, `check_vocal_stems.js` and
 `check_rest.js` drive the new app in a headless browser; their headers say how to run them.
 
-The full suite takes about twenty minutes. `pytest -m "not slow"` skips the test that drives the
-third-party libraries.
+The suite runs side by side, one worker for each core, and takes about six minutes on four
+cores. `uv run pytest -n 0` runs it in one process, which is the way to debug a test and takes
+about twenty-three minutes. `pytest -m "not slow"` skips the test that drives the third-party
+libraries.
 `verify_stack.py` exercises every library on generated audio and downloads one separation
 model (about 65 MB) the first time.
 

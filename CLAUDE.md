@@ -28,9 +28,11 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright
 cd web && npm run lint && npm test && npm run build
 ```
 
-The Python suite takes about twenty minutes; `uv run pytest -m "not slow"` skips the test
-that drives the third-party libraries. `scripts/check_*.js` drive the apps in a headless
-browser; each file's header says how to run it.
+The Python suite runs side by side, one worker for each core (`pytest-xdist`, set in
+`pyproject.toml`), and takes about six minutes on four cores. `uv run pytest -n 0` is one
+process again (about twenty-three minutes), and `-m "not slow"` skips the test that drives
+the third-party libraries. `scripts/check_*.js` drive the apps in a headless browser; each
+file's header says how to run it.
 
 `main` is the branch that holds finished work; changes reach it by pull request.
 `.github/workflows/ci.yml` runs the three command groups above on every pull request and on
@@ -134,6 +136,18 @@ checks are not part of it.
 - **`library.remove` also removes the stems separated from that reference**
   (`library.stems_cache`, `separate.remove_sets`), which makes `references` import
   `stems.separate`. Keep `separate` free of imports from `references`.
+- **Tests run side by side, a file to a worker** (`--dist loadfile`). A test can lean on a
+  fixture of its own file, never on what a test in another file left behind. Each worker
+  keeps the numeric libraries to one thread, and the longest files are handed out first
+  (`THREAD_LIMITS` and `LONGEST_FILES` in `tests/conftest.py`). With `-n 0` neither applies.
+- **What a file's tests all start from is made once** (`shared` in `tests/conftest.py`).
+  The module-scoped fixture that fills `shared.paths` ends with `shared.keep()`; a test
+  that takes it, directly or through another fixture, gets that folder as its data folder,
+  put back as it was kept, so it can change what it likes. A file has one such fixture. A
+  test in the same file that takes only `paths` still gets an empty folder of its own.
+  Anything module-scoped runs before a test's `isolated_state`: `shared` sets the state
+  folder and home itself, and a module-scoped fixture that calls the engine without it
+  meets the real ones (`mixed` in `tests/test_vocal_mix.py` still does, FO-49).
 - **A pragma that takes a lock when a connection opens is not covered by the busy
   timeout.** `db._use_wal` retries the switch to write-ahead mode for that reason; the
   macOS runner found the failure, Linux never did.
@@ -155,6 +169,8 @@ the scan's batches that day: INV-07, 13 and 15 gained tests that fail when the r
 broken, and INV-08 and INV-15 were reworded. On 2026-12-03 six follow-on items were settled
 (`NOTES.md`, "Settled after the batches"); INV-18 and INV-23 were reworded and INV-26
 gained the command line's test. F44, F35 and FO-41 followed that day; INV-02 was reworded.
+R2 of `ROADMAP.md` (faster tests) followed on 2026-12-04; INV-06 was reworded and gained a
+test.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -208,7 +224,7 @@ INV-02 | An input bounce is copied into its project and never modified or overwr
 INV-03 | JSON files on disk are the source of truth; deleting the database and reindexing restores the same index, a new or emptied index fills itself when opened, and every open brings it level with the run folders | Subsystem: Core & Storage | Verify: tests/test_pipeline.py::test_deleting_the_database_and_reindexing_restores_it; tests/test_notes.py::test_notes_are_indexed_and_survive_reindex; tests/test_index.py::test_a_fill_that_does_not_finish_is_done_again, ::test_a_run_that_was_saved_but_not_indexed_is_caught_up
 INV-04 | When the data root is in a synced folder (iCloud Drive, Dropbox, OneDrive, Google Drive, Documents or Desktop where iCloud Drive exists, or a link into one), the SQLite index lives in the local state folder, never in the data root | Subsystem: Core & Storage | Verify: tests/test_config.py::test_index_stays_local_when_the_data_root_is_synced, ::test_a_data_root_reached_through_a_link_or_in_documents_counts_as_synced
 INV-05 | Migrations are numbered contiguously from 1, each applied once in a transaction, also when connections open a new database together; a database newer than the code is refused | Subsystem: Core & Storage | Verify: tests/test_db.py::test_migrations_are_contiguous_from_one, ::test_failed_migration_rolls_back, ::test_connections_opening_a_new_database_together_do_not_collide, ::test_opening_waits_for_a_connection_that_is_opening_or_closing, ::test_database_newer_than_code_is_refused
-INV-06 | Tests never read or write the real machine's state folder, data-root pointer or iCloud Drive | Subsystem: Core & Storage | Verify: tests/conftest.py `isolated_state` is autouse and sets MASTERBENCH_STATE and HOME; config.icloud_drive() reads the home folder when called
+INV-06 | Tests never read or write the real machine's state folder, data-root pointer or iCloud Drive | Subsystem: Core & Storage | Verify: tests/conftest.py `isolated_state` is autouse and sets MASTERBENCH_STATE and HOME, and `shared` sets both for what is made before any test's own; tests/test_fixtures.py::test_what_fills_a_shared_folder_is_kept_from_the_real_state_and_home; config.icloud_drive() reads the home folder when called
 INV-07 | The 16-bit export is TPDF-dithered by this project's own code; Matchering's 16-bit output is not used | Subsystem: Core & Storage | Verify: tests/test_audio_io.py::test_16_bit_export_is_tpdf_dithered_and_repeatable, ::test_16_bit_dither_is_triangular_whatever_the_level
 INV-08 | Every master's true peak is at or under the ceiling, on this project's meter and on ffmpeg's, in the 16-bit file too: the project's limiter always runs last, only turns down, and links gain across channels | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_ceiling_is_never_exceeded, ::test_limiting_only_ever_turns_down; tests/test_pipeline.py::test_master_hits_the_streaming_target
 INV-09 | A loudness needing more than 6 dB of limiting is not chased, whether it is a target or, with no target, the level the match gave; the shortfall is reported | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_finalize_refuses_to_crush_for_an_unreachable_target, ::test_finalize_without_a_target_still_refuses_to_crush; tests/test_pipeline.py::test_louder_target_is_reported_honestly, ::test_keeping_the_reference_loudness_stops_at_the_limiting_cap

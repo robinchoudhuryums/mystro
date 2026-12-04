@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FakeAPI
+from conftest import FakeAPI, Shared
 from masterbench import blind, fixtures, index, progress
 from masterbench.config import Paths, Settings, Thresholds
 from masterbench.master import chain, pipeline
@@ -62,11 +62,18 @@ def analyze_five(
         pipeline.analyze(file, paths, settings, genre="hip-hop")
 
 
+@pytest.fixture(scope="module")
+def made(shared: Shared, fx: dict[str, Path]) -> None:
+    """Five different tracks that all share one deliberate fault: a thin sub. Made once."""
+    settings = Settings()
+    library.add(shared.paths, fx["reference"], "hip-hop", settings)
+    analyze_five(shared.paths, settings, shared.work, THIN)
+    shared.keep()
+
+
 @pytest.fixture
-def seeded(paths: Paths, settings: Settings, tmp_path: Path, fx: dict[str, Path]) -> Paths:
-    """Five different tracks that all share one deliberate fault: a thin sub."""
-    library.add(paths, fx["reference"], "hip-hop", settings)
-    analyze_five(paths, settings, tmp_path, THIN)
+def seeded(made: None, paths: Paths) -> Paths:
+    """Those five tracks, in a data folder put back as it was when they were made."""
     return paths
 
 

@@ -840,7 +840,7 @@ dither, the same master from the same input. The defects are in the layers aroun
 **Where it stands (2026-12-03):** all nine batches are done, 55 findings and half of one
 more (F42), and after them six follow-on items, two more findings (F44, F35) and FO-41
 were settled ("Settled after the batches"). The items that need the Mac, a decision or a
-measurement are open, below. Now: 509 Python
+measurement are open, below. Since the faster tests of 2026-12-04: 513 Python
 tests, 57 front-end tests, 114 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
@@ -1254,6 +1254,15 @@ large for one session.
   that then fails leaves them was not looked at. Next audit, as a lead.
 - FO-48 The old app's session never ends while it runs (`ui/app.py` holds one id). Not to
   be done: that UI is frozen and due for removal.
+- FO-49 `mixed` in `tests/test_vocal_mix.py` is module-scoped and runs a whole vocal mix
+  before any test's `isolated_state`, so the engine sees the real state folder and home
+  while it runs. Nothing is known to be read from or written to them. Next audit; `shared`
+  in `tests/conftest.py` is the way to close it.
+- FO-50 `tests/test_api_screens.py`, `test_speakers.py` and `test_streaming.py` master the
+  same loop again for each test, about 80 worker seconds together. Not to be done now:
+  some 20 s of a six-minute run. Take it with `shared` if those files grow.
+- FO-51 `LONGEST_FILES` in `tests/conftest.py` is kept by hand and names `test_ui.py`,
+  which R10 removes. Roadmap: R10 measures the files again and updates the list.
 
 ### Ideas, not fixes
 
@@ -1269,6 +1278,82 @@ folder of real tracks (ST1); independent meters and trackers as test oracles (ST
 and the vocal level since batch 9, a second pitch tracker is still an idea); heavy
 jobs in a worker process (ST3); habits by root cause (ST4); run records with paths
 relative to the data folder (ST5).
+
+## Faster tests (R2 of the roadmap, 2026-12-04)
+
+The Python suite took 22 min 43 s and used one core of four. It now takes about six
+minutes. No test was skipped, removed or marked slow, and four were added.
+
+### What was done
+
+- **Side by side.** `pytest-xdist` is a dev dependency and `addopts` in `pyproject.toml`
+  turns it on: one worker for each core, a whole file to a worker (`--dist loadfile`), so a
+  file's own fixtures are made once as before. `uv run pytest -n 0` is one process again.
+- **One thread for each worker.** The numeric libraries start a thread for every core. In
+  four workers that is sixteen threads on four cores. `pytest_configure` in
+  `tests/conftest.py` sets the usual limits (`OMP_NUM_THREADS` and its like) before the
+  workers start; they inherit them. A run in one process is left as it was.
+- **Longest files first.** xdist hands files out by how many tests they hold, which says
+  little here: the file with the most tests takes 24 s and the longest takes 168 s.
+  `--no-loadscope-reorder` turns that off, and `LONGEST_FILES` in `tests/conftest.py` puts
+  the twelve longest files first, so that no worker is left alone with a long one.
+- **What a file's tests start from is made once.** Seven files analyzed or mastered the
+  same material again for every test: `test_versions`, `test_notes`, `test_progress`,
+  `test_mcp`, `test_habits`, `test_track` and `test_curves`. That was 28% of all worker
+  time. Each now fills a data folder once (`shared` in `tests/conftest.py`), and every
+  test that takes it gets the folder put back as it was made. The test bodies did not
+  change.
+
+### Decisions
+
+- **The shared folder is put back in place, not copied to each test.** The roadmap's plan
+  was to share results "as long as no test changes it". Nearly every test in those files
+  changes the folder (notes, spend records, blind tests, hand corrections), so that rule
+  would have shared almost nothing. A copy for each test would have carried stale paths,
+  since run and reference files hold absolute ones (FO-6). So the folder stays where it
+  was made and is restored from a kept copy before each test: about 50 ms against the 4 to
+  11 s the setup took.
+- **A test that does not take the shared data keeps an empty folder of its own.** Every
+  one of the seven files has such tests, so `data_root` looks at what the test asks for.
+- **`shared` sets the state folder and home itself.** pytest makes module-scoped fixtures
+  before function-scoped ones, the autouse `isolated_state` included, so what fills a
+  shared folder would otherwise meet the real machine's. A test holds that (INV-06).
+- **The list of longest files is kept by hand.** A stale list costs seconds, never a
+  wrong result. Measure again when the files change much (R10 removes `test_ui.py`).
+
+### Measurements (4 Linux cores, each a full run of the suite)
+
+| Run | Tests | Time | Worker seconds |
+|---|---|---|---|
+| One process, before | 509 | 22 min 43 s | |
+| Four workers, nothing else changed | 509 | 10 min 18 s | |
+| and one thread for each worker | 509 | 8 min 30 s | 1796, of them 506 in setup |
+| and longest files first | 509 | 7 min 44 s | 1751 |
+| and shared setup in seven files | 513 | 6 min 9 s, 5 min 54 s, 6 min 18 s | 1416, of them 216 in setup |
+| The files named in a shuffled order | 513 | 6 min 54 s | |
+| One process, after (`-n 0`) | 513 | 23 min 11 s | |
+
+- The first row was measured in the morning and the rest later in the day, after the
+  session's machine had been replaced. The two machines were not compared, so the last row
+  says only that one process still works and takes about as long as it did.
+- Four workers do not make it four times as fast. Beside three others, on one thread
+  each, a test takes about 1.3 times as long as alone: the cores are not as separate as
+  they look. Collecting the tests costs each worker about ten seconds as well.
+- `tests/test_chain.py` hosts real plugins and needs its process's main thread. Beside
+  the API tests, which host on background threads, it passed ten times in a row.
+- CI before, on the roadmap's pull request: 18 min 40 s for the Linux job and 24 min 57 s
+  for the macOS job. After: not known when this was written.
+- Each of three deliberate breaks of the shared folder failed a test: a folder that is
+  not put back, a test that gets an empty folder in its place, and state and home left
+  unset while the folder is filled.
+
+### Known gaps
+
+- The Mac itself has not run the suite this way. The macOS runner has, but no plugins are
+  installed there, so the chain tests that host one are skipped (item 6y).
+- Three more files master the same loop for each test and were left: `test_api_screens`,
+  `test_speakers` and `test_streaming`, about 80 worker seconds together, some 20 s of the
+  run (FO-50).
 
 ## Still to verify on the Mac
 
@@ -1431,6 +1516,10 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    Logic for 40 minutes without looking at it, and come back. The session readout should
    still count from when you started. If it shows a new session, the browser stopped the
    tab's once-a-minute report (FO-45).
+6y. **The tests, side by side, on the Mac:** `uv run pytest` with your plugins installed.
+   It should pass in a few minutes and use every core. If a chain test fails that passes
+   with `uv run pytest -n 0`, hosting a plugin in a worker is the cause: say so, and use
+   `-n 0` until it is fixed.
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

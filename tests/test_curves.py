@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from conftest import Shared
 from masterbench import audio_io, fixtures, index
 from masterbench.analysis import loudness, spectrum
 from masterbench.analysis import report as analysis
@@ -35,13 +37,21 @@ def bands_of(audio: np.ndarray) -> dict[str, float]:
     return spectrum.band_levels(spectra, loudness.integrated(audio, SR))
 
 
-@pytest.fixture
-def house(paths: Paths, settings: Settings, tmp_path: Path) -> target_curve.TargetCurve:
-    """A 'house' library of three tilted noises, and its curve."""
+@pytest.fixture(scope="module")
+def made(shared: Shared) -> target_curve.TargetCurve:
+    """A 'house' library of three tilted noises, and its curve. Made once."""
     for i, tilt in enumerate(TILTS):
-        file = fixtures.write_wav(tmp_path / f"ref{i}.wav", tilted_noise(10 + i, *tilt))
-        library.add(paths, file, "house", settings)
-    return target_curve.build(paths, "house")
+        file = fixtures.write_wav(shared.work / f"ref{i}.wav", tilted_noise(10 + i, *tilt))
+        library.add(shared.paths, file, "house", Settings())
+    curve = target_curve.build(shared.paths, "house")
+    shared.keep()
+    return curve
+
+
+@pytest.fixture
+def house(made: target_curve.TargetCurve, paths: Paths) -> target_curve.TargetCurve:
+    """That curve, with its library in a data folder put back as it was made."""
+    return copy.deepcopy(made)
 
 
 def test_curve_is_the_median_and_middle_half_of_its_references(

@@ -1,8 +1,8 @@
 # Roadmap
 
 What is planned beyond the fixes in `NOTES.md`, with a plan for each item. Written on
-2026-12-04, after the broad scan's batches and the items settled after them. Nothing here
-has been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
+2026-12-04, after the broad scan's batches and the items settled after them. R2 was done
+the same day; nothing else has been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
 holds the findings, the follow-on items (FO) and what is still to verify on the Mac.
 
 An item is done when its "Done when" line holds and the docs say so. Sizes are in working
@@ -11,12 +11,12 @@ sessions of the kind that made the scan's batches: one session is one pull reque
 ## Order
 
 The Mac trial (`NOTES.md`, "Still to verify on the Mac") is the next step whatever else
-is done: nothing has run there or on a real song yet. R1 to R3 can be done before it and
-make it easier. Several later items wait for it.
+is done: nothing has run there or on a real song yet. R1 and R3 can be done before it and
+make it easier, and R2 is done. Several later items wait for it.
 
 | Order | Item | Size | Waits for |
 |---|---|---|---|
-| 1 | R2 Faster tests | 1 | nothing |
+| done | R2 Faster tests (2026-12-04) | 1 | |
 | 2 | R1 An install check that tests the real pieces | 1 | nothing |
 | 3 | R3 Browser checks in CI | 1 | nothing |
 | | *The Mac trial* | | Robin |
@@ -29,7 +29,7 @@ make it easier. Several later items wait for it.
 | 10 | R9 Follow-through on mix notes | 1 | R6, and the first live request |
 | later | R5 step B: heavy jobs in a worker process | 2 | a reason (see R5) |
 
-R2 comes first because every later session waits on the test suite.
+R2 came first because every later session waits on the test suite.
 
 ## R1 An install check that tests the real pieces
 
@@ -73,6 +73,14 @@ that names `ffmpeg-full`.
 **Related.** G2; Mac items 1, 2, 3, 5, 6, 6p.
 
 ## R2 Faster tests
+
+**Done on 2026-12-04.** The suite takes about six minutes here, from 22 min 43 s, with
+513 tests where there were 509. What was done, the decisions and the measurements are in
+`NOTES.md` ("Faster tests"). Two things went differently from the plan below. Sharing
+results "as long as no test changes it" would have shared almost nothing, so seven files
+now fill a data folder once and each test gets it put back as it was made. And xdist's
+own order of files is by their number of tests, so a short list in `tests/conftest.py`
+hands the longest out first. The plan is kept as it was written.
 
 **Why.** The Python suite takes about twenty minutes on four cores and uses one. Every
 batch of the scan waited for it at least once, and CI runs it twice per push.
@@ -398,7 +406,8 @@ FO-33, FO-40, FO-48). This is the end of slice 10f in `HANDOFF.md`.
 **Plan.**
 
 1. Delete `src/masterbench/ui/`, `tests/test_ui.py`, `scripts/check_player.js` and
-   `scripts/check_vocal.js`.
+   `scripts/check_vocal.js`. `LONGEST_FILES` in `tests/conftest.py` names `test_ui.py`:
+   time the files again and bring the list up to date (FO-51).
 2. `cli.py`: `--classic` and the "next port" logic go; so does its test in
    `tests/test_cli.py`. `tests/test_vocal_mix.py` imports `ui.vocal_tab`: what it checks
    through it is moved to the engine or dropped.

@@ -6,8 +6,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from conftest import cents, peak_hz
-from masterbench import fixtures
+from conftest import Shared, cents, peak_hz
+from masterbench import config, fixtures
+from masterbench.config import Paths
 from masterbench.fixtures import SR
 
 
@@ -98,3 +99,45 @@ def test_write_all(fx: dict[str, Path], truth: dict) -> None:
         assert info.channels == (1 if name == "vocal" else 2)
     assert truth["loop"]["tempo_bpm"] == 140.0
     assert len(truth["vocal"]["notes"]) == 8
+
+
+@pytest.fixture(scope="module")
+def made(shared: Shared) -> tuple[Path, Path]:
+    """A shared folder with one file in it, and where state and home were while it was made."""
+    (shared.paths.references / "kept.txt").write_text("as made", encoding="utf-8")
+    shared.keep()
+    return config.state_dir(), Path.home()
+
+
+@pytest.fixture
+def started(made: tuple[Path, Path], paths: Paths) -> Paths:
+    return paths
+
+
+@pytest.mark.parametrize("visit", [1, 2])
+def test_a_shared_folder_is_put_back_before_each_test(
+    started: Paths, shared: Shared, visit: int
+) -> None:
+    """Each visit spoils the folder. The next finds it as it was made, where it was made."""
+    kept, left_behind = started.references / "kept.txt", started.projects / "left behind"
+    assert started == shared.paths == config.get_paths()
+    assert kept.read_text(encoding="utf-8") == "as made" and not left_behind.exists()
+    kept.write_text("spoiled", encoding="utf-8")
+    left_behind.mkdir()
+
+
+def test_what_fills_a_shared_folder_is_kept_from_the_real_state_and_home(
+    made: tuple[Path, Path], shared: Shared, isolated_state: Path
+) -> None:
+    """INV-06 for what runs before a test's own `isolated_state`."""
+    base = shared.paths.root.parent
+    state, home = made
+    assert state == base / "state" and home == base / "home"
+    assert config.state_dir() == isolated_state, "and the test itself has its own again"
+
+
+def test_a_test_that_asks_for_nothing_shared_has_an_empty_folder_of_its_own(
+    paths: Paths, tmp_path: Path
+) -> None:
+    assert paths.root == tmp_path / "MasterBench"
+    assert not (paths.references / "kept.txt").exists()
