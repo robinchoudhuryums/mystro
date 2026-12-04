@@ -7,6 +7,7 @@ the machine; the opt-in AI notes send numbers only.
 - `NOTES.md` records working versions, API differences and what is still unverified.
 - `SYSTEMS_MAP.md` is the architecture at a glance: entry points, modules, three data paths
   and what depends on what.
+- `ROADMAP.md` is what is planned next, with a plan for each item.
 
 **Status:** Phases 0 to 9 are built: mastering against a reference or a genre target curve,
 processing chains with hosted VST3/AU plugins, stems, batch/EP mode, AI mix notes, and

@@ -1128,7 +1128,8 @@ brackets: M is medium, L low.
 - F34 [L] "Closest reference" ranks by angle, not distance. What should "closest" mean?
 - F38 [M] The corrective EQ, on by default, notches the voice's own harmonics on
   synthetic input. Needs a real voice; whether it stays on by default is Robin's call.
-- F43 [M] One mix fault is reported as many habits, the real one fourth.
+- F43 [M] One mix fault is reported as many habits, the real one fourth. Planned as R8 in
+  `ROADMAP.md`.
 - F59 [L] Compare decodes every version in full: about 1.1 GB for twelve by arithmetic.
   Measure on the Mac first.
 - F13 was a doc line (`launchd/`), corrected in `HANDOFF.md`. F8 was retracted. F29 (a
@@ -1255,6 +1256,9 @@ large for one session.
   be done: that UI is frozen and due for removal.
 
 ### Ideas, not fixes
+
+Since 2026-12-04 the ones that are planned have their plans in `ROADMAP.md`: G2 is R1, G5
+is R3, ST1 is R7, ST3 is R5, ST4 is R8; G4's first half is in R4.
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test

@@ -4,6 +4,7 @@ A personal, local-first mastering, mix-analysis and learning workbench. Read `HA
 (the plan and its decisions) and `NOTES.md` (findings, measurements, and what is still
 unverified on the Mac) before changing anything. `SYSTEMS_MAP.md` is the architecture at a
 glance; its summary is what the audit, plan and implement commands ask to have pasted in.
+`ROADMAP.md` is what is planned next, with a plan for each item (R1 to R10).
 
 ## Standing rules
 
