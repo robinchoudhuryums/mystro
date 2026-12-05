@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from conftest import Shared
 from masterbench import audio_io, fixtures
 from masterbench.analysis import loudness
 from masterbench.config import Paths, Settings
@@ -20,20 +22,31 @@ SR = fixtures.SR
 NAMES = {"drums": "Drums", "bass": "808 Bass", "other": "Pads", "vocals": "Lead Vox"}
 
 
-@pytest.fixture
-def song(paths: Paths, settings: Settings, tmp_path: Path, fx: dict[str, Path]):
-    """A track with stems from 'Logic', a hip-hop reference, and a two-reference curve."""
+@pytest.fixture(scope="module")
+def made(shared: Shared, fx: dict[str, Path]):
+    """A track with stems from 'Logic', a hip-hop reference, and a two-reference curve.
+
+    Made once for the tests that take `song`.
+    """
+    paths, settings = shared.paths, Settings()
     stems, _ = fixtures.song_stems()
     for role, audio in stems.items():
-        fixtures.write_wav(tmp_path / "stems" / f"{NAMES[role]}.wav", audio)
+        fixtures.write_wav(shared.work / "stems" / f"{NAMES[role]}.wav", audio)
     library.add(paths, fx["reference"], "hip-hop", settings)
-    second = fixtures.write_wav(tmp_path / "ref2.wav", fixtures.arranged_song(seed=4)[0])
+    second = fixtures.write_wav(shared.work / "ref2.wav", fixtures.arranged_song(seed=4)[0])
     library.add(paths, second, "hip-hop", settings)
     target_curve.build(paths, "hip-hop")
     project, stem_set = workflow.import_logic_stems(
-        paths, tmp_path / "stems", "Night Drive", "hip-hop"
+        paths, shared.work / "stems", "Night Drive", "hip-hop"
     )
+    shared.keep()
     return project, stem_set
+
+
+@pytest.fixture
+def song(made, paths: Paths):
+    """That track, in a data folder put back as it was when the track was made."""
+    return copy.deepcopy(made)
 
 
 def master(song, paths: Paths, settings: Settings, **options) -> RunResult:

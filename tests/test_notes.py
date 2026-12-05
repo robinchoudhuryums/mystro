@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from conftest import FakeAPI
+from conftest import FakeAPI, Shared
 from masterbench import fixtures, index
 from masterbench.config import Paths, Settings
 from masterbench.master import pipeline
@@ -35,10 +36,21 @@ REPLY = {
 }
 
 
-@pytest.fixture
-def run(paths: Paths, settings: Settings, reference: Reference, fx: dict[str, Path]) -> RunResult:
+@pytest.fixture(scope="module")
+def made(shared: Shared, fx: dict[str, Path]) -> RunResult:
+    """One master through the warm chain, made once for the tests that take `run`."""
+    settings = Settings()
+    library.add(shared.paths, fx["reference"], "hip-hop", settings)
     options = MasterOptions.from_settings(settings, "hip-hop/default", post_chain="warm")
-    return pipeline.master(fx["loop"], options, paths, settings)
+    result = pipeline.master(fx["loop"], options, shared.paths, settings)
+    shared.keep()
+    return result
+
+
+@pytest.fixture
+def run(made: RunResult, paths: Paths) -> RunResult:
+    """That master, in a data folder put back as it was when the master was made."""
+    return copy.deepcopy(made)
 
 
 def test_payload_is_measurements_and_labels_only(run: RunResult, paths: Paths) -> None:

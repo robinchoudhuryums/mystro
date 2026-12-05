@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import sys
 from dataclasses import replace
@@ -11,6 +12,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 from mcp.types import TextContent
 
+from conftest import Shared
 from masterbench import fixtures, mcp_server
 from masterbench.config import Paths, Settings
 from masterbench.master import chain, pipeline
@@ -65,9 +67,10 @@ def error(paths: Paths, settings: Settings, name: str, arguments: dict[str, Any]
     return said(result)
 
 
-@pytest.fixture
-def library_with_runs(paths: Paths, settings: Settings, tmp_path: Path, fx: dict[str, Path]):
-    """Three thin-sounding tracks analyzed, and one of them mastered twice."""
+@pytest.fixture(scope="module")
+def made(shared: Shared, fx: dict[str, Path]):
+    """Three thin-sounding tracks analyzed, and one of them mastered twice. Made once."""
+    paths, settings = shared.paths, Settings()
     library.add(paths, fx["reference"], "hip-hop", settings)
     files = []
     for number in range(3):
@@ -81,7 +84,14 @@ def library_with_runs(paths: Paths, settings: Settings, tmp_path: Path, fx: dict
         files[0], MasterOptions.from_settings(settings, "hip-hop/default"), paths, settings
     )
     loud = pipeline.master(files[0], MasterOptions("hip-hop/default", -10.0, -1.0), paths, settings)
+    shared.keep()
     return files, quiet, loud
+
+
+@pytest.fixture
+def library_with_runs(made, paths: Paths):
+    """Those tracks and runs, in a data folder put back as it was when they were made."""
+    return copy.deepcopy(made)
 
 
 def test_tools_are_listed_with_schemas(paths: Paths, settings: Settings) -> None:

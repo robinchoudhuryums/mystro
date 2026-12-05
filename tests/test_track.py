@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from conftest import Shared
 from masterbench import fixtures, projects
 from masterbench import track as track_tools
 from masterbench.config import Paths, Settings
@@ -18,10 +20,19 @@ MARKERS = "0 intro, 6.9 verse, 0:20.6 chorus, 34.3 verse, 48 drop, 1:01.7 outro"
 KINDS = ["intro", "verse", "hook", "verse", "hook", "outro"]
 
 
+@pytest.fixture(scope="module")
+def made(shared: Shared) -> RunResult:
+    """The arranged song, analyzed once for the tests that take `song_run`."""
+    song = fixtures.write_wav(shared.work / "Night Drive.wav", fixtures.arranged_song()[0])
+    result = pipeline.analyze(song, shared.paths, Settings(), genre="hip-hop")
+    shared.keep()
+    return result
+
+
 @pytest.fixture
-def song_run(paths: Paths, settings: Settings, tmp_path: Path) -> RunResult:
-    song = fixtures.write_wav(tmp_path / "Night Drive.wav", fixtures.arranged_song()[0])
-    return pipeline.analyze(song, paths, settings, genre="hip-hop")
+def song_run(made: RunResult, paths: Paths) -> RunResult:
+    """That analysis, in a data folder put back as it was when the analysis was made."""
+    return copy.deepcopy(made)
 
 
 def test_markers_parse_seconds_minutes_and_everyday_words() -> None:
