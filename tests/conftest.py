@@ -54,6 +54,12 @@ def pytest_configure(config: pytest.Config) -> None:
     if config.getoption("numprocesses", None):
         for name in THREAD_LIMITS:
             os.environ.setdefault(name, "1")
+    # numba keeps what it compiles on disk, beside librosa by default. Workers that fill
+    # that one folder at the same moment crash (a new install has it empty, as CI does), so
+    # each worker has a folder of its own, kept from run to run. numba is not loaded yet.
+    worker = getattr(config, "workerinput", {}).get("workerid")
+    if worker:
+        os.environ["NUMBA_CACHE_DIR"] = str(config.rootpath / ".pytest_cache" / "numba" / worker)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

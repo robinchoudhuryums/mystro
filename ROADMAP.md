@@ -55,10 +55,13 @@ no Vorbis encoder. Recorded as G2.
    the first one found on the main thread and on a background thread. Each runs in a
    process of its own, since a process that has hosted on a background thread can no
    longer host on its main thread (`CLAUDE.md`, "Hosted plugins and threads").
-4. `masterbench doctor [--only NAME] [--json]` in `cli.py`; status 1 when a check fails.
-5. The app's "Check this install" runs the same list as a job and shows the rows
+4. One check analyzes a few seconds of generated audio. On a new install that compiles
+   librosa's routines and fills numba's folder, which two processes must not do at the
+   same moment (FO-53). The check says that it did.
+5. `masterbench doctor [--only NAME] [--json]` in `cli.py`; status 1 when a check fails.
+6. The app's "Check this install" runs the same list as a job and shows the rows
    (`api/routes/system.py`, `web/src/settings/panels.tsx`, `web/src/api/types.ts`).
-6. `scripts/verify_stack.py` goes, or stays as the spike's record with a line pointing
+7. `scripts/verify_stack.py` goes, or stays as the spike's record with a line pointing
    here. The README's setup section and Mac items 1 to 3, 5 and 6 say "run
    `masterbench doctor`".
 
@@ -70,7 +73,7 @@ expects the rows.
 plugins and model weights skipped, and a missing Vorbis encoder shows as one failing row
 that names `ffmpeg-full`.
 
-**Related.** G2; Mac items 1, 2, 3, 5, 6, 6p.
+**Related.** G2, FO-53; Mac items 1, 2, 3, 5, 6, 6p.
 
 ## R2 Faster tests
 

@@ -140,6 +140,11 @@ checks are not part of it.
   fixture of its own file, never on what a test in another file left behind. Each worker
   keeps the numeric libraries to one thread, and the longest files are handed out first
   (`THREAD_LIMITS` and `LONGEST_FILES` in `tests/conftest.py`). With `-n 0` neither applies.
+- **Processes that compile librosa's routines at the same moment crash.** numba keeps the
+  compiled code beside librosa, and filling that folder from two processes at once ends in
+  a segmentation fault. It shows only where the folder is empty: a new install, CI. Each
+  test worker has a folder of its own (`NUMBA_CACHE_DIR`, set in `tests/conftest.py`). The
+  tool itself is not protected (FO-53).
 - **What a file's tests all start from is made once** (`shared` in `tests/conftest.py`).
   The module-scoped fixture that fills `shared.paths` ends with `shared.keep()`; a test
   that takes it, directly or through another fixture, gets that folder as its data folder,

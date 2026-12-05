@@ -1263,6 +1263,15 @@ large for one session.
   some 20 s of a six-minute run. Take it with `shared` if those files grow.
 - FO-51 `LONGEST_FILES` in `tests/conftest.py` is kept by hand and names `test_ui.py`,
   which R10 removes. Roadmap: R10 measures the files again and updates the list.
+- FO-52 Side by side, the tests keep the numeric libraries to one thread, and so does CI.
+  The app lets them use every core. Only `uv run pytest -n 0` covers that, and it is run
+  by hand. A decision: accept it, or have CI run a few analysis tests in one process too.
+- FO-53 The crash the tests met can happen to the tool itself. On a new install, two
+  `masterbench` processes that analyze for the first time at the same moment (the watch
+  folder and the app, or two Quick Actions) fill numba's folder together. Reproduced only
+  through the tests. Roadmap: R1's install check analyzes one file, which fills the folder
+  before anything else runs; until then, the first analysis on the Mac should be one at a
+  time ("Still to verify on the Mac" says so at its top).
 
 ### Ideas, not fixes
 
@@ -1297,6 +1306,12 @@ minutes. No test was skipped, removed or marked slow, and four were added.
   little here: the file with the most tests takes 24 s and the longest takes 168 s.
   `--no-loadscope-reorder` turns that off, and `LONGEST_FILES` in `tests/conftest.py` puts
   the twelve longest files first, so that no worker is left alone with a long one.
+- **A numba cache for each worker.** numba keeps what it compiles for librosa on disk,
+  beside librosa. Workers that fill that folder at the same moment crash with a
+  segmentation fault. Here the folder was already full, so nothing showed; CI starts with
+  it empty and the first run there lost two workers within seconds. With an empty folder
+  it crashed here three times out of three. Each worker now has a folder of its own under
+  `.pytest_cache/numba/`, kept from run to run: four clean runs out of four from empty.
 - **What a file's tests start from is made once.** Seven files analyzed or mastered the
   same material again for every test: `test_versions`, `test_notes`, `test_progress`,
   `test_mcp`, `test_habits`, `test_track` and `test_curves`. That was 28% of all worker
@@ -1358,6 +1373,10 @@ minutes. No test was skipped, removed or marked slow, and four were added.
 ## Still to verify on the Mac
 
 Re-run `uv run python scripts/verify_stack.py` there and update this file.
+
+On a new install, let the first analysis or master finish before anything else is
+started (the watch folder, a second command): two first analyses at the same moment can
+crash (FO-53). After that one it does not matter.
 
 "The app" below is the new one, which `uv run masterbench ui` opens. Where it does not work,
 `uv run masterbench ui --classic` opens the old UI, which has the same things as tabs.
