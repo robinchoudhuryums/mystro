@@ -1356,8 +1356,10 @@ minutes. No test was skipped, removed or marked slow, and four were added.
   they look. Collecting the tests costs each worker about ten seconds as well.
 - `tests/test_chain.py` hosts real plugins and needs its process's main thread. Beside
   the API tests, which host on background threads, it passed ten times in a row.
-- CI before, on the roadmap's pull request: 18 min 40 s for the Linux job and 24 min 57 s
-  for the macOS job. After: not known when this was written.
+- CI, whole jobs: the Linux job went from 18 min 40 s to 8 min 20 s, and the macOS job
+  from 24 min 57 s to 13 min 20 s. The tests alone took 6 min 45 s on Linux (four workers;
+  16 min 54 s before) and 9 min 35 s on macOS (three workers, 510 passed and 3 skipped,
+  as before: no plugins are installed there).
 - Each of three deliberate breaks of the shared folder failed a test: a folder that is
   not put back, a test that gets an empty folder in its place, and state and home left
   unset while the folder is filled.
