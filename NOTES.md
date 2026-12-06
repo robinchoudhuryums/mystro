@@ -1456,6 +1456,16 @@ the first hour on the Mac would otherwise be spent finding out. It closes G2.
   the loop's. It has its test now, which fails with that break in.
 - The five browser checks pass; `scripts/check_app.js` waits for the rows and expects none
   to fail.
+- CI, first run with the command (2026-12-06), both systems: 11 passed, 2 with a warning
+  (the app's page not built in that job; no key for Claude), 0 failed, 2 skipped.
+  - Linux: a Dragonfly VST3 hosted on a main thread and on a background thread; stem
+    models and notifications skipped. Tests: 545 passed.
+  - macOS runner: ffmpeg 9.1 (`ffmpeg-full`) encoded with `libvorbis`, `aac_at` and
+    `libopus`; Rubber Band 4.0.0, with the same measured latency as 3.3.0 on Linux (3863
+    samples at 44.1 kHz); the watch folder heard its file through `FSEventsObserver`;
+    `terminal-notifier` is on the runner; plugins and stem models skipped. Tests: 541
+    passed, 4 skipped (the three chain tests and the doctor's real-plugin test: no plugin
+    there).
 
 ### Known gaps
 
@@ -1499,6 +1509,8 @@ same moment can crash (FO-53). After that one it does not matter.
    figure matches what you hear.
 5. **watchdog** on the FSEvents backend (inotify was used here): the doctor's "Watch
    folder" row writes a file into a watched folder and names the backend that heard it.
+   *(Passed on a macOS runner with `FSEventsObserver`, 2026-12-06. A real bounce written
+   by Logic into the Inbox is still item 8.)*
 6. **Notifications** through `osascript` or `terminal-notifier` (only the latter can open
    the run link on click; the doctor says which one is there, and shows none), the Quick
    Action, and the LaunchAgent.

@@ -42,7 +42,8 @@ Mac item 5 was to say "run `masterbench doctor`" and nothing in the plan covered
 plugin check tries up to three plugins before it gives up, because the first one in a
 folder may be the one that needs a licence. `scripts/verify_stack.py` stays as the spike's
 record. And the app's panel is in `web/src/screens/Settings.tsx`. The command runs in both
-Python jobs of CI. The plan is kept as it was written.
+Python jobs of CI and passed in each on its first run: on macOS with plugins and stem
+models skipped, as "Done when" asks. The plan is kept as it was written.
 
 **Why.** The first hour on the Mac is spent finding out which piece is missing. Two
 checks exist and neither answers that. `scripts/verify_stack.py` is the Phase 0 spike: a
