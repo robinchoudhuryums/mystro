@@ -594,7 +594,8 @@ Known gaps:
 - **One listening session per server start**, as in the Gradio app.
 - **The theme is remembered in the browser** (`localStorage`), not in `settings.toml`.
 - **The install check** (Settings) is a small real job rather than a demo: it measures a
-  generated loop and looks for ffmpeg and Rubber Band.
+  generated loop and looks for ffmpeg and Rubber Band. (Since 2026-12-06 it runs the
+  doctor's whole list; see "The install check".)
 
 ### Known gaps
 
@@ -1269,14 +1270,32 @@ large for one session.
 - FO-53 The crash the tests met can happen to the tool itself. On a new install, two
   `masterbench` processes that analyze for the first time at the same moment (the watch
   folder and the app, or two Quick Actions) fill numba's folder together. Reproduced only
-  through the tests. Roadmap: R1's install check analyzes one file, which fills the folder
-  before anything else runs; until then, the first analysis on the Mac should be one at a
-  time ("Still to verify on the Mac" says so at its top).
+  through the tests. Since R1 (2026-12-06) `masterbench doctor` analyzes a loop first, which
+  fills the folder, and the README says to run it before anything else. The tool itself is
+  still not protected when that is skipped. A decision: accept that, or take a lock around
+  the first analysis.
+- FO-54 `doctor.py`: the plugin row tries the first three plugins the scan lists and stops
+  at the first that hosts. It shows that hosting works here, not that one particular plugin
+  does. A decision after the Mac trial: leave it, or add `--plugin PATH`.
+- FO-55 The app's check scans for plugins on its job's thread, as "Find my plugins" does on
+  a request's. Harmless in the app, whose main thread never hosts. A test that ran the real
+  list through the route would spoil the plugin tests that follow in its process, so
+  `tests/test_api.py` stands the checks in. Won't do: it is a gotcha in `CLAUDE.md` now.
+- FO-56 The doctor does not separate a file or make a live request to Claude. Won't do:
+  the first downloads a model and the second sends, and the check does neither by rule.
+  Mac items 4 and 6a cover them.
+- FO-57 The doctor does not start the MCP server. Next audit of Interfaces: is a row that
+  lists the tools in-process worth having, given `tests/test_mcp.py`?
+- FO-58 The doctor's fix lines are Homebrew's on any system. Won't do: the tool is for one
+  Mac, and Linux is only where the tests run.
+- FO-59 `scripts/verify_stack.py` and `tests/test_spike.py` (the slow test) overlap with
+  the doctor now. A decision after the Mac trial: remove both, or keep them as the guard
+  against a dependency bump that breaks an API the tool leans on.
 
 ### Ideas, not fixes
 
-Since 2026-12-04 the ones that are planned have their plans in `ROADMAP.md`: G2 is R1, G5
-is R3, ST1 is R7, ST3 is R5, ST4 is R8; G4's first half is in R4.
+Since 2026-12-04 the ones that are planned have their plans in `ROADMAP.md`: G2 is R1
+(done on 2026-12-06), G5 is R3, ST1 is R7, ST3 is R5, ST4 is R8; G4's first half is in R4.
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test
@@ -1372,35 +1391,117 @@ minutes. No test was skipped, removed or marked slow, and four were added.
   `test_speakers` and `test_streaming`, about 80 worker seconds together, some 20 s of the
   run (FO-50).
 
+## The install check (R1 of the roadmap, 2026-12-06)
+
+`masterbench doctor` answers "which piece is missing or broken on this machine?", which
+the first hour on the Mac would otherwise be spent finding out. It closes G2.
+
+### What was built
+
+- **`src/masterbench/doctor.py`.** Fifteen checks in a fixed order (`doctor.CHECKS`), each
+  a function that returns a state, one line of what was found and one line of what to do.
+  `doctor.run(paths, settings, only, progress)` returns a row for each. The states: `pass`;
+  `warning` (it works with a lesser result, or something optional is not set up); `fail`
+  (something the tool does will not work here); `skipped` (nothing to check).
+- **Each check uses the real piece the way the engine does:** analysis of the 808 loop,
+  compared with the loop's known key and tempo; ffmpeg; each codec's encoder through
+  `streaming.round_trip` on one second of audio; Rubber Band through
+  `engines.rubberband_latency`; four file formats written with libsndfile and read back
+  through `audio_io.load`; a tone tracked, moved a semitone with the WORLD vocoder and
+  tracked again; `matchering_engine.match` on the loop and the reference fixture; the data
+  folder written to; the index opened; the front end's build compared with its sources;
+  a file written into a folder watched with `watch.Handler`; where a key for Claude would
+  come from; which notification tool there is; which stem models are downloaded; a plugin
+  hosted on a main thread and on a background thread.
+- **`masterbench doctor [--only NAME]... [--json]`**, status 1 when a row fails.
+- **The app's "Check this install"** (`POST /api/system/check`) runs the same list as a
+  job, one progress stage for each check, and Settings shows the rows. Its result changed
+  shape: `{checks: [...], failed}` where it was one loop's figures and two tool names.
+- **CI** runs `masterbench init` and `masterbench doctor` in both Python jobs before the
+  tests. On Linux that hosts a real VST3 on a background thread in every run.
+
+### Decisions
+
+- **A plugin is never hosted in the process that asked.** Each attempt is a child process
+  (`python -m masterbench.doctor main|thread PATH NAME`) with a 90 s limit. A process that
+  has hosted on a background thread can no longer host on its main thread, and a plugin
+  can crash or hang its host; neither may happen to the app or to a test run.
+- **Up to three plugins are tried on a main thread;** the first that works is then tried
+  on a background thread. The first in a folder may be one that wants a licence. A plugin
+  that works on the main thread only is a fail: the app hosts on a background thread.
+- **A missing encoder is a fail, not a warning,** although the preview only skips that
+  codec and says so. The roadmap's "Done when" asked for it, and the Spotify-like preview
+  is the one that goes.
+- **A synced data folder is a pass.** It is the supported setup; the row says where the
+  index lives. A data folder that does not exist yet is a warning and nothing is made.
+- **No key for Claude is a warning,** since the two Claude features are optional. The row
+  cannot tell whether an `ant auth login` profile exists and says so.
+- **The fix lines are Homebrew's,** on any system: the tool is for one Mac.
+- **Nothing is sent, downloaded or shown.** No request to Claude, no model download, no
+  notification. So separation itself is not tried, only whether a model is there.
+- **A check that raises is a failing row** and the others still run.
+- **`streaming._round_trip` and `watch._Handler` lost their underscore,** so the check uses
+  the previews' and the watch folder's own code instead of a copy of it.
+- **`scripts/verify_stack.py` stays** as the record of Phase 0, with a pointer to the
+  command. It tries the libraries themselves, some in ways the tool does not use, and
+  `tests/test_spike.py` still guards a dependency bump with it (FO-59).
+
+### Measurements (4 Linux cores)
+
+- The whole list takes about 15 s: analysis 3 s, the two or more child processes for the
+  plugin about 5 s, Rubber Band, WORLD and Matchering under a second each.
+- 545 tests where there were 513: `tests/test_doctor.py` (32) and one in the front end
+  (58 where there were 57). Of nine deliberate breaks of `doctor.py`, eight were caught
+  by a test at once. The ninth was not: no test had the analysis hear another key than
+  the loop's. It has its test now, which fails with that break in.
+- The five browser checks pass; `scripts/check_app.js` waits for the rows and expects none
+  to fail.
+
+### Known gaps
+
+- Nothing here has run on the Mac: Audio Units in a child process, plugins that open a
+  window or ask for a licence, FSEvents, the Keychain and the notification row (item 6z).
+- The plugin row says that hosting works, not that a particular plugin does (FO-54).
+- The MCP server is not tried (FO-57).
+- The tool is still not protected against two first analyses at once when the doctor was
+  not run first (FO-53).
+
 ## Still to verify on the Mac
 
-Re-run `uv run python scripts/verify_stack.py` there and update this file.
+Start with `uv run masterbench doctor` and read its rows: it answers items 2, 3, 5 and the
+first half of items 1 and 6 by trying them. Note here what it says. (`scripts/verify_stack.py`
+is the older script; it also downloads a separation model.)
 
-On a new install, let the first analysis or master finish before anything else is
-started (the watch folder, a second command): two first analyses at the same moment can
-crash (FO-53). After that one it does not matter.
+On a new install, let `masterbench doctor` (or the first analysis or master) finish before
+anything else is started (the watch folder, a second command): two first analyses at the
+same moment can crash (FO-53). After that one it does not matter.
 
 "The app" below is the new one, which `uv run masterbench ui` opens. Where it does not work,
 `uv run masterbench ui --classic` opens the old UI, which has the same things as tabs.
 
 1. **Plugin hosting with your plugins:** VST3 hosting is verified on Linux with free
-   plugins. Still to check: an Audio Unit, one of your own plugins in a preset round trip
+   plugins. `masterbench doctor` hosts one of yours on a main thread and on a background
+   thread and says which. Still to check by hand: an Audio Unit, one of your own plugins in a preset round trip
    (`masterbench preset add-plugin NAME /path/to/Plugin.vst3`, then master twice and compare),
    and Waves through its WaveShell (`--plugin-name`).
-2. **Homebrew ffmpeg encoders:** *(Checked on a macOS runner, 2026-11-30: plain `ffmpeg`
+2. **Homebrew ffmpeg encoders:** `masterbench doctor --only encoders` encodes with each
+   and names `ffmpeg-full` when one is missing. *(Checked on a macOS runner, 2026-11-30: plain `ffmpeg`
    lacks `libvorbis`, so the setup uses `ffmpeg-full`. On your Mac: if `ffmpeg` is already
    installed, `brew unlink ffmpeg` before `brew link ffmpeg-full`, then
    `ffmpeg -encoders | grep -E "libvorbis|libopus|aac_at"` should list all three.)*
    `libvorbis`, `libopus`, and whether `aac_at` (AudioToolbox,
    closer to Apple's encoder) is present. The codec check prefers `aac_at` when it exists.
 3. **Source builds:** `pyworld` and `diffq` have no macOS arm64 wheels for Python 3.12, so
-   `uv sync` compiles them. That needs the Xcode Command Line Tools.
+   `uv sync` compiles them. That needs the Xcode Command Line Tools. The doctor's "WORLD
+   vocoder" row shows that the compiled `pyworld` works.
 4. **Separation on a real song:** time `masterbench separate song.wav` for each model
    (`mdx-2`, `roformer-2`, `demucs-4-fast`, `demucs-4`), and judge whether the vocal-to-beat
    figure matches what you hear.
-5. **watchdog** on the FSEvents backend (inotify was used here).
+5. **watchdog** on the FSEvents backend (inotify was used here): the doctor's "Watch
+   folder" row writes a file into a watched folder and names the backend that heard it.
 6. **Notifications** through `osascript` or `terminal-notifier` (only the latter can open
-   the run link on click), the Quick Action, and the LaunchAgent.
+   the run link on click; the doctor says which one is there, and shows none), the Quick
+   Action, and the LaunchAgent.
 6c. **Phase 6 on real tracks:** analyze a few finished songs and check the key, the
    sections (`masterbench sections RUN_ID`), the 808 table (`masterbench lowend RUN_ID`),
    and whether the flags match what you hear. Add five or more references to a genre and
@@ -1541,6 +1642,12 @@ crash (FO-53). After that one it does not matter.
    It should pass in a few minutes and use every core. If a chain test fails that passes
    with `uv run pytest -n 0`, hosting a plugin in a worker is the cause: say so, and use
    `-n 0` until it is fixed.
+6z. **The install check on the Mac:** `uv run masterbench doctor`, first thing. Note each
+   row that is not "pass". In particular: whether the plugin row hosts one of your
+   plugins, an Audio Unit among them, or stops at one that opens a window or wants a
+   licence (it gives each 90 s and tries three); what the Watch folder, Key for Claude and
+   Notifications rows say; and how long the whole list takes with your plugin folder. Then
+   the same from Settings in the app ("Check this install").
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

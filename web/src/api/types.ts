@@ -38,12 +38,20 @@ export interface Job<Result = unknown> {
   finished_at: string | null
 }
 
+export type CheckState = 'pass' | 'warning' | 'fail' | 'skipped'
+
+/** One row of `masterbench doctor`: what was found, and what to do when that is not good news. */
+export interface CheckRow {
+  name: string
+  label: string
+  state: CheckState
+  found: string
+  fix: string
+}
+
 export interface InstallCheck {
-  lufs: number
-  true_peak_dbtp: number
-  key: string | null
-  tempo_bpm: number | null
-  tools: Record<string, boolean>
+  checks: CheckRow[]
+  failed: boolean
 }
 
 export interface SectionView {

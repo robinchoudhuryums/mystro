@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
-import type { Calibration, InstallCheck, Job, SettingsView, System } from '../api/types'
+import type { Calibration, CheckState, InstallCheck, Job, SettingsView, System } from '../api/types'
 import { ClaudeCode, Files, Mastering, NotesSettings } from '../settings/panels'
 import type { PanelProps } from '../settings/panels'
 import { useSession } from '../shell/sessionContext'
@@ -126,27 +126,31 @@ function Listening() {
   )
 }
 
+const STATE_WORDS: Record<CheckState, string> = {
+  pass: 'Works',
+  warning: 'Warning',
+  fail: 'Fails',
+  skipped: 'Skipped',
+}
+
 function CheckResult({ result }: { result: InstallCheck }) {
-  const rows: [string, string][] = [
-    ['Test loop measured at', `${result.lufs.toFixed(1)} LUFS, ${result.true_peak_dbtp.toFixed(1)} dBTP`],
-    ['Key and tempo found', `${result.key ?? 'none'}, ${result.tempo_bpm ?? 'no'} BPM`],
-    ...Object.entries(result.tools).map(
-      ([tool, found]): [string, string] => [tool, found ? 'found' : 'missing'],
-    ),
-  ]
   return (
-    <dl className={styles.facts}>
-      {rows.map(([name, value]) => (
-        <div key={name} className={styles.fact}>
-          <dt>{name}</dt>
-          <dd className={value === 'missing' ? styles.missing : undefined}>{value}</dd>
-        </div>
+    <ul role="list" className={styles.findings} aria-label="What the check found">
+      {result.checks.map((row) => (
+        <li key={row.name} className={styles.finding} data-state={row.state}>
+          <div className={styles.findingHead}>
+            <span className={styles.strong}>{row.label}</span>
+            <span className={`label ${styles[row.state]}`}>{STATE_WORDS[row.state]}</span>
+          </div>
+          <p className="small">{row.found}</p>
+          {row.fix && <p className="small muted">To do: {row.fix}</p>}
+        </li>
       ))}
-    </dl>
+    </ul>
   )
 }
 
-function Install() {
+export function Install() {
   const [system, setSystem] = useState<System | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const check = useJob<InstallCheck>()
@@ -159,7 +163,7 @@ function Install() {
   }, [])
 
   const job = check.job
-  const status = check.busy ? 'Checking' : job?.state === 'done' ? 'Working' : undefined
+  const status = check.busy ? 'Checking' : job?.result ? (job.result.failed ? 'Needs attention' : 'Working') : undefined
   return (
     <Panel title="This install" status={status}>
       {loadError && <p role="alert">{loadError}</p>}
@@ -182,8 +186,9 @@ function Install() {
         </dl>
       )}
       <p className="small muted">
-        The check writes a short test loop, measures it, and looks for the tools the encoder
-        previews and one tuning engine need.
+        The check tries each piece this tool leans on with a few seconds of generated audio:
+        analysis, the encoders, both tuning engines, Matchering, your plugins. It sends and
+        downloads nothing. <code>masterbench doctor</code> in Terminal does the same.
       </p>
       <div className={styles.actions}>
         <Button

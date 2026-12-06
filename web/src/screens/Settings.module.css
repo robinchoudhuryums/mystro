@@ -116,8 +116,48 @@
   overflow-wrap: anywhere;
 }
 
-.fact .missing {
+.findings {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.finding p {
+  margin: 0;
+}
+
+.findingHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.findingHead .pass {
+  color: var(--accent-ink);
+}
+
+.findingHead .warning {
+  color: var(--hook-mark);
+}
+
+.findingHead .fail {
   color: var(--warn);
+}
+
+.findingHead .skipped {
+  color: var(--muted);
 }
 
 .progress {

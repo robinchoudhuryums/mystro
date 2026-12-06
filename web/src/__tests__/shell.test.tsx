@@ -2,12 +2,14 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Session } from '../api/types'
+import { Install } from '../screens/Settings'
 import { Nav } from '../shell/Nav'
 import { meter } from '../shell/meter'
 import { sectionAt, sections } from '../shell/sections'
 import { SessionContext } from '../shell/sessionContext'
 import { Shell } from '../shell/Shell'
 import { apply, follow, resolve } from '../theme'
+import { fakeServer, job } from './fakeServer'
 
 afterEach(cleanup)
 
@@ -128,3 +130,35 @@ test('a screen change names the screen in the title and moves focus to it', asyn
   vi.unstubAllGlobals()
 })
 
+
+test('the install check shows a row for each piece, with what to do where one fails', async () => {
+  const checks = [
+    { name: 'analysis', label: 'Analysis', state: 'pass', found: 'a test loop measured -19.7 LUFS', fix: '' },
+    { name: 'encoders', label: 'Encoders for the previews', state: 'fail', found: 'this ffmpeg has no libvorbis', fix: 'brew install ffmpeg-full' },
+    { name: 'plugins', label: 'Plugins', state: 'skipped', found: 'no VST3 or AU plugin', fix: '' },
+  ]
+  const system = { version: '0.1.0', data_root: '/data', synced: false, genres: [], default_genre: null, targets: { lufs: -14, true_peak_dbtp: -1 } }
+  fakeServer(
+    ({ method, url }) => {
+      if (url === '/api/system') return system
+      if (method === 'POST' && url === '/api/system/check') return job('j1')
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+    { j1: { checks, failed: true } },
+  )
+  render(<Install />)
+  await screen.findByText('/data')
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Check this install' }))
+  })
+  const list = await screen.findByRole('list', { name: 'What the check found' })
+  const rows = Array.from(list.querySelectorAll('li'))
+  expect(rows.map((row) => row.dataset.state)).toEqual(['pass', 'fail', 'skipped'])
+  expect(rows.map((row) => row.querySelector('.label')?.textContent)).toEqual(['Works', 'Fails', 'Skipped'])
+  expect(rows[1].textContent).toContain('this ffmpeg has no libvorbis')
+  expect(rows[1].textContent).toContain('To do: brew install ffmpeg-full')
+  expect(rows[0].textContent).not.toContain('To do')
+  // One failing row is enough for the panel to say so.
+  expect(screen.getByText('Needs attention')).toBeTruthy()
+  vi.unstubAllGlobals()
+})

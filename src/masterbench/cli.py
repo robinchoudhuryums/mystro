@@ -15,6 +15,7 @@ from masterbench import (
     audio_io,
     batch,
     config,
+    doctor,
     fixtures,
     index,
     monitoring,
@@ -154,6 +155,46 @@ def init(
             "Keep the folder downloaded (Finder: right-click > Keep Downloaded), or audio that "
             "iCloud has moved off this Mac will have to download before it can be read."
         )
+
+
+STATE_COLORS = {
+    "pass": typer.colors.GREEN,
+    "warning": typer.colors.YELLOW,
+    "fail": typer.colors.RED,
+    "skipped": typer.colors.BRIGHT_BLACK,
+}
+
+
+@app.command(name="doctor")
+def doctor_command(
+    only: Annotated[
+        list[str] | None,
+        typer.Option("--only", help="Run this check alone; give it again for more than one."),
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print the rows as JSON.")] = False,
+) -> None:
+    """Check that each piece this tool needs works on this machine. Nothing is sent or
+    downloaded. Ends with status 1 when a check fails."""
+    paths, settings = _loaded()
+    try:
+        rows = doctor.run(paths, settings, only)
+    except doctor.UnknownCheck as exc:
+        raise _fail(exc) from None
+    if as_json:
+        typer.echo(json.dumps([row.to_dict() for row in rows], indent=2))
+    else:
+        for row in rows:
+            state = typer.style(f"{row.state:<8}", fg=STATE_COLORS[row.state])
+            typer.echo(f"{state} {row.label}: {row.found}")
+            if row.fix:
+                typer.echo(f"{'':<8} to do: {row.fix}")
+        counts = {state: sum(row.state == state for row in rows) for state in STATE_COLORS}
+        typer.echo(
+            f"{len(rows)} checked: {counts['pass']} passed, {counts['warning']} with a "
+            f"warning, {counts['fail']} failed, {counts['skipped']} skipped"
+        )
+    if doctor.failed(rows):
+        raise typer.Exit(1)
 
 
 @app.command(name="fixtures")

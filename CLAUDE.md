@@ -34,10 +34,17 @@ process again (about twenty-three minutes), and `-m "not slow"` skips the test t
 the third-party libraries. `scripts/check_*.js` drive the apps in a headless browser; each
 file's header says how to run it.
 
+```bash
+uv run masterbench doctor
+```
+
+That tries each piece of an install on generated audio and prints a row for each
+(`src/masterbench/doctor.py`); the app's "Check this install" runs the same list.
+
 `main` is the branch that holds finished work; changes reach it by pull request.
 `.github/workflows/ci.yml` runs the three command groups above on every pull request and on
-each push to `main`, on Linux, and the Python suite again on a macOS runner. The browser
-checks are not part of it.
+each push to `main`, on Linux, and the Python suite again on a macOS runner. Both Python
+jobs run `masterbench doctor` before the tests. The browser checks are not part of it.
 
 ## Common gotchas
 
@@ -45,7 +52,13 @@ checks are not part of it.
   main thread of the same process can no longer load one. Both apps host plugins on
   background threads, so a test must never reach a real plugin through a request or a job:
   patch `chain.scan_plugins` (as `tests/test_api_rest.py` does), or the plugin tests that
-  run later on the main thread fail.
+  run later on the main thread fail. The install check scans for plugins too, so a test of
+  `POST /api/system/check` puts stand-ins in `doctor.CHECKS` (`tests/test_api.py`).
+- **An install check is a function in `doctor.CHECKS` that returns a `Finding`.** One that
+  raises becomes a failing row and the rest still run. A warning or a fail carries a line
+  of what to do. A check sends nothing, downloads nothing, shows nothing, and never hosts a
+  plugin in its own process: `doctor._host` asks a child process, and a test stands that
+  in. The checks look for tools with `shutil.which`, which a test patches to hide one.
 - **Deliberate errors in the API.** Each class in `errors.ENGINE_ERRORS` is registered with
   the API one by one. A handler for `Exception` is the 500 handler and re-raises, so a
   catch-all turns every deliberate message into "Internal Server Error".
@@ -144,7 +157,8 @@ checks are not part of it.
   compiled code beside librosa, and filling that folder from two processes at once ends in
   a segmentation fault. It shows only where the folder is empty: a new install, CI. Each
   test worker has a folder of its own (`NUMBA_CACHE_DIR`, set in `tests/conftest.py`). The
-  tool itself is not protected (FO-53).
+  tool itself is not protected (FO-53), but `masterbench doctor` analyzes a loop first, and
+  the README says to run it before anything else on a new install.
 - **What a file's tests all start from is made once** (`shared` in `tests/conftest.py`).
   The module-scoped fixture that fills `shared.paths` ends with `shared.keep()`; a test
   that takes it, directly or through another fixture, gets that folder as its data folder,
@@ -175,7 +189,8 @@ broken, and INV-08 and INV-15 were reworded. On 2026-12-03 six follow-on items w
 (`NOTES.md`, "Settled after the batches"); INV-18 and INV-23 were reworded and INV-26
 gained the command line's test. F44, F35 and FO-41 followed that day; INV-02 was reworded.
 R2 of `ROADMAP.md` (faster tests) followed on 2026-12-04; INV-06 was reworded and gained a
-test.
+test. R1 (the install check, `masterbench doctor`) followed on 2026-12-06: `doctor.py` and
+its tests joined Interfaces, S3 was reworded, and no invariant changed.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -209,7 +224,7 @@ Vocal Mix Assistant:
 Learning Loop:
   src/masterbench/notes/__init__.py, src/masterbench/notes/mix_notes.py, src/masterbench/notes/trends.py, src/masterbench/notes/prompt.md, src/masterbench/notes/trends_prompt.md, src/masterbench/progress.py, src/masterbench/monitoring.py, src/masterbench/blind.py, tests/test_notes.py, tests/test_habits.py, tests/test_progress.py, tests/test_monitoring.py
 Interfaces:
-  src/masterbench/cli.py, src/masterbench/mcp_server.py, src/masterbench/watch.py, src/masterbench/summary.py, src/masterbench/views.py, quick_action/README.md, quick_action/master-with-masterbench.sh, tests/test_cli.py, tests/test_mcp.py, tests/test_watch.py
+  src/masterbench/cli.py, src/masterbench/doctor.py, src/masterbench/mcp_server.py, src/masterbench/watch.py, src/masterbench/summary.py, src/masterbench/views.py, quick_action/README.md, quick_action/master-with-masterbench.sh, tests/test_cli.py, tests/test_doctor.py, tests/test_mcp.py, tests/test_watch.py
 App API:
   src/masterbench/api/__init__.py, src/masterbench/api/app.py, src/masterbench/api/context.py, src/masterbench/api/frontend.py, src/masterbench/api/jobs.py, src/masterbench/api/routes/__init__.py, src/masterbench/api/routes/files.py, src/masterbench/api/routes/jobs.py, src/masterbench/api/routes/runs.py, src/masterbench/api/routes/session.py, src/masterbench/api/routes/system.py, tests/test_api.py, tests/test_api_runs.py, src/masterbench/api/pages.py, src/masterbench/api/uploads.py, src/masterbench/api/routes/analysis.py, src/masterbench/api/routes/compare.py, src/masterbench/api/routes/library.py, src/masterbench/api/routes/progress.py, src/masterbench/api/routes/release.py, src/masterbench/api/routes/settings.py, src/masterbench/api/routes/stems.py, src/masterbench/api/routes/vocal.py, tests/test_api_screens.py, tests/test_api_stems_vocal.py, tests/test_api_rest.py
 App Front End: Shell & Kit:
@@ -274,7 +289,7 @@ S3 | Shell and Settings look right in both themes | Subsystem: App Front End: Sh
   Steps:
     - Open Settings; switch Night and Day; run "Check this install"
     - Narrow the window to phone width
-  Expected: text is readable in both themes; the check ends with a result; nothing scrolls sideways
+  Expected: text is readable in both themes; the check ends with a row for each piece and none says "Fails"; nothing scrolls sideways
 S4 | The old app still opens | Subsystem: Gradio UI
   Steps:
     - uv run masterbench ui --classic

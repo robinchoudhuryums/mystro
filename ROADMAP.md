@@ -2,7 +2,7 @@
 
 What is planned beyond the fixes in `NOTES.md`, with a plan for each item. Written on
 2026-12-04, after the broad scan's batches and the items settled after them. R2 was done
-the same day; nothing else has been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
+the same day and R1 on 2026-12-06; nothing else has been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
 holds the findings, the follow-on items (FO) and what is still to verify on the Mac.
 
 An item is done when its "Done when" line holds and the docs say so. Sizes are in working
@@ -11,13 +11,13 @@ sessions of the kind that made the scan's batches: one session is one pull reque
 ## Order
 
 The Mac trial (`NOTES.md`, "Still to verify on the Mac") is the next step whatever else
-is done: nothing has run there or on a real song yet. R1 and R3 can be done before it and
-make it easier, and R2 is done. Several later items wait for it.
+is done: nothing has run there or on a real song yet. R3 can be done before it and makes
+it easier; R1 and R2 are done. Several later items wait for it.
 
 | Order | Item | Size | Waits for |
 |---|---|---|---|
 | done | R2 Faster tests (2026-12-04) | 1 | |
-| 2 | R1 An install check that tests the real pieces | 1 | nothing |
+| done | R1 An install check that tests the real pieces (2026-12-06) | 1 | |
 | 3 | R3 Browser checks in CI | 1 | nothing |
 | | *The Mac trial* | | Robin |
 | 4 | R10 Remove the old Gradio app | 1 | the new app used on the Mac |
@@ -32,6 +32,17 @@ make it easier, and R2 is done. Several later items wait for it.
 R2 came first because every later session waits on the test suite.
 
 ## R1 An install check that tests the real pieces
+
+**Done on 2026-12-06.** `masterbench doctor` runs fifteen checks in about fifteen seconds
+and the app's "Check this install" shows the same rows. What was built, the decisions and
+what is left are in `NOTES.md` ("The install check"). Five things went differently from
+the plan below. The encoders are not only asked for: each encodes a second of audio and
+decodes it again, through the code the previews use. A watch-folder check was added, since
+Mac item 5 was to say "run `masterbench doctor`" and nothing in the plan covered it. The
+plugin check tries up to three plugins before it gives up, because the first one in a
+folder may be the one that needs a licence. `scripts/verify_stack.py` stays as the spike's
+record. And the app's panel is in `web/src/screens/Settings.tsx`. The command runs in both
+Python jobs of CI. The plan is kept as it was written.
 
 **Why.** The first hour on the Mac is spent finding out which piece is missing. Two
 checks exist and neither answers that. `scripts/verify_stack.py` is the Phase 0 spike: a

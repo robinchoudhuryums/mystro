@@ -16,6 +16,7 @@ It maps the architecture only. It makes no judgement and no recommendation.
 | `masterbench ui --classic` | `cli.py` → `ui/app.py` | The old Gradio app on `ui_port + 1`. |
 | `masterbench watch` | `cli.py` → `watch.py` | A watchdog observer over `Inbox/<genre>/`. |
 | `masterbench mcp` | `cli.py` → `mcp_server.py` | An MCP server over stdio. |
+| `masterbench doctor` | `cli.py` → `doctor.py` | The install check: fifteen checks on generated audio, a row for each. The app's "Check this install" runs the same list as a job. Plugins are hosted in child processes (`python -m masterbench.doctor`). |
 | Finder Quick Action | `quick_action/master-with-masterbench.sh` | Calls the command line. |
 | Browser | `web/index.html` → `main.tsx` → `App.tsx` | Eleven routes, one screen each. |
 
@@ -209,6 +210,7 @@ Where the map and the subsystem boundaries disagree:
 | `track.py` is in Analysis | It imports `master`, `stems` and `projects` |
 | `blind.py`, `monitoring.py` are in Learning Loop | Core's `index` and the App API depend on them |
 | `summary.py`, `views.py` are in Interfaces | `views` is shared with the App API; `summary` is used by `watch`, `cli`, `api` and `ui` |
+| `doctor.py` is in Interfaces | It imports most engine packages and `api/frontend.py`, and is used by `cli` and `api/routes/system.py` |
 | Vocal Tuning and Vocal Mix Assistant are separate | They share the `vocal/` package, and the mix assistant imports `notes`, which Learning Loop owns |
 | `scripts/check_rest.js` is in Run Screens | It also drives Settings, which Shell & Kit owns |
 

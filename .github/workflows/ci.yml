@@ -43,6 +43,13 @@ jobs:
       - name: Types
         run: uv run pyright
 
+      # Each piece tried for real, a plugin on a background thread included; status 1 if
+      # one fails.
+      - name: Check the install
+        run: |
+          uv run masterbench init
+          uv run masterbench doctor
+
       - name: Tests
         run: uv run pytest
 
@@ -76,6 +83,13 @@ jobs:
           ffmpeg -hide_banner -encoders | grep -E 'libvorbis|libopus|aac_at' || echo "none of libvorbis, libopus, aac_at"
           rubberband --version
           node --version
+
+      # The README's first step after installing. No plugins and no stem models here, so
+      # those two rows are skipped; a missing encoder would fail the job.
+      - name: Check the install
+        run: |
+          uv run masterbench init
+          uv run masterbench doctor
 
       - name: Tests
         run: uv run pytest

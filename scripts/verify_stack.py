@@ -4,6 +4,10 @@
 
 Each check either passes with a one-line finding, skips with the reason (missing optional
 dependency, no plugins on this machine, model host unreachable), or fails.
+
+This is the record of Phase 0: it tries the libraries themselves, some of them in ways the
+tool does not use, and can download a separation model. To check an install, run
+`masterbench doctor`, which tries each piece the way the tool uses it and says what to do.
 """
 
 from __future__ import annotations

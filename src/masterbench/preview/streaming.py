@@ -114,7 +114,7 @@ def _ffmpeg(*args: str) -> None:
         raise PreviewError(f"ffmpeg failed: {done.stderr.strip()[-300:]}")
 
 
-def _round_trip(source: Path, codec: Codec, encoder: str, out_dir: Path) -> tuple[Path, Path]:
+def round_trip(source: Path, codec: Codec, encoder: str, out_dir: Path) -> tuple[Path, Path]:
     """Encode, then decode to float WAV at the source rate and length (peaks left unclipped)."""
     audio, info = audio_io.load(source)
     encoded = out_dir / f"{codec.name}.{codec.extension}"
@@ -207,7 +207,7 @@ def render(run: RunResult, settings: Settings, force: bool = False) -> Streaming
         if encoder is None:
             skipped.append(f"{codec.label}: this ffmpeg has none of {', '.join(codec.encoders)}")
             continue
-        encoded, decoded = _round_trip(source, codec, encoder, out_dir)
+        encoded, decoded = round_trip(source, codec, encoder, out_dir)
         audio, info = audio_io.load(decoded)
         peak = loudness.to_db(loudness.true_peak(audio))
         codecs.append(

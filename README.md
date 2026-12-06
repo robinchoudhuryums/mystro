@@ -58,6 +58,23 @@ uv run masterbench init --icloud
 
 `--home PATH` puts it anywhere else. With a synced folder the index stays on the Mac (in
 `~/Library/Application Support/MasterBench`) and is rebuilt from the files when missing.
+
+Then see that every piece works on this Mac:
+
+```bash
+uv run masterbench doctor
+```
+
+`doctor` tries each piece on a few seconds of generated audio, the way the tool uses it:
+the analysis, ffmpeg and its three encoders, Rubber Band, the WORLD vocoder, Matchering,
+the data folder and its index, the watch folder, and one of your plugins on a main thread
+and on a background thread. Each row says what was found and, where that is bad news, what
+to do about it. It sends nothing and downloads nothing, and ends with status 1 when a check
+fails. `--only NAME` runs one check and `--json` prints the rows as data. Settings in the
+app runs the same list ("Check this install").
+
+Run it before anything else on a new install. It also compiles the routines a first
+analysis needs, which two commands started at the same moment must not do together.
 A folder counts as synced when it is in iCloud Drive, Dropbox, OneDrive or Google Drive,
 is a link into one of them, or is in Documents or Desktop on a Mac that has iCloud Drive;
 `init` says where it put the index.
@@ -439,8 +456,9 @@ The suite runs side by side, one worker for each core, and takes about six minut
 cores. `uv run pytest -n 0` runs it in one process, which is the way to debug a test and takes
 about twenty-three minutes. `pytest -m "not slow"` skips the test that drives the third-party
 libraries.
-`verify_stack.py` exercises every library on generated audio and downloads one separation
-model (about 65 MB) the first time.
+`verify_stack.py` is the record of the first phase: it exercises every library on
+generated audio and downloads one separation model (about 65 MB) the first time. To check
+an install, use `masterbench doctor` (see Setup).
 
 GitHub runs the same Python and front-end checks on every pull request and on each push to
 `main` (`.github/workflows/ci.yml`), on Linux. A third job installs the project on a macOS
@@ -476,6 +494,7 @@ src/masterbench/
   vocal/            pitch tracking, pitch report, tuning (WORLD or Rubber Band), presets,
                     and the vocal mix assistant (chain, de-esser, rider, sends)
   errors.py         the errors the engine raises on purpose
+  doctor.py         the install check: each piece tried for real, one row for each
   views.py          runs and analyses as plain data, for the MCP server and the API
   api/              HTTP API, job runner, and server for the new app
   ui/               the old Gradio app, behind `masterbench ui --classic` until removed

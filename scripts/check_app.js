@@ -77,9 +77,17 @@ const check = (ok, message) => {
   await progress.waitFor({ timeout: 10000 });
   const stage = await progress.textContent();
   check(stage.length > 0, `progress is shown while it runs: "${stage}"`);
-  await page.getByText("Test loop measured at").waitFor({ timeout: 60000 });
-  const result = await page.locator("dl").last().innerText();
-  check(/LUFS/.test(result) && /F minor, 140 BPM/.test(result), `result: ${result.replace(/\n/g, " | ")}`);
+  const findings = page.getByRole("list", { name: "What the check found" });
+  await findings.waitFor({ timeout: 120000 });
+  const rows = findings.getByRole("listitem");
+  const said = async (found) => (await found.allInnerTexts()).map((text) => text.replace(/\n+/g, " | "));
+  check((await rows.count()) >= 12, `the check ends with a row for each piece (${await rows.count()})`);
+  const analysis = await said(findings.locator('li[data-state="pass"]', { hasText: "Analysis" }));
+  check(/F minor, 140 BPM/.test(analysis[0] ?? ""), `the analysis row passes: ${analysis[0]}`);
+  const matched = await findings.locator('li[data-state="pass"]', { hasText: "Matchering" }).count();
+  check(matched === 1, "the Matchering row passes");
+  const failing = await said(findings.locator('li[data-state="fail"]'));
+  check(failing.length === 0, `no row fails on this machine${failing.length ? `: ${failing.join(" || ")}` : ""}`);
   await shot("settings-checked");
 
   await page.setViewportSize({ width: 390, height: 844 });
