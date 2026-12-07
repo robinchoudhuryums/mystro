@@ -26,7 +26,7 @@ It maps the architecture only. It makes no judgement and no recommendation.
 - **Build:** `npm run build` (`tsc -b && vite build`) writes `web/dist`; `api/frontend.py`
   runs it when sources are newer.
 - **Deploy:** there is none; the app runs on one machine. `.github/workflows/ci.yml` runs
-  the Python and front-end checks.
+  the Python and front-end checks, and the browser checks through `scripts/run_checks.sh`.
 - **Top-level folders:** `src/masterbench` (engine and interfaces), `web` (front end),
   `tests`, `scripts` (stack spike and browser checks), `quick_action`, `.claude/commands`.
 

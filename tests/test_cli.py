@@ -44,6 +44,17 @@ def test_fixtures_command(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert (tmp_path / "fx" / "loop.wav").is_file()
     assert (tmp_path / "fx" / "truth.json").is_file()
+    assert not (tmp_path / "fx" / "extra").exists(), "the extra files are asked for"
+
+    more = runner.invoke(app, ["fixtures", str(tmp_path / "fx"), "--extra"])
+    assert more.exit_code == 0, more.output
+    extra = tmp_path / "fx" / "extra"
+    assert f"extra stems: {extra / 'stems'}" in more.output
+    assert sorted(path.name for path in extra.iterdir()) == [
+        "bright reference.wav",
+        "fast loop.wav",
+        "stems",
+    ]
 
 
 def test_master_workflow(data_root: Path, fx: dict[str, Path]) -> None:

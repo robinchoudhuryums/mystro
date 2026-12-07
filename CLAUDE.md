@@ -31,8 +31,17 @@ cd web && npm run lint && npm test && npm run build
 The Python suite runs side by side, one worker for each core (`pytest-xdist`, set in
 `pyproject.toml`), and takes about six minutes on four cores. `uv run pytest -n 0` is one
 process again (about twenty-three minutes), and `-m "not slow"` skips the test that drives
-the third-party libraries. `scripts/check_*.js` drive the apps in a headless browser; each
-file's header says how to run it.
+the third-party libraries.
+
+```bash
+scripts/run_checks.sh
+```
+
+That runs the new app's five browser checks (`scripts/check_*.js`), each against an app of
+its own on generated audio, in about two minutes; `scripts/run_checks.sh master rest` runs
+only those, and `SHOTS=folder` keeps the screenshots and the app's logs. It needs the front
+end's packages and Playwright's Chromium (`cd web && npm ci && npx playwright install
+chromium`). The old app's two checks are run by hand, as their headers say.
 
 ```bash
 uv run masterbench doctor
@@ -42,9 +51,10 @@ That tries each piece of an install on generated audio and prints a row for each
 (`src/masterbench/doctor.py`); the app's "Check this install" runs the same list.
 
 `main` is the branch that holds finished work; changes reach it by pull request.
-`.github/workflows/ci.yml` runs the three command groups above on every pull request and on
-each push to `main`, on Linux, and the Python suite again on a macOS runner. Both Python
-jobs run `masterbench doctor` before the tests. The browser checks are not part of it.
+`.github/workflows/ci.yml` runs the three command groups above and the browser checks on
+every pull request and on each push to `main`, on Linux, and the Python suite again on a
+macOS runner. Both Python jobs run `masterbench doctor` before the tests. When the browser
+checks fail, the run keeps their screenshots and the app's logs as `browser-check-shots`.
 
 ## Common gotchas
 
@@ -167,6 +177,13 @@ jobs run `masterbench doctor` before the tests. The browser checks are not part 
   Anything module-scoped runs before a test's `isolated_state`: `shared` sets the state
   folder and home itself, and a module-scoped fixture that calls the engine without it
   meets the real ones (`mixed` in `tests/test_vocal_mix.py` still does, FO-49).
+- **A browser check waits for what it reads.** The page answers a click a moment later,
+  and on CI's runner a longer moment: a value is read through `settled(read, wanted)`, or
+  after a `waitFor` on the thing itself, never straight after a heading appears or after a
+  fixed sleep. A wait that runs out ends the check with a FAIL line and a screenshot
+  (`NAME-stopped.png`). The files a check needs come from `masterbench fixtures --extra`
+  (`fixtures.write_extra`), and a new check gets its name and its lines in
+  `scripts/run_checks.sh`.
 - **A pragma that takes a lock when a connection opens is not covered by the busy
   timeout.** `db._use_wal` retries the switch to write-ahead mode for that reason; the
   macOS runner found the failure, Linux never did.
@@ -190,7 +207,9 @@ broken, and INV-08 and INV-15 were reworded. On 2026-12-03 six follow-on items w
 gained the command line's test. F44, F35 and FO-41 followed that day; INV-02 was reworded.
 R2 of `ROADMAP.md` (faster tests) followed on 2026-12-04; INV-06 was reworded and gained a
 test. R1 (the install check, `masterbench doctor`) followed on 2026-12-06: `doctor.py` and
-its tests joined Interfaces, S3 was reworded, and no invariant changed.
+its tests joined Interfaces, S3 was reworded, and no invariant changed. R3 (the browser
+checks in CI) followed on 2026-12-07: `scripts/run_checks.sh` joined Shell & Kit, the
+checks that INV-24 and INV-25 name now run on every pull request, and no invariant changed.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -228,7 +247,7 @@ Interfaces:
 App API:
   src/masterbench/api/__init__.py, src/masterbench/api/app.py, src/masterbench/api/context.py, src/masterbench/api/frontend.py, src/masterbench/api/jobs.py, src/masterbench/api/routes/__init__.py, src/masterbench/api/routes/files.py, src/masterbench/api/routes/jobs.py, src/masterbench/api/routes/runs.py, src/masterbench/api/routes/session.py, src/masterbench/api/routes/system.py, tests/test_api.py, tests/test_api_runs.py, src/masterbench/api/pages.py, src/masterbench/api/uploads.py, src/masterbench/api/routes/analysis.py, src/masterbench/api/routes/compare.py, src/masterbench/api/routes/library.py, src/masterbench/api/routes/progress.py, src/masterbench/api/routes/release.py, src/masterbench/api/routes/settings.py, src/masterbench/api/routes/stems.py, src/masterbench/api/routes/vocal.py, tests/test_api_screens.py, tests/test_api_stems_vocal.py, tests/test_api_rest.py
 App Front End: Shell & Kit:
-  web/package.json, web/package-lock.json, web/vite.config.ts, web/tsconfig.json, web/tsconfig.app.json, web/tsconfig.node.json, web/.oxlintrc.json, web/.gitignore, web/index.html, web/public/favicon.svg, web/src/main.tsx, web/src/App.tsx, web/src/theme.ts, web/src/api/client.ts, web/src/api/jobs.ts, web/src/api/types.ts, web/src/shell/Nav.tsx, web/src/shell/Nav.module.css, web/src/shell/SessionProvider.tsx, web/src/shell/Shell.tsx, web/src/shell/Shell.module.css, web/src/shell/meter.ts, web/src/shell/sections.ts, web/src/shell/sessionContext.ts, web/src/styles/base.css, web/src/styles/tokens.css, web/src/ui/Button.tsx, web/src/ui/Button.module.css, web/src/ui/Panel.tsx, web/src/ui/Panel.module.css, web/src/ui/Progress.tsx, web/src/ui/Progress.module.css, web/src/ui/ScreenHeader.tsx, web/src/ui/ScreenHeader.module.css, web/src/ui/Segments.tsx, web/src/ui/Segments.module.css, web/src/screens/Settings.tsx, web/src/screens/Settings.module.css, web/src/__tests__/jobs.test.ts, web/src/__tests__/shell.test.tsx, web/src/__tests__/claude.test.tsx, scripts/check_app.js, web/src/ui/AskClaude.tsx, web/src/ui/Fields.module.css, web/src/run/currentRun.ts, web/src/run/RunPicker.tsx, web/src/run/RunPicker.module.css, web/src/run/NoRun.tsx, web/src/settings/panels.tsx, web/src/ui/ErrorBoundary.tsx, web/src/__tests__/failures.test.tsx, web/src/__tests__/fakeServer.ts
+  web/package.json, web/package-lock.json, web/vite.config.ts, web/tsconfig.json, web/tsconfig.app.json, web/tsconfig.node.json, web/.oxlintrc.json, web/.gitignore, web/index.html, web/public/favicon.svg, web/src/main.tsx, web/src/App.tsx, web/src/theme.ts, web/src/api/client.ts, web/src/api/jobs.ts, web/src/api/types.ts, web/src/shell/Nav.tsx, web/src/shell/Nav.module.css, web/src/shell/SessionProvider.tsx, web/src/shell/Shell.tsx, web/src/shell/Shell.module.css, web/src/shell/meter.ts, web/src/shell/sections.ts, web/src/shell/sessionContext.ts, web/src/styles/base.css, web/src/styles/tokens.css, web/src/ui/Button.tsx, web/src/ui/Button.module.css, web/src/ui/Panel.tsx, web/src/ui/Panel.module.css, web/src/ui/Progress.tsx, web/src/ui/Progress.module.css, web/src/ui/ScreenHeader.tsx, web/src/ui/ScreenHeader.module.css, web/src/ui/Segments.tsx, web/src/ui/Segments.module.css, web/src/screens/Settings.tsx, web/src/screens/Settings.module.css, web/src/__tests__/jobs.test.ts, web/src/__tests__/shell.test.tsx, web/src/__tests__/claude.test.tsx, scripts/check_app.js, scripts/run_checks.sh, web/src/ui/AskClaude.tsx, web/src/ui/Fields.module.css, web/src/run/currentRun.ts, web/src/run/RunPicker.tsx, web/src/run/RunPicker.module.css, web/src/run/NoRun.tsx, web/src/settings/panels.tsx, web/src/ui/ErrorBoundary.tsx, web/src/__tests__/failures.test.tsx, web/src/__tests__/fakeServer.ts
 App Front End: Master & Player:
   web/src/player/engine.ts, web/src/player/levels.ts, web/src/player/usePlayer.ts, web/src/player/Waveform.tsx, web/src/player/Waveform.module.css, web/src/player/PlayerPanel.tsx, web/src/player/PlayerPanel.module.css, web/src/master/BounceForm.tsx, web/src/master/BounceForm.module.css, web/src/master/panels.tsx, web/src/master/panels.module.css, web/src/master/words.ts, web/src/screens/Master.tsx, web/src/screens/Master.module.css, web/src/__tests__/player.test.ts, web/src/__tests__/master.test.ts, scripts/check_master.js
 App Front End: Run Screens:

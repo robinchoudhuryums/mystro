@@ -780,8 +780,9 @@ Known gaps:
   the whole pytest suite, and the front-end build as the first `masterbench ui` does it
   (`npm ci`, then the build). It prints the macOS, ffmpeg, Rubber Band and Node versions and
   which of the three encoders ffmpeg has.
-- **What CI does not cover:** the five browser checks in `scripts/` (they need a running
-  app on fixture data), Safari, hosted plugins on macOS (the runner has none, so those
+- **A fourth job, "Browser checks"** (2026-12-07), runs the new app's five browser checks
+  through `scripts/run_checks.sh` ("Browser checks in CI" below).
+- **What CI does not cover:** Safari, hosted plugins on macOS (the runner has none, so those
   tests skip there), real audio, notifications anyone sees, and the Keychain. The macOS
   runner is a clean machine with current Homebrew, not Robin's Mac.
 - **The environment is large.** The lock file pulls PyTorch with its CUDA packages (through
@@ -1171,7 +1172,8 @@ large for one session.
   Next audit.
 - FO-12 The browser checks never pressed "Separate this bounce" or "Make them", the two
   flows that looped (F46). "Make them" is pressed since batch 9; separating needs the
-  model's weights. Roadmap (G5).
+  model's weights (several hundred megabytes). Still unpressed after R3. Decision: cache
+  the weights in CI and press it, or leave it uncovered.
 - FO-13 A run file edited by hand after it was indexed is not read again until
   `masterbench reindex`. Next audit.
 - FO-14 An index file left in a data folder that now counts as synced is not removed or
@@ -1215,7 +1217,7 @@ large for one session.
 - FO-34 A disabled "quiet" button looks the same as an enabled one
   (`ui/Button.module.css`). Next audit.
 - FO-35 Other browser checks may read a value right after a heading appears, as the one
-  fixed in batch 8 did. Next audit.
+  fixed in batch 8 did. **Done with R3 (2026-12-07):** every such read waits for its value.
 - FO-36 Dragging the waveform is silent. Decision: keep it, or play while dragging.
 - FO-37 If `settings.toml` is broken by hand while the app runs, saving from the app ends
   in a 500 (`config.save_settings` reads the file without the new error). Next audit.
@@ -1291,11 +1293,25 @@ large for one session.
 - FO-59 `scripts/verify_stack.py` and `tests/test_spike.py` (the slow test) overlap with
   the doctor now. A decision after the Mac trial: remove both, or keep them as the guard
   against a dependency bump that breaks an API the tool leans on.
+- FO-60 Two browser checks cannot fail as written: `check_master.js` reports "a finding's
+  button moves the playhead" whatever the playhead did, and `check_rest.js` counts one
+  "Genre default" mark after "Make default", which is also the count before. Next audit
+  of the front end.
+- FO-61 The old app's two checks (`check_player.js`, `check_vocal.js`) are not in
+  `scripts/run_checks.sh` or CI. Won't do: the Gradio UI is frozen and goes with R10, and
+  its checks go with it.
+- FO-62 The browser checks run in Chromium only. Playwright's WebKit runs on Linux and is
+  the nearest thing to Safari a runner has. Decision, after the Mac trial has shown
+  whether Safari differs: run the five in WebKit too (about two more minutes a run).
+- FO-63 The "Browser checks" job installs the whole Python environment again (PyTorch
+  included, about 6 GB). Next audit of Core & Storage: is it worth running the checks at
+  the end of the "Python" job instead, at the price of a longer job that fails for two
+  kinds of reason?
 
 ### Ideas, not fixes
 
 Since 2026-12-04 the ones that are planned have their plans in `ROADMAP.md`: G2 is R1
-(done on 2026-12-06), G5 is R3, ST1 is R7, ST3 is R5, ST4 is R8; G4's first half is in R4.
+(done on 2026-12-06), G5 is R3 (done on 2026-12-07), ST1 is R7, ST3 is R5, ST4 is R8; G4's first half is in R4.
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test
@@ -1475,6 +1491,92 @@ the first hour on the Mac would otherwise be spent finding out. It closes G2.
 - The MCP server is not tried (FO-57).
 - The tool is still not protected against two first analyses at once when the doctor was
   not run first (FO-53).
+
+## Browser checks in CI (R3 of the roadmap, 2026-12-07)
+
+The five browser checks of the new app ran only when someone ran them, by hand, through
+the steps in each file's header. One script now runs them and CI runs the script. It
+closes G5 and FO-35.
+
+### What was done
+
+- **`scripts/run_checks.sh`** runs `app`, `master`, `screens`, `vocal_stems` and `rest`,
+  or the ones named. It generates the audio once (`masterbench fixtures FOLDER --extra`),
+  analyzes a loop once (`masterbench doctor --only analysis`), and then for each check:
+  a data folder and a state folder of its own, the references and masters the check's
+  header asks for, the app on a free port, a wait for `/api/system`, the check, the app
+  stopped. It ends with status 1 when a check fails and names the failed ones.
+  `SHOTS=folder` keeps the screenshots and, for each check, the app's log and the log of
+  its preparation.
+- **`masterbench fixtures --extra`** (`fixtures.write_extra`) writes what two of the checks
+  need beyond the usual files: a second reference (the loop driven hard, so brighter and
+  denser than the first), a second bounce at another tempo, and a folder of four stems
+  named as Logic might name them (`Lead Vox`, `Drums`, `808 Bass`, `Pads`), which add up
+  to `song.wav`. Until now those were whatever files the person running the check had.
+- **Playwright is pinned** in `web/package.json` (1.63.0, a dev dependency), and the
+  script points Node at `web/node_modules`, so the checks and CI use one browser version.
+- **The checks wait for what they read.** In about fifty places a check read a value
+  straight after a click or after a fixed sleep; each now reads through a small helper,
+  `settled(read, wanted)`, that reads until the value is the expected one or ten seconds
+  have passed, or waits on the player itself (`waitForFunction`). Fixed sleeps went from
+  17 to 9; the nine that are left wait for nothing that can be asked for (a resized
+  window, two seconds in which the page must stay quiet, the gap between "Loop from here"
+  and "Loop to here").
+- **Switching while playing is compared with the clock.** The checks allowed the playhead
+  0.1 s between the reading before a key press and the one after; on a busy machine the
+  two readings are further apart than that. They now allow the time that passed between
+  the readings (the page's own clock) plus 0.1 s.
+- **A check whose wait runs out says so.** It used to end in an unhandled rejection: a
+  stack trace, no FAIL line, no picture. Each check now prints `FAIL  the check stopped:`
+  with the first line of the error and keeps the page as it stood (`NAME-stopped.png`).
+- **A fourth CI job, "Browser checks"** (Ubuntu 24.04): the Python job's system packages,
+  `uv sync --locked`, Node 22, `npm ci` and the build, `npx playwright install --with-deps
+  chromium`, then `SHOTS=check-shots scripts/run_checks.sh`. When it fails, `check-shots`
+  is kept as the artifact `browser-check-shots`.
+
+### Decisions
+
+- **One app for each check, not one for all five.** The checks expect what their headers
+  say: a new listening session, a library with one reference, a track mastered twice. A
+  shared app would make each check depend on what the one before left. It costs about
+  five seconds a check.
+- **The script analyzes a loop before the first check.** On a machine that never analyzed
+  anything, the first analysis compiles librosa's routines (17 s here with an empty cache,
+  6 s after). It is what a new install is told to do first, and it keeps that wait out of
+  the checks' own time limits.
+- **The app is started with `uv run` directly,** not through the script's own helper
+  function: a function started with `&` gives the process number of a subshell, and
+  stopping that left all five apps running in the first version.
+- **The broken-selector test was done here, not in the job.** A name changed in
+  `check_app.js` and one in `check_rest.js`, then a heading in `check_rest.js`: each time
+  the script printed FAIL, named the check and ended with status 1. Pushing a broken
+  check to see the job turn red would have proved the same with a red run on the pull
+  request.
+- **Separating stays unpressed** (FO-12): the model's weights are several hundred
+  megabytes. Open as a decision.
+- **Chromium only.** Playwright also ships WebKit, which is the nearest thing to Safari a
+  Linux runner has (FO-62).
+
+### Measurements (4 Linux cores)
+
+- All five through the script: 127 s, 133 s and 135 s (app 18, master 22, screens 32,
+  vocal and stems 28, rest 25); 117 lines of PASS each time (app 20, master 29, screens
+  22, vocal and stems 27, rest 19).
+- With every core kept busy twice over (eight busy loops on four cores), three runs: 271
+  to 277 s, 117 lines of PASS each time. Before the reads were hardened this was not
+  tried, so there is no figure for how often the old checks failed under load.
+- The Python suite: 546 tests where there were 545 (the extra files are what they say
+  and the stems add up to the song; the command's own test grew). 5 min 24 s.
+
+### Known gaps
+
+- The checks run in Chromium on Linux. Safari is still unchecked (Mac items 6q, 6w and 7;
+  FO-62).
+- Separating a bounce in the browser is not covered (FO-12).
+- Two checks cannot fail as written (FO-60), and the old app's two checks are not in the
+  script (FO-61).
+- The job installs the whole Python environment, PyTorch included, a third time in each
+  run (FO-63).
 
 ## Still to verify on the Mac
 

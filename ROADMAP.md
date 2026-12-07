@@ -11,14 +11,14 @@ sessions of the kind that made the scan's batches: one session is one pull reque
 ## Order
 
 The Mac trial (`NOTES.md`, "Still to verify on the Mac") is the next step whatever else
-is done: nothing has run there or on a real song yet. R3 can be done before it and makes
-it easier; R1 and R2 are done. Several later items wait for it.
+is done: nothing has run there or on a real song yet. R1, R2 and R3 are done. Several
+later items wait for it.
 
 | Order | Item | Size | Waits for |
 |---|---|---|---|
 | done | R2 Faster tests (2026-12-04) | 1 | |
 | done | R1 An install check that tests the real pieces (2026-12-06) | 1 | |
-| 3 | R3 Browser checks in CI | 1 | nothing |
+| done | R3 Browser checks in CI (2026-12-07) | 1 | |
 | | *The Mac trial* | | Robin |
 | 4 | R10 Remove the old Gradio app | 1 | the new app used on the Mac |
 | 5 | R6 "Did my fix land?" | 1 | nothing |
@@ -149,6 +149,20 @@ a finding, not a reason to go back.
 **Related.** FO-23 (a test that catches its bug three runs in four).
 
 ## R3 Browser checks in CI
+
+**Done on 2026-12-07.** `scripts/run_checks.sh` runs the five checks (117 lines of PASS),
+each against an app of its own, in about two minutes here, and CI runs it as a fourth job
+on every pull request. What was done, the decisions and the measurements are in `NOTES.md`
+("Browser checks in CI"). Four things went differently from the plan below. Step 5 found
+more than values read after a heading: the checks read straight after a click, or slept
+a fixed time and then read, in about fifty places, and each of those reads now waits for
+the value it expects. A check whose
+wait runs out used to end in a stack trace and no picture; it now prints a FAIL line and
+keeps the page as it stood. The script analyzes a loop once before the first check, as a
+new install is told to, so that no check is the one that waits for librosa's routines to
+compile. And of the plan's two tests, the broken selector was tried here, twice, not in
+the job; "three pull requests in a row" is counted in runs of the job, which `NOTES.md`
+lists. Separating stays unpressed (FO-12, a decision). The plan is kept as it was written.
 
 **Why.** The five `scripts/check_*.js` files hold 114 checks of the real app in a real
 browser. They run only when someone runs them, so a front-end regression can reach `main`

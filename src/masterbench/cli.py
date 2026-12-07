@@ -200,10 +200,21 @@ def doctor_command(
 @app.command(name="fixtures")
 def make_fixtures(
     out_dir: Annotated[Path, typer.Argument(help="Folder to write the generated audio into.")],
+    extra: Annotated[
+        bool,
+        typer.Option(
+            "--extra",
+            help="Also write, into extra/, a second bounce, a second reference and a song's "
+            "stems: what the browser checks use.",
+        ),
+    ] = False,
 ) -> None:
     """Generate the synthetic test audio (pink noise, sweep, 808 loop, vocal, clipped mix)."""
     for name, path in fixtures.write_all(out_dir).items():
         typer.echo(f"{name}: {path}")
+    if extra:
+        for name, path in fixtures.write_extra(out_dir / "extra").items():
+            typer.echo(f"extra {name}: {path}")
 
 
 @app.command()

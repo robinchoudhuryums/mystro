@@ -450,7 +450,21 @@ cd web && npm run lint && npm test && npm run build
 ```
 
 `scripts/check_app.js`, `check_master.js`, `check_screens.js`, `check_vocal_stems.js` and
-`check_rest.js` drive the new app in a headless browser; their headers say how to run them.
+`check_rest.js` drive the new app in a headless browser. One script runs them all, each
+against an app of its own with a new data folder and generated audio, so nothing of yours is
+touched:
+
+```bash
+scripts/run_checks.sh
+```
+
+It takes about two minutes. `scripts/run_checks.sh master rest` runs only those two, and
+`SHOTS=folder scripts/run_checks.sh` keeps the screenshots and the app's logs. It needs the
+browser once:
+
+```bash
+cd web && npm ci && npx playwright install chromium
+```
 
 The suite runs side by side, one worker for each core, and takes about six minutes on four
 cores. `uv run pytest -n 0` runs it in one process, which is the way to debug a test and takes
@@ -461,10 +475,11 @@ generated audio and downloads one separation model (about 65 MB) the first time.
 an install, use `masterbench doctor` (see Setup).
 
 GitHub runs the same Python and front-end checks on every pull request and on each push to
-`main` (`.github/workflows/ci.yml`), on Linux. A third job installs the project on a macOS
-runner the way the setup above does and runs the Python suite there. CI does not run the
-browser checks, and a hosted macOS runner is not your Mac: no Safari, no plugins of yours,
-no real audio, nobody listening.
+`main` (`.github/workflows/ci.yml`), on Linux, and the browser checks in a job of their own;
+when one fails, the run keeps the screenshots and the app's logs to download. Another job
+installs the project on a macOS runner the way the setup above does and runs the Python
+suite there. The browser checks run in Chromium only, and a hosted macOS runner is not your
+Mac: no Safari, no plugins of yours, no real audio, nobody listening.
 
 ## Layout
 
@@ -509,6 +524,7 @@ scripts/check_master.js   browser check of the new app's Master screen and playe
 scripts/check_screens.js  browser check of the new app's Compare and Analyze screens
 scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens, and of making release versions
 scripts/check_rest.js     browser check of Library, Batch, Release, Progress and Settings
+scripts/run_checks.sh     runs the new app's five browser checks, each against an app of its own
 quick_action/             Finder Quick Action script and install steps
 .github/workflows/ci.yml  the checks GitHub runs on pull requests and on main
 .claude/commands/         cycle workflow slash commands (from claude-workflow-tools)

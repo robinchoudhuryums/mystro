@@ -10,6 +10,7 @@ from conftest import Shared, cents, peak_hz
 from masterbench import config, fixtures
 from masterbench.config import Paths
 from masterbench.fixtures import SR
+from masterbench.stems import separate
 
 
 def rms_db(x: np.ndarray) -> float:
@@ -87,6 +88,28 @@ def test_vocal_off_notes_are_planted() -> None:
         nominal = fixtures.midi_to_hz(note.midi)
         measured = peak_hz(segment, SR, nominal * 0.96, nominal * 1.04)
         assert cents(measured, nominal) == pytest.approx(note.cents, abs=1.0)
+
+
+def test_the_extra_files_are_a_second_bounce_and_reference_and_stems_that_add_up(
+    tmp_path: Path,
+) -> None:
+    extra = fixtures.write_extra(tmp_path / "extra")
+    bounce, _ = sf.read(extra["bounce"])
+    reference, _ = sf.read(extra["reference"])
+    loop, _ = fixtures.drum_808_loop()
+    rms = lambda audio: float(np.sqrt(np.mean(audio**2)))  # noqa: E731
+    assert len(bounce) == len(reference) > 3 * SR, "long enough to be measured"
+    assert len(bounce) != len(loop), "another tempo than the loop's"
+    assert rms(reference) > 2 * rms(bounce), "the reference is the louder of the two"
+
+    files = sorted(extra["stems"].iterdir())
+    roles = {separate.guess_role(file.name) for file in files}
+    assert roles == {"vocals", "drums", "bass", "other"}, "each name gives its role away"
+    stems, mix = fixtures.song_stems()
+    total = np.sum([sf.read(file)[0] for file in files], axis=0)
+    assert total.shape == mix.shape and len(stems) == len(files)
+    # 24-bit files: each stem is within half a step of what was written.
+    assert float(np.max(np.abs(total - mix))) < len(files) * 2.0**-23
 
 
 def test_write_all(fx: dict[str, Path], truth: dict) -> None:
