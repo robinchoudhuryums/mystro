@@ -10,6 +10,7 @@
 //   node scripts/check_screens.js http://127.0.0.1:7860 [screenshot-folder]
 //
 // Nothing is sent to Claude: the notes step stops at the preview.
+// `scripts/run_checks.sh screens` does these steps on generated audio, and CI runs it.
 // Requires Node with Playwright and its Chromium.
 
 const { chromium } = require("playwright");
@@ -25,9 +26,18 @@ const check = (ok, message) => {
   if (!ok) process.exitCode = 1;
 };
 
+// A wait that ran out ends the check there: one line that says so, and the page as it stood.
+let page;
+const stopped = async (error) => {
+  console.log(`FAIL  the check stopped: ${String(error?.message ?? error).split("\n")[0]}`);
+  console.error(error);
+  if (page && shots) await page.screenshot({ path: `${shots}/screens-stopped.png`, fullPage: true }).catch(() => undefined);
+  process.exit(1);
+};
+
 (async () => {
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
+  page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
   const errors = [];
   const elsewhere = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -37,6 +47,17 @@ const check = (ok, message) => {
     if (!url.startsWith(base) && !url.startsWith("data:")) elsewhere.push(url);
   });
   const shot = async (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  // Reads until the value is as wanted or the time is up, and gives back the last reading:
+  // the page answers a click a moment later, and on a slow machine a longer moment.
+  const settled = async (read, wanted, ms = 10000) => {
+    const end = Date.now() + ms;
+    let value = await read();
+    while (!wanted(value) && Date.now() < end) {
+      await page.waitForTimeout(50);
+      value = await read();
+    }
+    return value;
+  };
   const ready = () =>
     page.waitForFunction(() => window.masterbenchPlayer?.getState().status === "ready", null, { timeout: 90000 });
   const state = () =>
@@ -48,6 +69,7 @@ const check = (ok, message) => {
         active: s.active,
         loop: s.loop,
         position: p.position(),
+        at: performance.now() / 1000,
         matched: s.sources.map((source, i) => source.lufs + 20 * Math.log10(p.gain(i))),
       };
     });
@@ -59,14 +81,15 @@ const check = (ok, message) => {
   const versions = page.getByRole("group", { name: "Version" });
   const first = await state();
   check(first.ids.slice(0, 3).join() === "mix,master,reference", `the newest run opens with ${first.ids.join(", ")}`);
-  check(/LUFS, (played|as it is)/.test(await versions.innerText()), "each version says what it is played at");
+  const listed = (words) => settled(() => versions.innerText(), (text) => words.test(text));
+  check(/LUFS, (played|as it is)/.test(await listed(/LUFS, (played|as it is)/)), "each version says what it is played at");
 
   const other = page.getByRole("group", { name: "Other masters of this track" }).getByRole("checkbox");
   check((await other.count()) >= 1, "another master of the track is offered");
   await other.first().check();
   await page.waitForFunction(() => window.masterbenchPlayer?.getState().sources.some((s) => s.id.startsWith("master_")), null, { timeout: 90000 });
   await ready();
-  check(/Master at /.test(await versions.innerText()), "the other master joins the list");
+  check(/Master at /.test(await listed(/Master at /)), "the other master joins the list");
 
   // On a second run of this check the previews already exist and the buttons say "again".
   await page.getByRole("button", { name: /As the streaming services encode it|Encode again/ }).click();
@@ -76,7 +99,17 @@ const check = (ok, message) => {
   await page.getByRole("button", { name: /On a phone, earbuds, a car|Simulate again/ }).click();
   await page.getByRole("status").waitFor({ state: "detached", timeout: 120000 }).catch(() => undefined);
   await page.getByRole("region", { name: "On other speakers" }).waitFor({ timeout: 120000 });
-  await ready();
+  // The panel is drawn before the player has taken the new versions in and decoded them.
+  await page
+    .waitForFunction(
+      () => {
+        const s = window.masterbenchPlayer?.getState();
+        return s?.status === "ready" && s.sources.filter((source) => source.id.startsWith("speaker_")).length >= 3;
+      },
+      null,
+      { timeout: 90000 },
+    )
+    .catch(() => undefined);
   const full = await state();
   const groups = (prefix) => full.ids.filter((id) => id.startsWith(prefix)).length;
   check(groups("codec_") >= 1 && groups("speaker_") >= 3, `encoded and simulated versions are in the player: ${full.ids.length} versions`);
@@ -84,18 +117,20 @@ const check = (ok, message) => {
   check(spread < 0.05, `all ${full.ids.length} versions are matched (spread ${spread.toFixed(3)} LU)`);
 
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.waitForTimeout(1000);
+  await page.waitForFunction(() => window.masterbenchPlayer.position() > 0.5, null, { timeout: 30000 });
   const before = await state();
   await page.keyboard.press("5");
-  const after = await state();
-  check(after.active === 4 && after.position - before.position < 0.1 && after.position >= before.position, "key 5 switches without moving the playhead");
+  const after = await settled(state, (now) => now.active === 4, 2000);
+  // The playhead moves on by the time that passed between the two readings, and no more.
+  const jump = after.position - before.position;
+  check(after.active === 4 && jump >= 0 && jump < after.at - before.at + 0.1, "key 5 switches without moving the playhead");
   await page.getByRole("button", { name: "Loop from here" }).click();
   await page.waitForTimeout(600);
   await page.getByRole("button", { name: "Loop to here" }).click();
-  const looped = await state();
+  const looped = await settled(state, (now) => now.loop !== null);
   check(looped.loop !== null && looped.loop[1] > looped.loop[0], `a free loop is set: ${looped.loop?.map((t) => t.toFixed(2)).join(" to ")}`);
   await page.getByRole("button", { name: "Clear loop" }).click();
-  check((await state()).loop === null, "the loop clears");
+  check((await settled(state, (now) => now.loop === null)).loop === null, "the loop clears");
   await page.keyboard.press("Space");
   await shot("compare");
 
@@ -112,7 +147,8 @@ const check = (ok, message) => {
   const bands = await page.getByRole("table", { name: /Each band against/ }).innerText();
   check(/sub/i.test(bands) && /air/i.test(bands) && /mix/i.test(bands), "the seven bands are tabled for mix and master");
   const song = page.getByRole("region", { name: "Song" });
-  check(/F minor/.test(await song.innerText()) && /140 BPM/.test(await song.innerText()), "key and tempo are shown");
+  const heard = await settled(() => song.innerText(), (text) => /F minor/.test(text) && /140 BPM/.test(text));
+  check(/F minor/.test(heard) && /140 BPM/.test(heard), "key and tempo are shown");
   const bass = await page.getByRole("region", { name: "Bass tuning" }).innerText();
   check(/\+35/.test(bass) && /sharp/.test(bass), "the sharp bass note is called out");
 
@@ -148,4 +184,4 @@ const check = (ok, message) => {
   check(elsewhere.length === 0, `no requests to other hosts${elsewhere.length ? `: ${elsewhere.join(", ")}` : ""}`);
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await browser.close();
-})();
+})().catch(stopped);

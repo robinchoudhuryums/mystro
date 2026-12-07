@@ -4,6 +4,7 @@ A personal, local-first mastering, mix-analysis and learning workbench. Read `HA
 (the plan and its decisions) and `NOTES.md` (findings, measurements, and what is still
 unverified on the Mac) before changing anything. `SYSTEMS_MAP.md` is the architecture at a
 glance; its summary is what the audit, plan and implement commands ask to have pasted in.
+`ROADMAP.md` is what is planned next, with a plan for each item (R1 to R10).
 
 ## Standing rules
 
@@ -27,14 +28,33 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright
 cd web && npm run lint && npm test && npm run build
 ```
 
-The Python suite takes about twenty minutes; `uv run pytest -m "not slow"` skips the test
-that drives the third-party libraries. `scripts/check_*.js` drive the apps in a headless
-browser; each file's header says how to run it.
+The Python suite runs side by side, one worker for each core (`pytest-xdist`, set in
+`pyproject.toml`), and takes about six minutes on four cores. `uv run pytest -n 0` is one
+process again (about twenty-three minutes), and `-m "not slow"` skips the test that drives
+the third-party libraries.
+
+```bash
+scripts/run_checks.sh
+```
+
+That runs the new app's five browser checks (`scripts/check_*.js`), each against an app of
+its own on generated audio, in about two minutes; `scripts/run_checks.sh master rest` runs
+only those, and `SHOTS=folder` keeps the screenshots and the app's logs. It needs the front
+end's packages and Playwright's Chromium (`cd web && npm ci && npx playwright install
+chromium`). The old app's two checks are run by hand, as their headers say.
+
+```bash
+uv run masterbench doctor
+```
+
+That tries each piece of an install on generated audio and prints a row for each
+(`src/masterbench/doctor.py`); the app's "Check this install" runs the same list.
 
 `main` is the branch that holds finished work; changes reach it by pull request.
-`.github/workflows/ci.yml` runs the three command groups above on every pull request and on
-each push to `main`, on Linux, and the Python suite again on a macOS runner. The browser
-checks are not part of it.
+`.github/workflows/ci.yml` runs the three command groups above and the browser checks on
+every pull request and on each push to `main`, on Linux, and the Python suite again on a
+macOS runner. Both Python jobs run `masterbench doctor` before the tests. When the browser
+checks fail, the run keeps their screenshots and the app's logs as `browser-check-shots`.
 
 ## Common gotchas
 
@@ -42,7 +62,13 @@ checks are not part of it.
   main thread of the same process can no longer load one. Both apps host plugins on
   background threads, so a test must never reach a real plugin through a request or a job:
   patch `chain.scan_plugins` (as `tests/test_api_rest.py` does), or the plugin tests that
-  run later on the main thread fail.
+  run later on the main thread fail. The install check scans for plugins too, so a test of
+  `POST /api/system/check` puts stand-ins in `doctor.CHECKS` (`tests/test_api.py`).
+- **An install check is a function in `doctor.CHECKS` that returns a `Finding`.** One that
+  raises becomes a failing row and the rest still run. A warning or a fail carries a line
+  of what to do. A check sends nothing, downloads nothing, shows nothing, and never hosts a
+  plugin in its own process: `doctor._host` asks a child process, and a test stands that
+  in. The checks look for tools with `shutil.which`, which a test patches to hide one.
 - **Deliberate errors in the API.** Each class in `errors.ENGINE_ERRORS` is registered with
   the API one by one. A handler for `Exception` is the 500 handler and re-raises, so a
   catch-all turns every deliberate message into "Internal Server Error".
@@ -133,6 +159,31 @@ checks are not part of it.
 - **`library.remove` also removes the stems separated from that reference**
   (`library.stems_cache`, `separate.remove_sets`), which makes `references` import
   `stems.separate`. Keep `separate` free of imports from `references`.
+- **Tests run side by side, a file to a worker** (`--dist loadfile`). A test can lean on a
+  fixture of its own file, never on what a test in another file left behind. Each worker
+  keeps the numeric libraries to one thread, and the longest files are handed out first
+  (`THREAD_LIMITS` and `LONGEST_FILES` in `tests/conftest.py`). With `-n 0` neither applies.
+- **Processes that compile librosa's routines at the same moment crash.** numba keeps the
+  compiled code beside librosa, and filling that folder from two processes at once ends in
+  a segmentation fault. It shows only where the folder is empty: a new install, CI. Each
+  test worker has a folder of its own (`NUMBA_CACHE_DIR`, set in `tests/conftest.py`). The
+  tool itself is not protected (FO-53), but `masterbench doctor` analyzes a loop first, and
+  the README says to run it before anything else on a new install.
+- **What a file's tests all start from is made once** (`shared` in `tests/conftest.py`).
+  The module-scoped fixture that fills `shared.paths` ends with `shared.keep()`; a test
+  that takes it, directly or through another fixture, gets that folder as its data folder,
+  put back as it was kept, so it can change what it likes. A file has one such fixture. A
+  test in the same file that takes only `paths` still gets an empty folder of its own.
+  Anything module-scoped runs before a test's `isolated_state`: `shared` sets the state
+  folder and home itself, and a module-scoped fixture that calls the engine without it
+  meets the real ones (`mixed` in `tests/test_vocal_mix.py` still does, FO-49).
+- **A browser check waits for what it reads.** The page answers a click a moment later,
+  and on CI's runner a longer moment: a value is read through `settled(read, wanted)`, or
+  after a `waitFor` on the thing itself, never straight after a heading appears or after a
+  fixed sleep. A wait that runs out ends the check with a FAIL line and a screenshot
+  (`NAME-stopped.png`). The files a check needs come from `masterbench fixtures --extra`
+  (`fixtures.write_extra`), and a new check gets its name and its lines in
+  `scripts/run_checks.sh`.
 - **A pragma that takes a lock when a connection opens is not covered by the busy
   timeout.** `db._use_wal` retries the switch to write-ahead mode for that reason; the
   macOS runner found the failure, Linux never did.
@@ -154,6 +205,11 @@ the scan's batches that day: INV-07, 13 and 15 gained tests that fail when the r
 broken, and INV-08 and INV-15 were reworded. On 2026-12-03 six follow-on items were settled
 (`NOTES.md`, "Settled after the batches"); INV-18 and INV-23 were reworded and INV-26
 gained the command line's test. F44, F35 and FO-41 followed that day; INV-02 was reworded.
+R2 of `ROADMAP.md` (faster tests) followed on 2026-12-04; INV-06 was reworded and gained a
+test. R1 (the install check, `masterbench doctor`) followed on 2026-12-06: `doctor.py` and
+its tests joined Interfaces, S3 was reworded, and no invariant changed. R3 (the browser
+checks in CI) followed on 2026-12-07: `scripts/run_checks.sh` joined Shell & Kit, the
+checks that INV-24 and INV-25 name now run on every pull request, and no invariant changed.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -187,11 +243,11 @@ Vocal Mix Assistant:
 Learning Loop:
   src/masterbench/notes/__init__.py, src/masterbench/notes/mix_notes.py, src/masterbench/notes/trends.py, src/masterbench/notes/prompt.md, src/masterbench/notes/trends_prompt.md, src/masterbench/progress.py, src/masterbench/monitoring.py, src/masterbench/blind.py, tests/test_notes.py, tests/test_habits.py, tests/test_progress.py, tests/test_monitoring.py
 Interfaces:
-  src/masterbench/cli.py, src/masterbench/mcp_server.py, src/masterbench/watch.py, src/masterbench/summary.py, src/masterbench/views.py, quick_action/README.md, quick_action/master-with-masterbench.sh, tests/test_cli.py, tests/test_mcp.py, tests/test_watch.py
+  src/masterbench/cli.py, src/masterbench/doctor.py, src/masterbench/mcp_server.py, src/masterbench/watch.py, src/masterbench/summary.py, src/masterbench/views.py, quick_action/README.md, quick_action/master-with-masterbench.sh, tests/test_cli.py, tests/test_doctor.py, tests/test_mcp.py, tests/test_watch.py
 App API:
   src/masterbench/api/__init__.py, src/masterbench/api/app.py, src/masterbench/api/context.py, src/masterbench/api/frontend.py, src/masterbench/api/jobs.py, src/masterbench/api/routes/__init__.py, src/masterbench/api/routes/files.py, src/masterbench/api/routes/jobs.py, src/masterbench/api/routes/runs.py, src/masterbench/api/routes/session.py, src/masterbench/api/routes/system.py, tests/test_api.py, tests/test_api_runs.py, src/masterbench/api/pages.py, src/masterbench/api/uploads.py, src/masterbench/api/routes/analysis.py, src/masterbench/api/routes/compare.py, src/masterbench/api/routes/library.py, src/masterbench/api/routes/progress.py, src/masterbench/api/routes/release.py, src/masterbench/api/routes/settings.py, src/masterbench/api/routes/stems.py, src/masterbench/api/routes/vocal.py, tests/test_api_screens.py, tests/test_api_stems_vocal.py, tests/test_api_rest.py
 App Front End: Shell & Kit:
-  web/package.json, web/package-lock.json, web/vite.config.ts, web/tsconfig.json, web/tsconfig.app.json, web/tsconfig.node.json, web/.oxlintrc.json, web/.gitignore, web/index.html, web/public/favicon.svg, web/src/main.tsx, web/src/App.tsx, web/src/theme.ts, web/src/api/client.ts, web/src/api/jobs.ts, web/src/api/types.ts, web/src/shell/Nav.tsx, web/src/shell/Nav.module.css, web/src/shell/SessionProvider.tsx, web/src/shell/Shell.tsx, web/src/shell/Shell.module.css, web/src/shell/meter.ts, web/src/shell/sections.ts, web/src/shell/sessionContext.ts, web/src/styles/base.css, web/src/styles/tokens.css, web/src/ui/Button.tsx, web/src/ui/Button.module.css, web/src/ui/Panel.tsx, web/src/ui/Panel.module.css, web/src/ui/Progress.tsx, web/src/ui/Progress.module.css, web/src/ui/ScreenHeader.tsx, web/src/ui/ScreenHeader.module.css, web/src/ui/Segments.tsx, web/src/ui/Segments.module.css, web/src/screens/Settings.tsx, web/src/screens/Settings.module.css, web/src/__tests__/jobs.test.ts, web/src/__tests__/shell.test.tsx, web/src/__tests__/claude.test.tsx, scripts/check_app.js, web/src/ui/AskClaude.tsx, web/src/ui/Fields.module.css, web/src/run/currentRun.ts, web/src/run/RunPicker.tsx, web/src/run/RunPicker.module.css, web/src/run/NoRun.tsx, web/src/settings/panels.tsx, web/src/ui/ErrorBoundary.tsx, web/src/__tests__/failures.test.tsx, web/src/__tests__/fakeServer.ts
+  web/package.json, web/package-lock.json, web/vite.config.ts, web/tsconfig.json, web/tsconfig.app.json, web/tsconfig.node.json, web/.oxlintrc.json, web/.gitignore, web/index.html, web/public/favicon.svg, web/src/main.tsx, web/src/App.tsx, web/src/theme.ts, web/src/api/client.ts, web/src/api/jobs.ts, web/src/api/types.ts, web/src/shell/Nav.tsx, web/src/shell/Nav.module.css, web/src/shell/SessionProvider.tsx, web/src/shell/Shell.tsx, web/src/shell/Shell.module.css, web/src/shell/meter.ts, web/src/shell/sections.ts, web/src/shell/sessionContext.ts, web/src/styles/base.css, web/src/styles/tokens.css, web/src/ui/Button.tsx, web/src/ui/Button.module.css, web/src/ui/Panel.tsx, web/src/ui/Panel.module.css, web/src/ui/Progress.tsx, web/src/ui/Progress.module.css, web/src/ui/ScreenHeader.tsx, web/src/ui/ScreenHeader.module.css, web/src/ui/Segments.tsx, web/src/ui/Segments.module.css, web/src/screens/Settings.tsx, web/src/screens/Settings.module.css, web/src/__tests__/jobs.test.ts, web/src/__tests__/shell.test.tsx, web/src/__tests__/claude.test.tsx, scripts/check_app.js, scripts/run_checks.sh, web/src/ui/AskClaude.tsx, web/src/ui/Fields.module.css, web/src/run/currentRun.ts, web/src/run/RunPicker.tsx, web/src/run/RunPicker.module.css, web/src/run/NoRun.tsx, web/src/settings/panels.tsx, web/src/ui/ErrorBoundary.tsx, web/src/__tests__/failures.test.tsx, web/src/__tests__/fakeServer.ts
 App Front End: Master & Player:
   web/src/player/engine.ts, web/src/player/levels.ts, web/src/player/usePlayer.ts, web/src/player/Waveform.tsx, web/src/player/Waveform.module.css, web/src/player/PlayerPanel.tsx, web/src/player/PlayerPanel.module.css, web/src/master/BounceForm.tsx, web/src/master/BounceForm.module.css, web/src/master/panels.tsx, web/src/master/panels.module.css, web/src/master/words.ts, web/src/screens/Master.tsx, web/src/screens/Master.module.css, web/src/__tests__/player.test.ts, web/src/__tests__/master.test.ts, scripts/check_master.js
 App Front End: Run Screens:
@@ -207,7 +263,7 @@ INV-02 | An input bounce is copied into its project and never modified or overwr
 INV-03 | JSON files on disk are the source of truth; deleting the database and reindexing restores the same index, a new or emptied index fills itself when opened, and every open brings it level with the run folders | Subsystem: Core & Storage | Verify: tests/test_pipeline.py::test_deleting_the_database_and_reindexing_restores_it; tests/test_notes.py::test_notes_are_indexed_and_survive_reindex; tests/test_index.py::test_a_fill_that_does_not_finish_is_done_again, ::test_a_run_that_was_saved_but_not_indexed_is_caught_up
 INV-04 | When the data root is in a synced folder (iCloud Drive, Dropbox, OneDrive, Google Drive, Documents or Desktop where iCloud Drive exists, or a link into one), the SQLite index lives in the local state folder, never in the data root | Subsystem: Core & Storage | Verify: tests/test_config.py::test_index_stays_local_when_the_data_root_is_synced, ::test_a_data_root_reached_through_a_link_or_in_documents_counts_as_synced
 INV-05 | Migrations are numbered contiguously from 1, each applied once in a transaction, also when connections open a new database together; a database newer than the code is refused | Subsystem: Core & Storage | Verify: tests/test_db.py::test_migrations_are_contiguous_from_one, ::test_failed_migration_rolls_back, ::test_connections_opening_a_new_database_together_do_not_collide, ::test_opening_waits_for_a_connection_that_is_opening_or_closing, ::test_database_newer_than_code_is_refused
-INV-06 | Tests never read or write the real machine's state folder, data-root pointer or iCloud Drive | Subsystem: Core & Storage | Verify: tests/conftest.py `isolated_state` is autouse and sets MASTERBENCH_STATE and HOME; config.icloud_drive() reads the home folder when called
+INV-06 | Tests never read or write the real machine's state folder, data-root pointer or iCloud Drive | Subsystem: Core & Storage | Verify: tests/conftest.py `isolated_state` is autouse and sets MASTERBENCH_STATE and HOME, and `shared` sets both for what is made before any test's own; tests/test_fixtures.py::test_what_fills_a_shared_folder_is_kept_from_the_real_state_and_home; config.icloud_drive() reads the home folder when called
 INV-07 | The 16-bit export is TPDF-dithered by this project's own code; Matchering's 16-bit output is not used | Subsystem: Core & Storage | Verify: tests/test_audio_io.py::test_16_bit_export_is_tpdf_dithered_and_repeatable, ::test_16_bit_dither_is_triangular_whatever_the_level
 INV-08 | Every master's true peak is at or under the ceiling, on this project's meter and on ffmpeg's, in the 16-bit file too: the project's limiter always runs last, only turns down, and links gain across channels | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_ceiling_is_never_exceeded, ::test_limiting_only_ever_turns_down; tests/test_pipeline.py::test_master_hits_the_streaming_target
 INV-09 | A loudness needing more than 6 dB of limiting is not chased, whether it is a target or, with no target, the level the match gave; the shortfall is reported | Subsystem: Mastering & Release | Verify: tests/test_limiter.py::test_finalize_refuses_to_crush_for_an_unreachable_target, ::test_finalize_without_a_target_still_refuses_to_crush; tests/test_pipeline.py::test_louder_target_is_reported_honestly, ::test_keeping_the_reference_loudness_stops_at_the_limiting_cap
@@ -252,7 +308,7 @@ S3 | Shell and Settings look right in both themes | Subsystem: App Front End: Sh
   Steps:
     - Open Settings; switch Night and Day; run "Check this install"
     - Narrow the window to phone width
-  Expected: text is readable in both themes; the check ends with a result; nothing scrolls sideways
+  Expected: text is readable in both themes; the check ends with a row for each piece and none says "Fails"; nothing scrolls sideways
 S4 | The old app still opens | Subsystem: Gradio UI
   Steps:
     - uv run masterbench ui --classic

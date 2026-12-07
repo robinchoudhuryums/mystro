@@ -7,6 +7,7 @@ the machine; the opt-in AI notes send numbers only.
 - `NOTES.md` records working versions, API differences and what is still unverified.
 - `SYSTEMS_MAP.md` is the architecture at a glance: entry points, modules, three data paths
   and what depends on what.
+- `ROADMAP.md` is what is planned next, with a plan for each item.
 
 **Status:** Phases 0 to 9 are built: mastering against a reference or a genre target curve,
 processing chains with hosted VST3/AU plugins, stems, batch/EP mode, AI mix notes, and
@@ -57,6 +58,23 @@ uv run masterbench init --icloud
 
 `--home PATH` puts it anywhere else. With a synced folder the index stays on the Mac (in
 `~/Library/Application Support/MasterBench`) and is rebuilt from the files when missing.
+
+Then see that every piece works on this Mac:
+
+```bash
+uv run masterbench doctor
+```
+
+`doctor` tries each piece on a few seconds of generated audio, the way the tool uses it:
+the analysis, ffmpeg and its three encoders, Rubber Band, the WORLD vocoder, Matchering,
+the data folder and its index, the watch folder, and one of your plugins on a main thread
+and on a background thread. Each row says what was found and, where that is bad news, what
+to do about it. It sends nothing and downloads nothing, and ends with status 1 when a check
+fails. `--only NAME` runs one check and `--json` prints the rows as data. Settings in the
+app runs the same list ("Check this install").
+
+Run it before anything else on a new install. It also compiles the routines a first
+analysis needs, which two commands started at the same moment must not do together.
 A folder counts as synced when it is in iCloud Drive, Dropbox, OneDrive or Google Drive,
 is a link into one of them, or is in Documents or Desktop on a Mac that has iCloud Drive;
 `init` says where it put the index.
@@ -432,18 +450,36 @@ cd web && npm run lint && npm test && npm run build
 ```
 
 `scripts/check_app.js`, `check_master.js`, `check_screens.js`, `check_vocal_stems.js` and
-`check_rest.js` drive the new app in a headless browser; their headers say how to run them.
+`check_rest.js` drive the new app in a headless browser. One script runs them all, each
+against an app of its own with a new data folder and generated audio, so nothing of yours is
+touched:
 
-The full suite takes about twenty minutes. `pytest -m "not slow"` skips the test that drives the
-third-party libraries.
-`verify_stack.py` exercises every library on generated audio and downloads one separation
-model (about 65 MB) the first time.
+```bash
+scripts/run_checks.sh
+```
+
+It takes about two minutes. `scripts/run_checks.sh master rest` runs only those two, and
+`SHOTS=folder scripts/run_checks.sh` keeps the screenshots and the app's logs. It needs the
+browser once:
+
+```bash
+cd web && npm ci && npx playwright install chromium
+```
+
+The suite runs side by side, one worker for each core, and takes about six minutes on four
+cores. `uv run pytest -n 0` runs it in one process, which is the way to debug a test and takes
+about twenty-three minutes. `pytest -m "not slow"` skips the test that drives the third-party
+libraries.
+`verify_stack.py` is the record of the first phase: it exercises every library on
+generated audio and downloads one separation model (about 65 MB) the first time. To check
+an install, use `masterbench doctor` (see Setup).
 
 GitHub runs the same Python and front-end checks on every pull request and on each push to
-`main` (`.github/workflows/ci.yml`), on Linux. A third job installs the project on a macOS
-runner the way the setup above does and runs the Python suite there. CI does not run the
-browser checks, and a hosted macOS runner is not your Mac: no Safari, no plugins of yours,
-no real audio, nobody listening.
+`main` (`.github/workflows/ci.yml`), on Linux, and the browser checks in a job of their own;
+when one fails, the run keeps the screenshots and the app's logs to download. Another job
+installs the project on a macOS runner the way the setup above does and runs the Python
+suite there. The browser checks run in Chromium only, and a hosted macOS runner is not your
+Mac: no Safari, no plugins of yours, no real audio, nobody listening.
 
 ## Layout
 
@@ -473,6 +509,7 @@ src/masterbench/
   vocal/            pitch tracking, pitch report, tuning (WORLD or Rubber Band), presets,
                     and the vocal mix assistant (chain, de-esser, rider, sends)
   errors.py         the errors the engine raises on purpose
+  doctor.py         the install check: each piece tried for real, one row for each
   views.py          runs and analyses as plain data, for the MCP server and the API
   api/              HTTP API, job runner, and server for the new app
   ui/               the old Gradio app, behind `masterbench ui --classic` until removed
@@ -487,6 +524,7 @@ scripts/check_master.js   browser check of the new app's Master screen and playe
 scripts/check_screens.js  browser check of the new app's Compare and Analyze screens
 scripts/check_vocal_stems.js  browser check of the new app's Vocal and Stems screens, and of making release versions
 scripts/check_rest.js     browser check of Library, Batch, Release, Progress and Settings
+scripts/run_checks.sh     runs the new app's five browser checks, each against an app of its own
 quick_action/             Finder Quick Action script and install steps
 .github/workflows/ci.yml  the checks GitHub runs on pull requests and on main
 .claude/commands/         cycle workflow slash commands (from claude-workflow-tools)

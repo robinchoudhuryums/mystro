@@ -43,6 +43,13 @@ jobs:
       - name: Types
         run: uv run pyright
 
+      # Each piece tried for real, a plugin on a background thread included; status 1 if
+      # one fails.
+      - name: Check the install
+        run: |
+          uv run masterbench init
+          uv run masterbench doctor
+
       - name: Tests
         run: uv run pytest
 
@@ -76,6 +83,13 @@ jobs:
           ffmpeg -hide_banner -encoders | grep -E 'libvorbis|libopus|aac_at' || echo "none of libvorbis, libopus, aac_at"
           rubberband --version
           node --version
+
+      # The README's first step after installing. No plugins and no stem models here, so
+      # those two rows are skipped; a missing encoder would fail the job.
+      - name: Check the install
+        run: |
+          uv run masterbench init
+          uv run masterbench doctor
 
       - name: Tests
         run: uv run pytest
@@ -111,3 +125,54 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  browser:
+    name: Browser checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # As for the Python job: the app the checks drive runs the install check, which hosts
+      # a plugin, and makes the streaming previews with ffmpeg.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libsndfile1 rubberband-cli zam-plugins dragonfly-reverb-vst3
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install the project
+        run: uv sync --locked
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Built here, so that no check waits for the app to build it at its first start.
+      - name: Build the front end
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      # The version pinned in web/package.json, with the system libraries Chromium needs.
+      - name: Install the browser
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      # Each check gets a new data folder, generated audio and an app of its own.
+      - name: Browser checks
+        run: SHOTS=check-shots scripts/run_checks.sh
+
+      - name: Keep the screenshots and the app's logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-check-shots
+          path: check-shots
+          if-no-files-found: ignore

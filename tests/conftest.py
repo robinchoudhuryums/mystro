@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import anthropic
@@ -12,10 +16,67 @@ from masterbench import config, fixtures
 from masterbench.config import Paths, Settings
 from masterbench.references import library
 
+# What the numeric libraries read, when they load, for how many threads to start.
+THREAD_LIMITS = (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "NUMBA_NUM_THREADS",
+)
+
+# The files that take longest, longest first (worker seconds on 2026-12-04, from 168 down
+# to 45). Any file not named here follows them in its usual place.
+LONGEST_FILES = (
+    "test_vocal_mix.py",
+    "test_auto_reference.py",
+    "test_cli.py",
+    "test_api_stems_vocal.py",
+    "test_ui.py",
+    "test_versions.py",
+    "test_pipeline.py",
+    "test_reference_quality.py",
+    "test_track.py",
+    "test_vocal_workflow.py",
+    "test_curves.py",
+    "test_batch.py",
+)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Side by side, each worker keeps to one thread.
+
+    A library that starts a thread for every core, in every worker, has the workers fight
+    over the cores. The workers are started after this and take the limits with them; a
+    run in one process (`-n 0`) is left as it was.
+    """
+    if config.getoption("numprocesses", None):
+        for name in THREAD_LIMITS:
+            os.environ.setdefault(name, "1")
+    # numba keeps what it compiles on disk, beside librosa by default. Workers that fill
+    # that one folder at the same moment crash (a new install has it empty, as CI does), so
+    # each worker has a folder of its own, kept from run to run. numba is not loaded yet.
+    worker = getattr(config, "workerinput", {}).get("workerid")
+    if worker:
+        os.environ["NUMBA_CACHE_DIR"] = str(config.rootpath / ".pytest_cache" / "numba" / worker)
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Side by side, the longest files are handed out first.
+
+    A file is one worker's job (`--dist loadfile`) and files go out in the order they were
+    collected, so a long one that came last would leave one worker busy and the rest idle.
+    """
+    if not hasattr(config, "workerinput"):
+        return
+    rank = {name: place for place, name in enumerate(LONGEST_FILES)}
+    items.sort(key=lambda item: rank.get(item.path.name, len(rank)))
+
 
 @pytest.fixture(scope="session")
 def fx(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    """Generated audio fixtures, written once per test session."""
+    """Generated audio fixtures, written once per test session (so once by each worker)."""
     return fixtures.write_all(tmp_path_factory.mktemp("fixtures"))
 
 
@@ -34,9 +95,58 @@ def isolated_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return state
 
 
+@dataclass(frozen=True)
+class Shared:
+    """A data folder that a file's tests all start from: made once, put back before each.
+
+    Analyzing the same song again for every test was most of what some files did. The
+    fixture that fills the folder ends with `keep()`. A test that asks for that fixture gets
+    this folder as its data folder (`data_root`), as it was kept, so it can change what it
+    likes. The folder stays where it is, and so the paths stored in it stay true.
+    """
+
+    paths: Paths
+    # For what the fixture makes outside the data folder: bounces, stems to bring in.
+    work: Path
+    kept: Path
+
+    def keep(self) -> None:
+        """Remember the folder as it is now. Once: a file has one such fixture."""
+        shutil.copytree(self.paths.root, self.kept)
+
+    def fresh(self) -> Path:
+        assert self.kept.is_dir(), "the fixture that fills a shared folder ends with keep()"
+        shutil.rmtree(self.paths.root)
+        shutil.copytree(self.kept, self.paths.root)
+        return self.paths.root
+
+
+@pytest.fixture(scope="module")
+def shared(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Shared]:
+    """Where a file keeps what its tests start from.
+
+    What fills it runs before any test's `isolated_state`, so the state folder and the home
+    folder are set here as well, for as long as the file's tests run.
+    """
+    base = tmp_path_factory.mktemp("shared")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MASTERBENCH_STATE", str(base / "state"))
+        patch.delenv("MASTERBENCH_HOME", raising=False)
+        patch.setenv("HOME", str(base / "home"))
+        paths = Paths(base / "MasterBench")
+        paths.ensure()
+        (base / "work").mkdir()
+        yield Shared(paths, base / "work", base / "kept")
+
+
 @pytest.fixture
-def data_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def data_root(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """The test's data folder: its own and empty, or the one its file's tests start from."""
     root = tmp_path / "MasterBench"
+    if "shared" in request.fixturenames:
+        root = request.getfixturevalue("shared").fresh()
     monkeypatch.setenv("MASTERBENCH_HOME", str(root))
     return root
 

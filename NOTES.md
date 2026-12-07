@@ -594,7 +594,8 @@ Known gaps:
 - **One listening session per server start**, as in the Gradio app.
 - **The theme is remembered in the browser** (`localStorage`), not in `settings.toml`.
 - **The install check** (Settings) is a small real job rather than a demo: it measures a
-  generated loop and looks for ffmpeg and Rubber Band.
+  generated loop and looks for ffmpeg and Rubber Band. (Since 2026-12-06 it runs the
+  doctor's whole list; see "The install check".)
 
 ### Known gaps
 
@@ -779,8 +780,9 @@ Known gaps:
   the whole pytest suite, and the front-end build as the first `masterbench ui` does it
   (`npm ci`, then the build). It prints the macOS, ffmpeg, Rubber Band and Node versions and
   which of the three encoders ffmpeg has.
-- **What CI does not cover:** the five browser checks in `scripts/` (they need a running
-  app on fixture data), Safari, hosted plugins on macOS (the runner has none, so those
+- **A fourth job, "Browser checks"** (2026-12-07), runs the new app's five browser checks
+  through `scripts/run_checks.sh` ("Browser checks in CI" below).
+- **What CI does not cover:** Safari, hosted plugins on macOS (the runner has none, so those
   tests skip there), real audio, notifications anyone sees, and the Keychain. The macOS
   runner is a clean machine with current Homebrew, not Robin's Mac.
 - **The environment is large.** The lock file pulls PyTorch with its CUDA packages (through
@@ -840,7 +842,7 @@ dither, the same master from the same input. The defects are in the layers aroun
 **Where it stands (2026-12-03):** all nine batches are done, 55 findings and half of one
 more (F42), and after them six follow-on items, two more findings (F44, F35) and FO-41
 were settled ("Settled after the batches"). The items that need the Mac, a decision or a
-measurement are open, below. Now: 509 Python
+measurement are open, below. Since the faster tests of 2026-12-04: 513 Python
 tests, 57 front-end tests, 114 browser checks.
 
 ### Fixed: batch 1, what leaves the machine
@@ -1128,7 +1130,8 @@ brackets: M is medium, L low.
 - F34 [L] "Closest reference" ranks by angle, not distance. What should "closest" mean?
 - F38 [M] The corrective EQ, on by default, notches the voice's own harmonics on
   synthetic input. Needs a real voice; whether it stays on by default is Robin's call.
-- F43 [M] One mix fault is reported as many habits, the real one fourth.
+- F43 [M] One mix fault is reported as many habits, the real one fourth. Planned as R8 in
+  `ROADMAP.md`.
 - F59 [L] Compare decodes every version in full: about 1.1 GB for twelve by arithmetic.
   Measure on the Mac first.
 - F13 was a doc line (`launchd/`), corrected in `HANDOFF.md`. F8 was retracted. F29 (a
@@ -1169,7 +1172,8 @@ large for one session.
   Next audit.
 - FO-12 The browser checks never pressed "Separate this bounce" or "Make them", the two
   flows that looped (F46). "Make them" is pressed since batch 9; separating needs the
-  model's weights. Roadmap (G5).
+  model's weights (several hundred megabytes). Still unpressed after R3. Decision: cache
+  the weights in CI and press it, or leave it uncovered.
 - FO-13 A run file edited by hand after it was indexed is not read again until
   `masterbench reindex`. Next audit.
 - FO-14 An index file left in a data folder that now counts as synced is not removed or
@@ -1213,7 +1217,7 @@ large for one session.
 - FO-34 A disabled "quiet" button looks the same as an enabled one
   (`ui/Button.module.css`). Next audit.
 - FO-35 Other browser checks may read a value right after a heading appears, as the one
-  fixed in batch 8 did. Next audit.
+  fixed in batch 8 did. **Done with R3 (2026-12-07):** every such read waits for its value.
 - FO-36 Dragging the waveform is silent. Decision: keep it, or play while dragging.
 - FO-37 If `settings.toml` is broken by hand while the app runs, saving from the app ends
   in a 500 (`config.save_settings` reads the file without the new error). Next audit.
@@ -1253,8 +1257,60 @@ large for one session.
   that then fails leaves them was not looked at. Next audit, as a lead.
 - FO-48 The old app's session never ends while it runs (`ui/app.py` holds one id). Not to
   be done: that UI is frozen and due for removal.
+- FO-49 `mixed` in `tests/test_vocal_mix.py` is module-scoped and runs a whole vocal mix
+  before any test's `isolated_state`, so the engine sees the real state folder and home
+  while it runs. Nothing is known to be read from or written to them. Next audit; `shared`
+  in `tests/conftest.py` is the way to close it.
+- FO-50 `tests/test_api_screens.py`, `test_speakers.py` and `test_streaming.py` master the
+  same loop again for each test, about 80 worker seconds together. Not to be done now:
+  some 20 s of a six-minute run. Take it with `shared` if those files grow.
+- FO-51 `LONGEST_FILES` in `tests/conftest.py` is kept by hand and names `test_ui.py`,
+  which R10 removes. Roadmap: R10 measures the files again and updates the list.
+- FO-52 Side by side, the tests keep the numeric libraries to one thread, and so does CI.
+  The app lets them use every core. Only `uv run pytest -n 0` covers that, and it is run
+  by hand. A decision: accept it, or have CI run a few analysis tests in one process too.
+- FO-53 The crash the tests met can happen to the tool itself. On a new install, two
+  `masterbench` processes that analyze for the first time at the same moment (the watch
+  folder and the app, or two Quick Actions) fill numba's folder together. Reproduced only
+  through the tests. Since R1 (2026-12-06) `masterbench doctor` analyzes a loop first, which
+  fills the folder, and the README says to run it before anything else. The tool itself is
+  still not protected when that is skipped. A decision: accept that, or take a lock around
+  the first analysis.
+- FO-54 `doctor.py`: the plugin row tries the first three plugins the scan lists and stops
+  at the first that hosts. It shows that hosting works here, not that one particular plugin
+  does. A decision after the Mac trial: leave it, or add `--plugin PATH`.
+- FO-55 The app's check scans for plugins on its job's thread, as "Find my plugins" does on
+  a request's. Harmless in the app, whose main thread never hosts. A test that ran the real
+  list through the route would spoil the plugin tests that follow in its process, so
+  `tests/test_api.py` stands the checks in. Won't do: it is a gotcha in `CLAUDE.md` now.
+- FO-56 The doctor does not separate a file or make a live request to Claude. Won't do:
+  the first downloads a model and the second sends, and the check does neither by rule.
+  Mac items 4 and 6a cover them.
+- FO-57 The doctor does not start the MCP server. Next audit of Interfaces: is a row that
+  lists the tools in-process worth having, given `tests/test_mcp.py`?
+- FO-58 The doctor's fix lines are Homebrew's on any system. Won't do: the tool is for one
+  Mac, and Linux is only where the tests run.
+- FO-59 `scripts/verify_stack.py` and `tests/test_spike.py` (the slow test) overlap with
+  the doctor now. A decision after the Mac trial: remove both, or keep them as the guard
+  against a dependency bump that breaks an API the tool leans on.
+- FO-60 Two browser checks cannot fail as written: `check_master.js` reports "a finding's
+  button moves the playhead" whatever the playhead did, and `check_rest.js` counts one
+  "Genre default" mark after "Make default", which is also the count before. Next audit
+  of the front end.
+- FO-61 The old app's two checks (`check_player.js`, `check_vocal.js`) are not in
+  `scripts/run_checks.sh` or CI. Won't do: the Gradio UI is frozen and goes with R10, and
+  its checks go with it.
+- FO-62 The browser checks run in Chromium only. Playwright's WebKit runs on Linux and is
+  the nearest thing to Safari a runner has. Decision, after the Mac trial has shown
+  whether Safari differs: run the five in WebKit too (about two more minutes a run).
+- FO-63 The "Browser checks" job installs the whole Python environment again (PyTorch
+  included, about 6 GB). Won't do anything about it: from uv's cache that step took 28 s
+  in the job's first run, and a job of its own fails for one kind of reason.
 
 ### Ideas, not fixes
+
+Since 2026-12-04 the ones that are planned have their plans in `ROADMAP.md`: G2 is R1
+(done on 2026-12-06), G5 is R3 (done on 2026-12-07), ST1 is R7, ST3 is R5, ST4 is R8; G4's first half is in R4.
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test
@@ -1266,31 +1322,302 @@ and the vocal level since batch 9, a second pitch tracker is still an idea); hea
 jobs in a worker process (ST3); habits by root cause (ST4); run records with paths
 relative to the data folder (ST5).
 
+## Faster tests (R2 of the roadmap, 2026-12-04)
+
+The Python suite took 22 min 43 s and used one core of four. It now takes about six
+minutes. No test was skipped, removed or marked slow, and four were added.
+
+### What was done
+
+- **Side by side.** `pytest-xdist` is a dev dependency and `addopts` in `pyproject.toml`
+  turns it on: one worker for each core, a whole file to a worker (`--dist loadfile`), so a
+  file's own fixtures are made once as before. `uv run pytest -n 0` is one process again.
+- **One thread for each worker.** The numeric libraries start a thread for every core. In
+  four workers that is sixteen threads on four cores. `pytest_configure` in
+  `tests/conftest.py` sets the usual limits (`OMP_NUM_THREADS` and its like) before the
+  workers start; they inherit them. A run in one process is left as it was.
+- **Longest files first.** xdist hands files out by how many tests they hold, which says
+  little here: the file with the most tests takes 24 s and the longest takes 168 s.
+  `--no-loadscope-reorder` turns that off, and `LONGEST_FILES` in `tests/conftest.py` puts
+  the twelve longest files first, so that no worker is left alone with a long one.
+- **A numba cache for each worker.** numba keeps what it compiles for librosa on disk,
+  beside librosa. Workers that fill that folder at the same moment crash with a
+  segmentation fault. Here the folder was already full, so nothing showed; CI starts with
+  it empty and the first run there lost two workers within seconds. With an empty folder
+  it crashed here three times out of three. Each worker now has a folder of its own under
+  `.pytest_cache/numba/`, kept from run to run: four clean runs out of four from empty.
+- **What a file's tests start from is made once.** Seven files analyzed or mastered the
+  same material again for every test: `test_versions`, `test_notes`, `test_progress`,
+  `test_mcp`, `test_habits`, `test_track` and `test_curves`. That was 28% of all worker
+  time. Each now fills a data folder once (`shared` in `tests/conftest.py`), and every
+  test that takes it gets the folder put back as it was made. The test bodies did not
+  change.
+
+### Decisions
+
+- **The shared folder is put back in place, not copied to each test.** The roadmap's plan
+  was to share results "as long as no test changes it". Nearly every test in those files
+  changes the folder (notes, spend records, blind tests, hand corrections), so that rule
+  would have shared almost nothing. A copy for each test would have carried stale paths,
+  since run and reference files hold absolute ones (FO-6). So the folder stays where it
+  was made and is restored from a kept copy before each test: about 50 ms against the 4 to
+  11 s the setup took.
+- **A test that does not take the shared data keeps an empty folder of its own.** Every
+  one of the seven files has such tests, so `data_root` looks at what the test asks for.
+- **`shared` sets the state folder and home itself.** pytest makes module-scoped fixtures
+  before function-scoped ones, the autouse `isolated_state` included, so what fills a
+  shared folder would otherwise meet the real machine's. A test holds that (INV-06).
+- **The list of longest files is kept by hand.** A stale list costs seconds, never a
+  wrong result. Measure again when the files change much (R10 removes `test_ui.py`).
+
+### Measurements (4 Linux cores, each a full run of the suite)
+
+| Run | Tests | Time | Worker seconds |
+|---|---|---|---|
+| One process, before | 509 | 22 min 43 s | |
+| Four workers, nothing else changed | 509 | 10 min 18 s | |
+| and one thread for each worker | 509 | 8 min 30 s | 1796, of them 506 in setup |
+| and longest files first | 509 | 7 min 44 s | 1751 |
+| and shared setup in seven files | 513 | 6 min 9 s, 5 min 54 s, 6 min 18 s | 1416, of them 216 in setup |
+| The files named in a shuffled order | 513 | 6 min 54 s | |
+| One process, after (`-n 0`) | 513 | 23 min 11 s | |
+
+- The first row was measured in the morning and the rest later in the day, after the
+  session's machine had been replaced. The two machines were not compared, so the last row
+  says only that one process still works and takes about as long as it did.
+- Four workers do not make it four times as fast. Beside three others, on one thread
+  each, a test takes about 1.3 times as long as alone: the cores are not as separate as
+  they look. Collecting the tests costs each worker about ten seconds as well.
+- `tests/test_chain.py` hosts real plugins and needs its process's main thread. Beside
+  the API tests, which host on background threads, it passed ten times in a row.
+- CI, whole jobs: the Linux job went from 18 min 40 s to 8 min 20 s, and the macOS job
+  from 24 min 57 s to 13 min 20 s. The tests alone took 6 min 45 s on Linux (four workers;
+  16 min 54 s before) and 9 min 35 s on macOS (three workers, 510 passed and 3 skipped,
+  as before: no plugins are installed there).
+- Each of three deliberate breaks of the shared folder failed a test: a folder that is
+  not put back, a test that gets an empty folder in its place, and state and home left
+  unset while the folder is filled.
+
+### Known gaps
+
+- The Mac itself has not run the suite this way. The macOS runner has, but no plugins are
+  installed there, so the chain tests that host one are skipped (item 6y).
+- Three more files master the same loop for each test and were left: `test_api_screens`,
+  `test_speakers` and `test_streaming`, about 80 worker seconds together, some 20 s of the
+  run (FO-50).
+
+## The install check (R1 of the roadmap, 2026-12-06)
+
+`masterbench doctor` answers "which piece is missing or broken on this machine?", which
+the first hour on the Mac would otherwise be spent finding out. It closes G2.
+
+### What was built
+
+- **`src/masterbench/doctor.py`.** Fifteen checks in a fixed order (`doctor.CHECKS`), each
+  a function that returns a state, one line of what was found and one line of what to do.
+  `doctor.run(paths, settings, only, progress)` returns a row for each. The states: `pass`;
+  `warning` (it works with a lesser result, or something optional is not set up); `fail`
+  (something the tool does will not work here); `skipped` (nothing to check).
+- **Each check uses the real piece the way the engine does:** analysis of the 808 loop,
+  compared with the loop's known key and tempo; ffmpeg; each codec's encoder through
+  `streaming.round_trip` on one second of audio; Rubber Band through
+  `engines.rubberband_latency`; four file formats written with libsndfile and read back
+  through `audio_io.load`; a tone tracked, moved a semitone with the WORLD vocoder and
+  tracked again; `matchering_engine.match` on the loop and the reference fixture; the data
+  folder written to; the index opened; the front end's build compared with its sources;
+  a file written into a folder watched with `watch.Handler`; where a key for Claude would
+  come from; which notification tool there is; which stem models are downloaded; a plugin
+  hosted on a main thread and on a background thread.
+- **`masterbench doctor [--only NAME]... [--json]`**, status 1 when a row fails.
+- **The app's "Check this install"** (`POST /api/system/check`) runs the same list as a
+  job, one progress stage for each check, and Settings shows the rows. Its result changed
+  shape: `{checks: [...], failed}` where it was one loop's figures and two tool names.
+- **CI** runs `masterbench init` and `masterbench doctor` in both Python jobs before the
+  tests. On Linux that hosts a real VST3 on a background thread in every run.
+
+### Decisions
+
+- **A plugin is never hosted in the process that asked.** Each attempt is a child process
+  (`python -m masterbench.doctor main|thread PATH NAME`) with a 90 s limit. A process that
+  has hosted on a background thread can no longer host on its main thread, and a plugin
+  can crash or hang its host; neither may happen to the app or to a test run.
+- **Up to three plugins are tried on a main thread;** the first that works is then tried
+  on a background thread. The first in a folder may be one that wants a licence. A plugin
+  that works on the main thread only is a fail: the app hosts on a background thread.
+- **A missing encoder is a fail, not a warning,** although the preview only skips that
+  codec and says so. The roadmap's "Done when" asked for it, and the Spotify-like preview
+  is the one that goes.
+- **A synced data folder is a pass.** It is the supported setup; the row says where the
+  index lives. A data folder that does not exist yet is a warning and nothing is made.
+- **No key for Claude is a warning,** since the two Claude features are optional. The row
+  cannot tell whether an `ant auth login` profile exists and says so.
+- **The fix lines are Homebrew's,** on any system: the tool is for one Mac.
+- **Nothing is sent, downloaded or shown.** No request to Claude, no model download, no
+  notification. So separation itself is not tried, only whether a model is there.
+- **A check that raises is a failing row** and the others still run.
+- **`streaming._round_trip` and `watch._Handler` lost their underscore,** so the check uses
+  the previews' and the watch folder's own code instead of a copy of it.
+- **`scripts/verify_stack.py` stays** as the record of Phase 0, with a pointer to the
+  command. It tries the libraries themselves, some in ways the tool does not use, and
+  `tests/test_spike.py` still guards a dependency bump with it (FO-59).
+
+### Measurements (4 Linux cores)
+
+- The whole list takes about 15 s: analysis 3 s, the two or more child processes for the
+  plugin about 5 s, Rubber Band, WORLD and Matchering under a second each.
+- 545 tests where there were 513: `tests/test_doctor.py` (32) and one in the front end
+  (58 where there were 57). Of nine deliberate breaks of `doctor.py`, eight were caught
+  by a test at once. The ninth was not: no test had the analysis hear another key than
+  the loop's. It has its test now, which fails with that break in.
+- The five browser checks pass; `scripts/check_app.js` waits for the rows and expects none
+  to fail.
+- CI, first run with the command (2026-12-06), both systems: 11 passed, 2 with a warning
+  (the app's page not built in that job; no key for Claude), 0 failed, 2 skipped.
+  - Linux: a Dragonfly VST3 hosted on a main thread and on a background thread; stem
+    models and notifications skipped. Tests: 545 passed.
+  - macOS runner: ffmpeg 9.1 (`ffmpeg-full`) encoded with `libvorbis`, `aac_at` and
+    `libopus`; Rubber Band 4.0.0, with the same measured latency as 3.3.0 on Linux (3863
+    samples at 44.1 kHz); the watch folder heard its file through `FSEventsObserver`;
+    `terminal-notifier` is on the runner; plugins and stem models skipped. Tests: 541
+    passed, 4 skipped (the three chain tests and the doctor's real-plugin test: no plugin
+    there).
+
+### Known gaps
+
+- Nothing here has run on the Mac: Audio Units in a child process, plugins that open a
+  window or ask for a licence, FSEvents, the Keychain and the notification row (item 6z).
+- The plugin row says that hosting works, not that a particular plugin does (FO-54).
+- The MCP server is not tried (FO-57).
+- The tool is still not protected against two first analyses at once when the doctor was
+  not run first (FO-53).
+
+## Browser checks in CI (R3 of the roadmap, 2026-12-07)
+
+The five browser checks of the new app ran only when someone ran them, by hand, through
+the steps in each file's header. One script now runs them and CI runs the script. It
+closes G5 and FO-35.
+
+### What was done
+
+- **`scripts/run_checks.sh`** runs `app`, `master`, `screens`, `vocal_stems` and `rest`,
+  or the ones named. It generates the audio once (`masterbench fixtures FOLDER --extra`),
+  analyzes a loop once (`masterbench doctor --only analysis`), and then for each check:
+  a data folder and a state folder of its own, the references and masters the check's
+  header asks for, the app on a free port, a wait for `/api/system`, the check, the app
+  stopped. It ends with status 1 when a check fails and names the failed ones.
+  `SHOTS=folder` keeps the screenshots and, for each check, the app's log and the log of
+  its preparation.
+- **`masterbench fixtures --extra`** (`fixtures.write_extra`) writes what two of the checks
+  need beyond the usual files: a second reference (the loop driven hard, so brighter and
+  denser than the first), a second bounce at another tempo, and a folder of four stems
+  named as Logic might name them (`Lead Vox`, `Drums`, `808 Bass`, `Pads`), which add up
+  to `song.wav`. Until now those were whatever files the person running the check had.
+- **Playwright is pinned** in `web/package.json` (1.63.0, a dev dependency), and the
+  script points Node at `web/node_modules`, so the checks and CI use one browser version.
+- **The checks wait for what they read.** In about fifty places a check read a value
+  straight after a click or after a fixed sleep; each now reads through a small helper,
+  `settled(read, wanted)`, that reads until the value is the expected one or ten seconds
+  have passed, or waits on the player itself (`waitForFunction`). Fixed sleeps went from
+  17 to 9; the nine that are left wait for nothing that can be asked for (a resized
+  window, two seconds in which the page must stay quiet, the gap between "Loop from here"
+  and "Loop to here").
+- **Switching while playing is compared with the clock.** The checks allowed the playhead
+  0.1 s between the reading before a key press and the one after; on a busy machine the
+  two readings are further apart than that. They now allow the time that passed between
+  the readings (the page's own clock) plus 0.1 s.
+- **A check whose wait runs out says so.** It used to end in an unhandled rejection: a
+  stack trace, no FAIL line, no picture. Each check now prints `FAIL  the check stopped:`
+  with the first line of the error and keeps the page as it stood (`NAME-stopped.png`).
+- **A fourth CI job, "Browser checks"** (Ubuntu 24.04): the Python job's system packages,
+  `uv sync --locked`, Node 22, `npm ci` and the build, `npx playwright install --with-deps
+  chromium`, then `SHOTS=check-shots scripts/run_checks.sh`. When it fails, `check-shots`
+  is kept as the artifact `browser-check-shots`.
+
+### Decisions
+
+- **One app for each check, not one for all five.** The checks expect what their headers
+  say: a new listening session, a library with one reference, a track mastered twice. A
+  shared app would make each check depend on what the one before left. It costs about
+  five seconds a check.
+- **The script analyzes a loop before the first check.** On a machine that never analyzed
+  anything, the first analysis compiles librosa's routines (17 s here with an empty cache,
+  6 s after). It is what a new install is told to do first, and it keeps that wait out of
+  the checks' own time limits.
+- **The app is started with `uv run` directly,** not through the script's own helper
+  function: a function started with `&` gives the process number of a subshell, and
+  stopping that left all five apps running in the first version.
+- **The broken-selector test was done here, not in the job.** A name changed in
+  `check_app.js` and one in `check_rest.js`, then a heading in `check_rest.js`: each time
+  the script printed FAIL, named the check and ended with status 1. Pushing a broken
+  check to see the job turn red would have proved the same with a red run on the pull
+  request.
+- **Separating stays unpressed** (FO-12): the model's weights are several hundred
+  megabytes. Open as a decision.
+- **Chromium only.** Playwright also ships WebKit, which is the nearest thing to Safari a
+  Linux runner has (FO-62).
+
+### Measurements (4 Linux cores)
+
+- All five through the script: 127 s, 133 s and 135 s (app 18, master 22, screens 32,
+  vocal and stems 28, rest 25); 117 lines of PASS each time (app 20, master 29, screens
+  22, vocal and stems 27, rest 19).
+- With every core kept busy twice over (eight busy loops on four cores), three runs: 271
+  to 277 s, 117 lines of PASS each time. Before the reads were hardened this was not
+  tried, so there is no figure for how often the old checks failed under load.
+- CI, the job's first run (2026-12-07, commit `f688eb4`): 3 min 41 s for the whole job,
+  117 lines of PASS. The script itself took 139 s (app 17, master 20, screens 28, vocal
+  and stems 26, rest 22), about what it takes here; the rest is system packages (21 s),
+  the Python environment from uv's cache (28 s), the front end (5 s) and the browser
+  (13 s). Well under the ten minutes the roadmap asks for.
+- The Python suite: 546 tests where there were 545 (the extra files are what they say
+  and the stems add up to the song; the command's own test grew). 5 min 24 s.
+
+### Known gaps
+
+- The checks run in Chromium on Linux. Safari is still unchecked (Mac items 6q, 6w and 7;
+  FO-62).
+- Separating a bounce in the browser is not covered (FO-12).
+- Two checks cannot fail as written (FO-60), and the old app's two checks are not in the
+  script (FO-61).
+
 ## Still to verify on the Mac
 
-Re-run `uv run python scripts/verify_stack.py` there and update this file.
+Start with `uv run masterbench doctor` and read its rows: it answers items 2, 3, 5 and the
+first half of items 1 and 6 by trying them. Note here what it says. (`scripts/verify_stack.py`
+is the older script; it also downloads a separation model.)
+
+On a new install, let `masterbench doctor` (or the first analysis or master) finish before
+anything else is started (the watch folder, a second command): two first analyses at the
+same moment can crash (FO-53). After that one it does not matter.
 
 "The app" below is the new one, which `uv run masterbench ui` opens. Where it does not work,
 `uv run masterbench ui --classic` opens the old UI, which has the same things as tabs.
 
 1. **Plugin hosting with your plugins:** VST3 hosting is verified on Linux with free
-   plugins. Still to check: an Audio Unit, one of your own plugins in a preset round trip
+   plugins. `masterbench doctor` hosts one of yours on a main thread and on a background
+   thread and says which. Still to check by hand: an Audio Unit, one of your own plugins in a preset round trip
    (`masterbench preset add-plugin NAME /path/to/Plugin.vst3`, then master twice and compare),
    and Waves through its WaveShell (`--plugin-name`).
-2. **Homebrew ffmpeg encoders:** *(Checked on a macOS runner, 2026-11-30: plain `ffmpeg`
+2. **Homebrew ffmpeg encoders:** `masterbench doctor --only encoders` encodes with each
+   and names `ffmpeg-full` when one is missing. *(Checked on a macOS runner, 2026-11-30: plain `ffmpeg`
    lacks `libvorbis`, so the setup uses `ffmpeg-full`. On your Mac: if `ffmpeg` is already
    installed, `brew unlink ffmpeg` before `brew link ffmpeg-full`, then
    `ffmpeg -encoders | grep -E "libvorbis|libopus|aac_at"` should list all three.)*
    `libvorbis`, `libopus`, and whether `aac_at` (AudioToolbox,
    closer to Apple's encoder) is present. The codec check prefers `aac_at` when it exists.
 3. **Source builds:** `pyworld` and `diffq` have no macOS arm64 wheels for Python 3.12, so
-   `uv sync` compiles them. That needs the Xcode Command Line Tools.
+   `uv sync` compiles them. That needs the Xcode Command Line Tools. The doctor's "WORLD
+   vocoder" row shows that the compiled `pyworld` works.
 4. **Separation on a real song:** time `masterbench separate song.wav` for each model
    (`mdx-2`, `roformer-2`, `demucs-4-fast`, `demucs-4`), and judge whether the vocal-to-beat
    figure matches what you hear.
-5. **watchdog** on the FSEvents backend (inotify was used here).
+5. **watchdog** on the FSEvents backend (inotify was used here): the doctor's "Watch
+   folder" row writes a file into a watched folder and names the backend that heard it.
+   *(Passed on a macOS runner with `FSEventsObserver`, 2026-12-06. A real bounce written
+   by Logic into the Inbox is still item 8.)*
 6. **Notifications** through `osascript` or `terminal-notifier` (only the latter can open
-   the run link on click), the Quick Action, and the LaunchAgent.
+   the run link on click; the doctor says which one is there, and shows none), the Quick
+   Action, and the LaunchAgent.
 6c. **Phase 6 on real tracks:** analyze a few finished songs and check the key, the
    sections (`masterbench sections RUN_ID`), the 808 table (`masterbench lowend RUN_ID`),
    and whether the flags match what you hear. Add five or more references to a genre and
@@ -1427,6 +1754,16 @@ Re-run `uv run python scripts/verify_stack.py` there and update this file.
    Logic for 40 minutes without looking at it, and come back. The session readout should
    still count from when you started. If it shows a new session, the browser stopped the
    tab's once-a-minute report (FO-45).
+6y. **The tests, side by side, on the Mac:** `uv run pytest` with your plugins installed.
+   It should pass in a few minutes and use every core. If a chain test fails that passes
+   with `uv run pytest -n 0`, hosting a plugin in a worker is the cause: say so, and use
+   `-n 0` until it is fixed.
+6z. **The install check on the Mac:** `uv run masterbench doctor`, first thing. Note each
+   row that is not "pass". In particular: whether the plugin row hosts one of your
+   plugins, an Audio Unit among them, or stops at one that opens a window or wants a
+   licence (it gives each 90 s and tries three); what the Watch folder, Key for Claude and
+   Notifications rows say; and how long the whole list takes with your plugin folder. Then
+   the same from Settings in the app ("Check this install").
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

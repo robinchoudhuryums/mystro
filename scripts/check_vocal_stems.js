@@ -9,6 +9,7 @@
 //   node scripts/check_vocal_stems.js http://127.0.0.1:7860 $MASTERBENCH_HOME/fx/vocal.wav <stems-folder> [screenshot-folder]
 //
 // <stems-folder> holds at least two stems exported from one project (WAV files).
+// `scripts/run_checks.sh vocal_stems` does these steps on generated audio, and CI runs it.
 // Requires Node with Playwright and its Chromium.
 
 const fs = require("fs");
@@ -26,9 +27,18 @@ const check = (ok, message) => {
   if (!ok) process.exitCode = 1;
 };
 
+// A wait that ran out ends the check there: one line that says so, and the page as it stood.
+let page;
+const stopped = async (error) => {
+  console.log(`FAIL  the check stopped: ${String(error?.message ?? error).split("\n")[0]}`);
+  console.error(error);
+  if (page && shots) await page.screenshot({ path: `${shots}/vocal_stems-stopped.png`, fullPage: true }).catch(() => undefined);
+  process.exit(1);
+};
+
 (async () => {
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
+  page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
   const errors = [];
   const elsewhere = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -38,6 +48,17 @@ const check = (ok, message) => {
     if (!url.startsWith(base) && !url.startsWith("data:")) elsewhere.push(url);
   });
   const shot = async (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  // Reads until the value is as wanted or the time is up, and gives back the last reading:
+  // the page answers a click a moment later, and on a slow machine a longer moment.
+  const settled = async (read, wanted, ms = 10000) => {
+    const end = Date.now() + ms;
+    let value = await read();
+    while (!wanted(value) && Date.now() < end) {
+      await page.waitForTimeout(50);
+      value = await read();
+    }
+    return value;
+  };
   const ready = () =>
     page.waitForFunction(() => window.masterbenchPlayer?.getState().status === "ready", null, { timeout: 90000 });
 
@@ -49,7 +70,8 @@ const check = (ok, message) => {
   await page.getByLabel("Track it belongs to").fill("Check Song");
   await page.getByRole("button", { name: "Bring it in" }).click();
   await page.getByRole("region", { name: "The vocal" }).waitFor({ timeout: 60000 });
-  check(/vocal=check-song%2F|vocal=check-song\//.test(page.url()), "the vocal is brought in and named in the address");
+  const named = await settled(() => page.url(), (url) => /vocal=check-song%2F|vocal=check-song\//.test(url));
+  check(/vocal=check-song%2F|vocal=check-song\//.test(named), "the vocal is brought in and named in the address");
 
   await page.getByRole("textbox", { name: /^Key/ }).fill("F minor");
   await page.getByRole("button", { name: "Check pitch" }).click();
@@ -65,26 +87,30 @@ const check = (ok, message) => {
   const widths = () => page.locator("[class*='_view_']").evaluate((view) => [view.scrollWidth, view.clientWidth]);
   const [fitted, across] = await widths();
   await zoom.getByRole("button", { name: "Zoom in" }).click();
-  const [zoomed] = await widths();
+  const [zoomed] = await settled(widths, ([wide]) => wide >= across * 1.9);
   check(fitted <= across + 1 && zoomed >= across * 1.9, `zooming in doubles the roll (${zoomed}px in a ${across}px view)`);
+  // What a note's label says once the page has answered the click or the key.
+  const says = (note, words) => settled(() => note.getAttribute("aria-label"), (label) => words.test(label));
   const last = page.getByRole("button", { name: /^Note 8, / });
   await last.click();
-  check(/left alone/.test(await last.getAttribute("aria-label")), "a note out of view is scrolled to and clicked");
+  check(/left alone/.test(await says(last, /left alone/)), "a note out of view is scrolled to and clicked");
   await last.click();
+  await says(last, /goes to/);
   await zoom.getByRole("button", { name: "Show all" }).click();
-  check((await widths())[0] <= across + 1, "Show all fits the vocal again");
+  check((await settled(widths, ([wide]) => wide <= across + 1))[0] <= across + 1, "Show all fits the vocal again");
 
   const sixth = page.getByRole("button", { name: /^Note 6, / });
   await sixth.click();
-  check(/left alone/.test(await sixth.getAttribute("aria-label")), "a click leaves a note alone");
+  check(/left alone/.test(await says(sixth, /left alone/)), "a click leaves a note alone");
   await sixth.click();
-  check(/goes to/.test(await sixth.getAttribute("aria-label")), "a second click undoes it");
+  check(/goes to/.test(await says(sixth, /goes to/)), "a second click undoes it");
   await sixth.focus();
   await page.keyboard.press("ArrowUp");
-  check(/set by hand/.test(await sixth.getAttribute("aria-label")), `the up arrow sends it elsewhere: ${await sixth.getAttribute("aria-label")}`);
+  const sent = await says(sixth, /set by hand/);
+  check(/set by hand/.test(sent), `the up arrow sends it elsewhere: ${sent}`);
   await page.keyboard.press("ArrowDown");
   await sixth.click();
-  check(/left alone/.test(await sixth.getAttribute("aria-label")), "note 6 is left alone for the tune");
+  check(/left alone/.test(await says(sixth, /left alone/)), "note 6 is left alone for the tune");
   await shot("vocal-editor");
 
   await page.getByText("Advanced: scale, retune speed, humanize, engine").click();
@@ -95,16 +121,23 @@ const check = (ok, message) => {
   await page.getByText("notes tuned; the rest were fine or left alone").waitFor({ timeout: 180000 });
   const tiles = await page.getByText(/^\d+ of \d+$/).first().innerText();
   check(tiles === "1 of 8", `one note was tuned and one left alone: ${tiles}`);
-  await ready();
-  const versions = await page.getByRole("group", { name: "Version" }).innerText();
+  // The tuned version joins the player a moment after the tiles are drawn.
+  const versions = await settled(
+    () => page.getByRole("group", { name: "Version" }).innerText(),
+    (text) => /original/i.test(text) && /natural/i.test(text),
+    30000,
+  );
   check(/original/i.test(versions) && /natural/i.test(versions), "original and tuned are in the player");
+  await ready();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => window.masterbenchPlayer.position() > 0.3, null, { timeout: 30000 });
   await page.keyboard.press("1");
-  const playing = await page.evaluate(() => {
-    const p = window.masterbenchPlayer;
-    return { active: p.getState().active, position: p.position() };
-  });
+  const heard = () =>
+    page.evaluate(() => {
+      const p = window.masterbenchPlayer;
+      return { active: p.getState().active, position: p.position() };
+    });
+  const playing = await settled(heard, (now) => now.active === 0, 2000);
   check(playing.active === 0 && playing.position > 0.3, "tuned and original switch while playing");
   await page.keyboard.press("Space");
   await shot("vocal-tuned");
@@ -123,7 +156,7 @@ const check = (ok, message) => {
   const tuned = page.getByLabel("Or one you tuned here");
   // The list is drawn once the screen's choices have arrived, a moment after its heading.
   await tuned.waitFor({ timeout: 10000 }).catch(() => undefined);
-  check((await tuned.locator("option").count()) >= 2, "the tuned vocal is offered as the lead for a mix");
+  check((await settled(() => tuned.locator("option").count(), (count) => count >= 2)) >= 2, "the tuned vocal is offered as the lead for a mix");
   check(await page.getByRole("button", { name: "Mix and master" }).isDisabled(), "mixing waits for a vocal and a beat");
   await page.getByText("More: rider range, room in the beat, ad-libs").click();
   const more = ["How far the rider may move", "Dip in the beat under the vocal", "Duck the whole beat in the hooks", "Where ad-libs sit"];
@@ -140,8 +173,8 @@ const check = (ok, message) => {
   await page.getByRole("button", { name: "Bring them in" }).click();
   await page.getByRole("heading", { level: 1, name: "Stem Song, taken apart." }).waitFor({ timeout: 180000 });
   const sliders = page.getByRole("region", { name: "Stems", exact: true }).getByRole("slider");
-  check((await sliders.count()) === files.length, `${files.length} stems are listed with a gain each`);
-  const sits = await page.getByRole("region", { name: "How it sits" }).innerText();
+  check((await settled(() => sliders.count(), (count) => count === files.length)) === files.length, `${files.length} stems are listed with a gain each`);
+  const sits = await settled(() => page.getByRole("region", { name: "How it sits" }).innerText(), (text) => /Vocal against the beat/.test(text));
   check(/Vocal against the beat/.test(sits), `the balance is measured: ${sits.split("\n").slice(1, 3).join(" ")}`);
   check(await page.getByRole("button", { name: "Rebalance and master" }).isDisabled(), "rebalancing waits for a change");
   await sliders.last().focus();
@@ -184,4 +217,4 @@ const check = (ok, message) => {
   check(elsewhere.length === 0, `no requests to other hosts${elsewhere.length ? `: ${elsewhere.join(", ")}` : ""}`);
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await browser.close();
-})();
+})().catch(stopped);

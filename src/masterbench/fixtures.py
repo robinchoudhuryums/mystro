@@ -462,3 +462,28 @@ def write_all(out_dir: Path, sr: int = SR) -> dict[str, Path]:
     truth = {"sample_rate": sr, "loop": asdict(loop_truth), "vocal": asdict(vocal_truth)}
     paths["truth"].write_text(json.dumps(truth, indent=2) + "\n", encoding="utf-8")
     return paths
+
+
+# What Logic might call the stems of the song, each name giving its role away.
+STEM_NAMES = {"vocals": "Lead Vox", "drums": "Drums", "bass": "808 Bass", "other": "Pads"}
+
+
+def write_extra(out_dir: Path, sr: int = SR) -> dict[str, Path]:
+    """What the browser checks need beyond `write_all`. Returns name -> path.
+
+    A second bounce and a second reference with another feel than the loop's (faster,
+    lighter in the bass, brighter), so that two references can be told apart and a set has
+    two different tracks; and the song's stems, named as an export from Logic would be.
+    The file names have spaces in them, as real bounces do.
+    """
+    bounce, _ = drum_808_loop(sr=sr, tempo_bpm=160.0, seed=5, hat_gain=0.3, bass_gain=0.5)
+    reference = _normalize_peak(np.tanh(bounce * db_to_lin(12.0)), -1.0)
+    paths = {
+        "bounce": write_wav(out_dir / "fast loop.wav", bounce, sr),
+        "reference": write_wav(out_dir / "bright reference.wav", reference, sr),
+        "stems": out_dir / "stems",
+    }
+    stems, _ = song_stems(sr=sr)
+    for role, audio in stems.items():
+        write_wav(paths["stems"] / f"{STEM_NAMES[role]}.wav", audio, sr)
+    return paths

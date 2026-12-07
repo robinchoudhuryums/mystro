@@ -9,6 +9,7 @@
 //   uv run masterbench ui --no-browser &
 //   node scripts/check_master.js http://127.0.0.1:7860 $MASTERBENCH_HOME/fx/loop.wav [screenshot-folder]
 //
+// `scripts/run_checks.sh master` does these steps on generated audio, and CI runs it.
 // Requires Node with Playwright and its Chromium.
 
 const { chromium } = require("playwright");
@@ -24,9 +25,18 @@ const check = (ok, message) => {
   if (!ok) process.exitCode = 1;
 };
 
+// A wait that ran out ends the check there: one line that says so, and the page as it stood.
+let page;
+const stopped = async (error) => {
+  console.log(`FAIL  the check stopped: ${String(error?.message ?? error).split("\n")[0]}`);
+  console.error(error);
+  if (page && shots) await page.screenshot({ path: `${shots}/master-stopped.png`, fullPage: true }).catch(() => undefined);
+  process.exit(1);
+};
+
 (async () => {
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
+  page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
   const errors = [];
   const elsewhere = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -36,6 +46,17 @@ const check = (ok, message) => {
     if (!url.startsWith(base) && !url.startsWith("data:")) elsewhere.push(url);
   });
   const shot = async (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+  // Reads until the value is as wanted or the time is up, and gives back the last reading:
+  // the page answers a click a moment later, and on a slow machine a longer moment.
+  const settled = async (read, wanted, ms = 10000) => {
+    const end = Date.now() + ms;
+    let value = await read();
+    while (!wanted(value) && Date.now() < end) {
+      await page.waitForTimeout(50);
+      value = await read();
+    }
+    return value;
+  };
   const state = () =>
     page.evaluate(() => {
       const p = window.masterbenchPlayer;
@@ -49,6 +70,7 @@ const check = (ok, message) => {
         blind: s.blind,
         duration: s.duration,
         position: p.position(),
+        at: performance.now() / 1000,
         gains: p.voices.map((voice) => voice.gain.gain.value),
         matched: s.sources.map((source, i) => source.lufs + 20 * Math.log10(p.gain(i))),
       };
@@ -60,8 +82,10 @@ const check = (ok, message) => {
   await shot("master-start");
 
   await page.locator('input[type="file"]').setInputFiles(bounce);
-  check(await page.getByRole("button", { name: "hip-hop" }).getAttribute("aria-pressed") === "true", "the default genre is chosen");
-  const reference = await page.getByLabel("Match it to").inputValue();
+  const genre = page.getByRole("button", { name: "hip-hop" });
+  check((await settled(() => genre.getAttribute("aria-pressed"), (pressed) => pressed === "true")) === "true", "the default genre is chosen");
+  const matchTo = page.getByLabel("Match it to");
+  const reference = await settled(() => matchTo.inputValue(), (value) => value.startsWith("hip-hop/"));
   check(reference.startsWith("hip-hop/"), `a reference is preselected: ${reference}`);
   // With two or more references in the genre, the form offers to rank them for this bounce.
   const suggest = page.getByRole("button", { name: "Suggest references for this bounce" });
@@ -70,8 +94,9 @@ const check = (ok, message) => {
     const first = page.getByRole("button", { name: /similarity -?\d\.\d\d$/ }).first();
     await first.waitFor({ timeout: 60000 });
     await first.click();
-    const picked = await page.getByLabel("Match it to").inputValue();
-    check(picked.startsWith("hip-hop/") && (await first.getAttribute("aria-pressed")) === "true", `a suggested reference can be chosen: ${picked}`);
+    const pressed = await settled(() => first.getAttribute("aria-pressed"), (value) => value === "true");
+    const picked = await matchTo.inputValue();
+    check(picked.startsWith("hip-hop/") && pressed === "true", `a suggested reference can be chosen: ${picked}`);
   }
   await page.getByRole("button", { name: "Master", exact: true }).click();
   const progress = page.getByRole("status");
@@ -89,37 +114,41 @@ const check = (ok, message) => {
   check(/-1[34]\.\d\s*LUFS/.test(big), `loudness panel: ${big.split("\n").slice(0, 3).join(" ")}`);
 
   await page.getByRole("button", { name: "Play" }).click();
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(() => window.masterbenchPlayer.position() > 1.0, null, { timeout: 30000 });
   const before = await state();
   await page.keyboard.press("1");
   const during = await state();
-  await page.waitForTimeout(300);
-  const after = await state();
+  // The crossfade to the mix takes a moment; the others are silent when it is done.
+  const alone = (now) => now.active === 0 && now.gains[0] > 0 && now.gains[1] === 0 && now.gains[2] === 0;
+  const after = await settled(state, alone);
   check(before.playing && before.position > 1.0, `playing, at ${before.position.toFixed(2)} s`);
   check(after.active === 0, "key 1 selects the mix");
+  // The playhead moves on by the time that passed between the two readings, and no more:
+  // a switch that restarted or skipped would show as less or as more.
   const jump = during.position - before.position;
-  check(jump >= 0 && jump < 0.1, `the playhead carried on across the switch (+${(jump * 1000).toFixed(0)} ms)`);
-  check(after.gains[0] > 0 && after.gains[1] === 0 && after.gains[2] === 0, "only the selected version is audible");
+  const passed = during.at - before.at;
+  check(jump >= 0 && jump < passed + 0.1, `the playhead carried on across the switch (+${(jump * 1000).toFixed(0)} ms in ${(passed * 1000).toFixed(0)} ms)`);
+  check(alone(after), "only the selected version is audible");
   const spread = Math.max(...after.matched) - Math.min(...after.matched);
   check(spread < 0.05, `matched versions play at one loudness (spread ${spread.toFixed(3)} LU)`);
 
   await page.getByRole("button", { name: /Match loudness/ }).click();
-  check((await state()).gains[0] === 1, "matching off plays the file as it is");
+  check((await settled(state, (now) => now.gains[0] === 1)).gains[0] === 1, "matching off plays the file as it is");
   await page.getByRole("button", { name: /Match loudness/ }).click();
 
   const sections = page.getByRole("group", { name: "Sections" }).getByRole("button");
   const count = await sections.count();
   if (count > 1) {
-    await sections.nth(1).click();
-    await page.waitForTimeout(150);
-    const moved = await state();
     const title = await sections.nth(1).getAttribute("title");
     check(/^.+, \d+:\d\d to \d+:\d\d/.test(title), `second section: ${title}`);
+    await sections.nth(1).click();
     await page.getByRole("button", { name: /^Loop / }).click();
-    const looping = await state();
+    const looping = await settled(state, (now) => now.loop !== null);
+    // The click on the section moved the playhead to its start, which is where the loop begins.
+    const moved = await settled(state, (now) => looping.loop !== null && now.position >= looping.loop[0] - 0.05);
     check(looping.loop !== null && moved.position >= looping.loop[0] - 0.05, `loop set to ${looping.loop?.map((t) => t.toFixed(1)).join(" to ")}`);
     await page.getByRole("button", { name: /^Looping / }).click();
-    check((await state()).loop === null, "the loop clears");
+    check((await settled(state, (now) => now.loop === null)).loop === null, "the loop clears");
   } else {
     check(true, "no sections on this fixture; loop check skipped");
   }
@@ -127,8 +156,7 @@ const check = (ok, message) => {
   const slider = page.getByRole("slider", { name: "Position" });
   const box = await slider.boundingBox();
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height / 2);
-  await page.waitForTimeout(100);
-  const half = await state();
+  const half = await settled(state, (now) => Math.abs(now.position - now.duration / 2) < 1.0);
   check(Math.abs(half.position - half.duration / 2) < 1.0, `clicking the waveform's middle seeks to ${half.position.toFixed(1)} of ${half.duration.toFixed(1)} s`);
   // A drag is silent: no voices while the pointer is down, one set again when it lets go.
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
@@ -136,8 +164,7 @@ const check = (ok, message) => {
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 8 });
   const dragging = await state();
   await page.mouse.up();
-  await page.waitForTimeout(150);
-  const dropped = await state();
+  const dropped = await settled(state, (now) => now.gains.length === 3);
   check(
     dragging.playing && dragging.gains.length === 0 && Math.abs(dragging.position - dragging.duration * 0.6) < 1.0,
     `dragging the playhead is silent and holds it at ${dragging.position.toFixed(1)} s`,
@@ -145,8 +172,7 @@ const check = (ok, message) => {
   check(dropped.gains.length === 3 && dropped.position >= dragging.position, "playback picks up where the drag ended");
 
   await page.keyboard.press("Space");
-  await page.waitForTimeout(100);
-  check((await state()).playing === false, "space pauses");
+  check((await settled(state, (now) => now.playing === false)).playing === false, "space pauses");
   // Two Plays before the audio has started must give one set of voices, not two.
   const made = await page.evaluate(async () => {
     const p = window.masterbenchPlayer;
@@ -165,7 +191,8 @@ const check = (ok, message) => {
   await shot("master-result");
 
   await page.getByRole("button", { name: "Blind test" }).click();
-  const hidden = await page.getByRole("group", { name: "Version" }).innerText();
+  const named = () => page.getByRole("group", { name: "Version" }).innerText();
+  const hidden = await settled(named, (text) => !/Mix|Master|Reference/i.test(text));
   check(!/Mix|Master|Reference/i.test(hidden), `names are hidden: ${hidden.replace(/\s+/g, " ")}`);
   const blindGains = (await state()).matched;
   check(Math.max(...blindGains) - Math.min(...blindGains) < 0.05, "levels are matched in the blind test");
@@ -174,7 +201,7 @@ const check = (ok, message) => {
   await page.getByRole("button", { name: "Reveal and save" }).click();
   const saved = page.getByText(/^Saved\. You preferred /);
   await saved.waitFor({ timeout: 10000 });
-  const revealed = await page.getByRole("group", { name: "Version" }).innerText();
+  const revealed = await settled(named, (text) => /A = /.test(text));
   check(/A = /.test(revealed), `revealed and saved: ${(await saved.textContent()).trim()}`);
   await page.getByRole("button", { name: "Leave blind test" }).click();
 
@@ -202,4 +229,4 @@ const check = (ok, message) => {
   check(elsewhere.length === 0, `no requests to other hosts${elsewhere.length ? `: ${elsewhere.join(", ")}` : ""}`);
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await browser.close();
-})();
+})().catch(stopped);

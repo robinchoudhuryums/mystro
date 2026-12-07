@@ -103,7 +103,7 @@ def _written_as(path: Path) -> tuple[int, int] | None:
     return stat.st_size, stat.st_mtime_ns
 
 
-class _Handler(FileSystemEventHandler):
+class Handler(FileSystemEventHandler):
     """Queues a file when it appears, and when it is written again under the same name.
 
     A bounce written over an earlier one is not "created": it is reported as modified, and
@@ -193,7 +193,7 @@ class InboxWatcher:
     def start(self) -> None:
         for root in self.roots:
             root.mkdir(parents=True, exist_ok=True)
-            self._observer.schedule(_Handler(self.enqueue), str(root), recursive=True)
+            self._observer.schedule(Handler(self.enqueue), str(root), recursive=True)
         self._observer.start()
         self._worker.start()
         self.scan_existing()

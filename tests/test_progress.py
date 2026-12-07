@@ -4,11 +4,12 @@ from pathlib import Path
 
 import pytest
 
+from conftest import Shared
 from masterbench import blind, index, progress
 from masterbench.config import Paths, Settings
 from masterbench.master import pipeline
 from masterbench.master.pipeline import MasterOptions
-from masterbench.references.library import Reference
+from masterbench.references import library
 
 CANDIDATES = [
     {"id": "mix", "label": "Mix"},
@@ -18,15 +19,22 @@ CANDIDATES = [
 REVEALED = {"A": "reference", "B": "mix", "C": "master"}
 
 
-@pytest.fixture
-def three_tracks(
-    paths: Paths, settings: Settings, reference: Reference, fx: dict[str, Path]
-) -> Paths:
+@pytest.fixture(scope="module")
+def made(shared: Shared, fx: dict[str, Path]) -> None:
+    """Three tracks, one of them mastered as well, made once for the tests below."""
+    paths, settings = shared.paths, Settings()
+    library.add(paths, fx["reference"], "hip-hop", settings)
     options = MasterOptions.from_settings(settings, "hip-hop/default")
     pipeline.analyze(fx["loop"], paths, settings, genre="hip-hop")
     pipeline.master(fx["loop"], options, paths, settings)
     pipeline.analyze(fx["pink_noise"], paths, settings, genre="hip-hop")
     pipeline.analyze(fx["sine_sweep"], paths, settings, genre="hip-hop")
+    shared.keep()
+
+
+@pytest.fixture
+def three_tracks(made: None, paths: Paths) -> Paths:
+    """Those tracks, in a data folder put back as it was when they were made."""
     return paths
 
 

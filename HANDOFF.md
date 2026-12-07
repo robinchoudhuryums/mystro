@@ -83,8 +83,8 @@ edited in place below and marked *[P0]*):
   removed.
 - *[P10]* `main` holds finished work from 2026-11-30 and changes reach it by pull request.
   `.github/workflows/ci.yml` runs lint, types and both test suites on Linux for each one,
-  and the Python suite on a macOS runner; the browser checks and Robin's own Mac are
-  outside it (`NOTES.md`, "Branches and CI"). `SYSTEMS_MAP.md` (2026-11-30) maps the
+  the browser checks since 2026-12-07 (`scripts/run_checks.sh`), and the Python suite on a
+  macOS runner; Safari and Robin's own Mac are outside it (`NOTES.md`, "Branches and CI"). `SYSTEMS_MAP.md` (2026-11-30) maps the
   architecture and is the summary to paste into audit sessions.
 
 **Decisions made in Phase 6** (marked *[P6]* below):
@@ -266,6 +266,7 @@ scripts/check_player.js  ✓ [P2] browser check of the old UI's player (needs `u
 scripts/check_vocal.js   ✓ [P8] browser check of the old UI's Vocal tab, pitch editor and Vocal Mix
 scripts/check_app.js, check_master.js, check_screens.js, check_vocal_stems.js, check_rest.js
                          ✓ [P10] browser checks of the new app, one group of screens each
+scripts/run_checks.sh    ✓ runs those five, each against an app of its own on generated audio; CI runs it
 web/                     ✓ [P10] the app's front end: Vite, React, TypeScript (shell, player,
                          one screen per section, unit tests)
 src/masterbench/
@@ -340,6 +341,7 @@ src/masterbench/
     trends.py          ✓ [P7] progress summary: payload, API call, cache
     trends_prompt.md   ✓ versioned prompt for the progress summary
   errors.py            ✓ [P10] the errors the engine raises on purpose, shared by CLI and API
+  doctor.py            ✓ [R1] the install check: each piece tried for real, shared by CLI and API
   views.py             ✓ [P10] runs and analyses as plain data, for the MCP server and the API
   api/                 ✓ [P10] the app's server: FastAPI app and local-only guard, job runner
                        #       with progress events, audio route, uploads, front-end build,
@@ -819,8 +821,8 @@ Implemented in `src/masterbench/migrations/` (001 init; 002 adds content hashes 
 - **Batch 9, tests that guard the invariants (F60):** tests only. The dither's shape is measured; the ceiling is read with ffmpeg too, on the float audio and the 16-bit file; the warning for a target out of reach is asserted; a reference is named that is neither the default nor the automatic pick; the tuner is tested with breath noise under the take; the vocal level is measured with ffmpeg; the browser check presses "Make them". Each new assertion fails against an engine broken on purpose. 499 Python tests, 57 front-end tests, 114 browser checks.
 - **Settled after the batches (2026-12-03; FO-19, FO-1, FO-4, FO-26, FO-15, FO-38):** Compare and Stems take the newest stem set, as Release does; a reply from Claude that was billed but cannot be used counts toward the monthly cap; `masterbench notes`, `trends` and `vocal mix --notes` show the cost and ask before sending (`--yes` skips the question); the app refuses lossy audio under a lossless name; accented titles keep their new folder names; the limiter's 4x meter stays, with the Phase 1 claim corrected (F29 closed). 504 Python tests, 57 front-end tests, 114 browser checks.
 - **Three more, the same day (F44, F35 with FO-25, FO-41):** a listening session ends when the page has been quiet for 30 minutes, so an app left open overnight starts a new one in the morning; a master or analysis that fails, a bounce that is refused and a reference that cannot be analyzed leave nothing behind, and removing a reference removes its stems; the command line and the watch folder keep flagging lossy audio under a lossless name (decided, no code). 509 Python tests, 57 front-end tests, 114 browser checks.
-- **Open:** what needs the Mac first (FO-8, FO-16, FO-36, and F38, F34, F59 among the findings), habits by root cause (F43, proposed for the roadmap), and the Mac trial. What comes next is Robin's call.
-- **Roadmap candidates from the follow-on items:** a job indicator that survives a reload (G1, FO-9); the browser checks in CI, with a press of "Separate this bounce", the one flow they still skip (G5, FO-12); a repair command that also clears stem sets no longer used (G4, FO-21).
+- **Open:** what needs the Mac first (FO-8, FO-16, FO-36, and F38, F34, F59 among the findings), habits by root cause (F43, now R8 in `ROADMAP.md`), and the Mac trial. What comes next is Robin's call.
+- **Roadmap (2026-12-04):** `ROADMAP.md` holds ten planned items, each with its plan, in the order they are meant to be done: faster tests (R2, done the same day: the suite runs side by side in about six minutes, from twenty-three), an install check that tests the real pieces (R1, done on 2026-12-06: `masterbench doctor`, and the same rows in the app's Settings), the browser checks in CI (R3, done on 2026-12-07: `scripts/run_checks.sh` runs the five checks in a job of its own on every pull request), then, after the Mac trial, removing the old app (R10), "did my fix land?" (R6), storage management (R4), cancelling a job (R5), calibration on real tracks (R7), habits by root cause (R8) and follow-through on mix notes (R9). The earlier candidates (G1, G4, G5, FO-9, FO-12, FO-21) are placed there.
 
 ## 8. Testing and quality
 - Use **only generated fixtures** in the repo; never commit Robin's music. `.gitignore` blocks audio extensions everywhere, and fixtures are generated per test session.

@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from masterbench import fixtures, monitoring, notify
+from masterbench import doctor, fixtures, monitoring, notify
 from masterbench.api import frontend, uploads
 from masterbench.api.app import create_app
 from masterbench.api.context import Context
@@ -138,15 +138,39 @@ def test_following_a_quiet_job_yields_keepalives() -> None:
     runner.shutdown()
 
 
-def test_the_install_check_streams_progress_to_a_result(client: TestClient) -> None:
+def test_the_install_check_streams_progress_to_a_result(
+    client: TestClient, paths: Paths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The route runs the doctor's list as a job. The checks are stood in for here, so no
+    plugin is scanned on a job's thread; tests/test_doctor.py runs the real ones."""
+
+    def works(bench: doctor.Bench) -> doctor.Finding:
+        assert bench.paths.root == paths.root
+        return doctor.Finding("pass", "measured")
+
+    def fails(bench: doctor.Bench) -> doctor.Finding:
+        return doctor.Finding("fail", "not installed", "brew install it")
+
+    stand_ins = (doctor.Check("one", "First", works), doctor.Check("two", "Second", fails))
+    monkeypatch.setattr(doctor, "CHECKS", stand_ins)
     started = client.post("/api/system/check")
     assert started.status_code == 202
     states = finished(client, started.json()["id"])
     stages = [state["stage"] for state in states]
-    assert "Measuring it" in stages and states[-1]["state"] == DONE
-    result = states[-1]["result"]
-    assert result["key"] == "F minor" and result["tempo_bpm"] == 140
-    assert -40 < result["lufs"] < 0 and set(result["tools"]) == {"ffmpeg", "rubberband"}
+    assert "Second" in stages and states[-1]["state"] == DONE
+    assert states[-1]["result"] == {
+        "checks": [
+            {"name": "one", "label": "First", "state": "pass", "found": "measured", "fix": ""},
+            {
+                "name": "two",
+                "label": "Second",
+                "state": "fail",
+                "found": "not installed",
+                "fix": "brew install it",
+            },
+        ],
+        "failed": True,
+    }
     assert client.get(f"/api/jobs/{states[-1]['id']}").json()["state"] == DONE
     assert [job["kind"] for job in client.get("/api/jobs").json()] == ["self-check"]
     assert client.get("/api/jobs/nope").status_code == 404

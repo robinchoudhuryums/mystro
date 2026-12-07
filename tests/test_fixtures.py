@@ -6,9 +6,11 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from conftest import cents, peak_hz
-from masterbench import fixtures
+from conftest import Shared, cents, peak_hz
+from masterbench import config, fixtures
+from masterbench.config import Paths
 from masterbench.fixtures import SR
+from masterbench.stems import separate
 
 
 def rms_db(x: np.ndarray) -> float:
@@ -88,6 +90,28 @@ def test_vocal_off_notes_are_planted() -> None:
         assert cents(measured, nominal) == pytest.approx(note.cents, abs=1.0)
 
 
+def test_the_extra_files_are_a_second_bounce_and_reference_and_stems_that_add_up(
+    tmp_path: Path,
+) -> None:
+    extra = fixtures.write_extra(tmp_path / "extra")
+    bounce, _ = sf.read(extra["bounce"])
+    reference, _ = sf.read(extra["reference"])
+    loop, _ = fixtures.drum_808_loop()
+    rms = lambda audio: float(np.sqrt(np.mean(audio**2)))  # noqa: E731
+    assert len(bounce) == len(reference) > 3 * SR, "long enough to be measured"
+    assert len(bounce) != len(loop), "another tempo than the loop's"
+    assert rms(reference) > 2 * rms(bounce), "the reference is the louder of the two"
+
+    files = sorted(extra["stems"].iterdir())
+    roles = {separate.guess_role(file.name) for file in files}
+    assert roles == {"vocals", "drums", "bass", "other"}, "each name gives its role away"
+    stems, mix = fixtures.song_stems()
+    total = np.sum([sf.read(file)[0] for file in files], axis=0)
+    assert total.shape == mix.shape and len(stems) == len(files)
+    # 24-bit files: each stem is within half a step of what was written.
+    assert float(np.max(np.abs(total - mix))) < len(files) * 2.0**-23
+
+
 def test_write_all(fx: dict[str, Path], truth: dict) -> None:
     assert set(fx) == {"pink_noise", "sine_sweep", "loop", "reference", "clipped", "vocal", "truth"}
     for name, path in fx.items():
@@ -98,3 +122,45 @@ def test_write_all(fx: dict[str, Path], truth: dict) -> None:
         assert info.channels == (1 if name == "vocal" else 2)
     assert truth["loop"]["tempo_bpm"] == 140.0
     assert len(truth["vocal"]["notes"]) == 8
+
+
+@pytest.fixture(scope="module")
+def made(shared: Shared) -> tuple[Path, Path]:
+    """A shared folder with one file in it, and where state and home were while it was made."""
+    (shared.paths.references / "kept.txt").write_text("as made", encoding="utf-8")
+    shared.keep()
+    return config.state_dir(), Path.home()
+
+
+@pytest.fixture
+def started(made: tuple[Path, Path], paths: Paths) -> Paths:
+    return paths
+
+
+@pytest.mark.parametrize("visit", [1, 2])
+def test_a_shared_folder_is_put_back_before_each_test(
+    started: Paths, shared: Shared, visit: int
+) -> None:
+    """Each visit spoils the folder. The next finds it as it was made, where it was made."""
+    kept, left_behind = started.references / "kept.txt", started.projects / "left behind"
+    assert started == shared.paths == config.get_paths()
+    assert kept.read_text(encoding="utf-8") == "as made" and not left_behind.exists()
+    kept.write_text("spoiled", encoding="utf-8")
+    left_behind.mkdir()
+
+
+def test_what_fills_a_shared_folder_is_kept_from_the_real_state_and_home(
+    made: tuple[Path, Path], shared: Shared, isolated_state: Path
+) -> None:
+    """INV-06 for what runs before a test's own `isolated_state`."""
+    base = shared.paths.root.parent
+    state, home = made
+    assert state == base / "state" and home == base / "home"
+    assert config.state_dir() == isolated_state, "and the test itself has its own again"
+
+
+def test_a_test_that_asks_for_nothing_shared_has_an_empty_folder_of_its_own(
+    paths: Paths, tmp_path: Path
+) -> None:
+    assert paths.root == tmp_path / "MasterBench"
+    assert not (paths.references / "kept.txt").exists()
