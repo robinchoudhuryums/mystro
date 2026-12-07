@@ -327,7 +327,7 @@ src/masterbench/
     chains/            ✓ [P9] gentle.toml, modern-rap.toml, aggressive.toml
   release/
     versions.py        ✓ instrumental / a cappella with locked processing (5.20)
-  progress.py          ✓ per-track points, recurring flags, blind-test history, habits
+  progress.py          ✓ per-track points, recurring flags, blind-test history, habits, changes since the last bounce
   blind.py             ✓ [P2] blind-test records (JSON, source of truth)
   monitoring.py        ✓ calibration noise, sessions, break reminders, fresh-ears queue (5.21)
   projects.py          ✓ project and run storage, run manifests, per-track overrides

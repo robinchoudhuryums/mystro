@@ -28,7 +28,7 @@ done. Several later items wait for it.
 | 6 | R7 Calibrate on real tracks | 1, a run on the Mac, 1 | the Mac and a folder of songs |
 | 7 | R8 Habits by root cause | 1 to 2 | better after R7 |
 | 8 | R9 Follow-through on mix notes | 1 | the first live request |
-| later | R5 step B: heavy jobs in a worker process | 2 | a reason (see R5) |
+| later | R5 step B: heavy jobs in a worker process | 2 | a reason (see R5; FO-70 and Mac item 6ab) |
 
 R2 came first because every later session waits on the test suite.
 

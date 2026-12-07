@@ -1348,7 +1348,7 @@ large for one session.
 ### Ideas, not fixes
 
 Since 2026-12-04 the ones that are planned have their plans in `ROADMAP.md`: G2 is R1
-(done on 2026-12-06), G5 is R3 (done on 2026-12-07), ST1 is R7, ST3 is R5, ST4 is R8; G4's first half is in R4.
+(done on 2026-12-06), G5 is R3 (done on 2026-12-07), ST1 is R7, ST3 is R5 (step A done on 2026-12-07; what is left is FO-70), ST4 is R8; G4's first half is in R4.
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test

@@ -520,7 +520,8 @@ src/masterbench/
   batch.py          EP mode and consistency report
   notes/            AI mix notes: payload, prompt, API call
   notes/trends.py   AI trend summary across tracks
-  progress.py       per-track trends, recurring flags, habits, blind-test history
+  progress.py       per-track trends, recurring flags, habits, blind-test history, and what a
+                    bounce changed since the last one
   release/          instrumental and a cappella versions with locked processing
   monitoring.py     calibration noise, listening sessions, break reminders
   mcp_server.py     MCP tools over the engine
