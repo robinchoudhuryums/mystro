@@ -1210,7 +1210,8 @@ large for one session.
 - FO-31 In the player, the jump back at the end of a loop is still a hard cut; every other
   start and stop fades. Next audit.
 - FO-32 Ctrl-C on `masterbench ui` still waits for the running job (`JobRunner.shutdown`),
-  the other half of F5. Next audit.
+  the other half of F5. Since 2026-12-07 a job can be asked to stop, so this is now a
+  choice and not a missing piece: see FO-71.
 - FO-33 The old app's "other masters" list (`ui/app.py`) still takes the newest 200
   masters and then picks out the track. Not to be done: that UI is frozen and due for
   removal.
@@ -1324,6 +1325,25 @@ large for one session.
   thresholds.
 - FO-69 The old app has no "since the last bounce". Won't do: the Gradio UI is frozen and
   goes with R10, and `masterbench changes` works beside it.
+- FO-70 Cancel stops a job between stages only, and most kinds of job have one stage: a
+  separation, the previews, alternate versions, a pitch report and tuning's engine pass
+  cannot be stopped once they run. Roadmap: this is the reason R5's step B asked for
+  (heavy jobs in a process of their own, ended on cancel).
+- FO-71 Ctrl-C on `masterbench ui` still lets the running job finish (FO-32). With
+  `JobRunner.cancel` it could stop at the next stage instead. Decision: stop it, which
+  undoes a master in progress, or keep waiting for it.
+- FO-72 A cancelled batch keeps the masters it finished as runs but writes no
+  `batch.json`, so there is no batch record and no consistency report for them. Next
+  audit of Mastering & Release.
+- FO-73 `stems.workflow.rebalance_and_master` writes the rebalanced mix before its master
+  starts, and it stays when the master fails or is cancelled. The file is whole and is
+  written again under the same name, so it only takes room. Next audit of Stems &
+  Previews, with R4.
+- FO-74 A vocal mix cancelled while "asking for AI mix notes" is kept as a run, but the
+  Vocal Mix screen shows only "Cancelled" and not the mix. Next audit of the Vocal front
+  end.
+- FO-75 The old app has no way to cancel. Won't do: the Gradio UI is frozen and goes with
+  R10.
 
 ### Ideas, not fixes
 
@@ -1684,6 +1704,80 @@ It now says what the bounce did to the findings of the one before it.
 - The MCP server offers `compare_runs` but not this (FO-64). The old app has no panel
   (FO-69, won't do).
 
+## Cancelling a job (R5 of the roadmap, step A, 2026-12-07)
+
+A separation or a long master could not be stopped from the app; the choice was to wait
+or to quit. A job can now be asked to stop. This is step A of R5: the job stops between
+two stages. Stopping in the middle of one needs the job in a process of its own (step B).
+
+### What was built
+
+- **`JobRunner.cancel(job_id)`** (`api/jobs.py`). A job that is waiting becomes
+  `cancelled` at once and never runs. A running one is marked (`stopping`), and the
+  progress function the runner hands to the work raises `Cancelled` the next time the
+  work reports a stage. A job that has ended is left as it ended.
+- **`POST /api/jobs/{id}/cancel`** answers with the job as it then stands; an unknown id
+  is a 404.
+- **`Progress` (`web/src/ui/Progress.tsx`) has the button.** It now takes what `useJob`
+  returns (`<Progress of={job} />`, in all 19 places) and shows the stage, the bar and
+  Cancel while the job is going, "Stopping after: STAGE" once it was pressed, and a line
+  when the job ended cancelled: "Cancelled after “STAGE”" or "Cancelled before it
+  started". A cancelled job has no error, so no screen shows it as a failure.
+- **An upload goes when its job is taken out of the queue.** The work removes its upload
+  when it ends, but a job that never runs has no work; the eight routes that hold an
+  upload now hand the runner what to call instead (`submit(..., unused)`).
+- **A vocal mix takes back what it wrote** (`mix_assistant._Attempt`): the folder of
+  parts when no `vocal_mix.json` was written, and a track that was made for it. It writes
+  its parts before the master starts, so the master's own undo did not cover them, for a
+  cancel or for any other failure.
+
+### Decisions
+
+- **`Cancelled` is a `BaseException`.** `batch.run_batch` catches `Exception` for each
+  track and moves on, which is right for a bad file and wrong for a stop. The undo in
+  `pipeline`, `library.add` and `index` already catches `BaseException`, so those still
+  take back what they wrote.
+- **A stage at 1.0 never raises.** `pipeline.master` reports "Done" after the run is
+  whole; a cancel that lands there would say "Cancelled" beside a finished run. The job
+  ends as done.
+- **A job in its last stage finishes, and the app says so** before it happens: "It stops
+  when this stage is done, or finishes if this is the last one. Separating a song is a
+  single stage." Most kinds of job report one stage (separation, previews, versions, a
+  pitch report, the low end, a request to Claude), so for those Cancel only works while
+  they wait.
+- **A request to Claude is never cut off after it was sent.** Notes and trends report
+  their one stage before the send, so a cancel either comes before it or waits for the
+  reply, which is stored and counted as before (INV-18).
+- **What was whole is kept.** A batch that is cancelled keeps the masters it finished; a
+  vocal brought in from a full mix keeps the analysis that was done before the
+  separation; a vocal mix cancelled while "asking for AI mix notes" is kept as a run. The
+  line under the form says so.
+- **Ctrl-C was left alone.** It still waits for the running job (FO-32). Marking the job
+  on shutdown is now three lines, but it would undo a master that quitting used to let
+  finish, which is a choice (FO-71).
+
+### Measurements (4 Linux cores)
+
+- A master of the 14 s loop, cancelled while matching to the reference: the job ended
+  `cancelled` at that stage, with no run folder, no copy of the bounce, no track and no
+  upload, and the same bounce mastered straight after
+  (`tests/test_api_runs.py::test_a_cancelled_master_stops_at_its_next_stage_and_leaves_no_file`).
+- In the browser check, Cancel pressed at 8% of a master: "Cancelled after “Analyzing the
+  mix”", no run listed, the form ready again, and the next master ran as before.
+- Python tests: 570 where there were 565. Front end: 66 where there were 62
+  (`cancel.test.tsx`). Browser checks: 124 lines of PASS where there were 121.
+
+### Known gaps
+
+- A stage that is under way cannot be stopped, and a separation is one stage of minutes
+  (FO-70). Nothing has been timed on a real song (Mac item 6ab).
+- Cancel is on the screen that started the job, while that screen is open. After a
+  reload, or from another screen, there is no button (FO-9, G1).
+- A cancelled batch writes no `batch.json` for the masters it finished (FO-72), a
+  rebalance leaves its rebalanced mix (FO-73), and a vocal mix cancelled at its notes
+  shows only "Cancelled" (FO-74).
+- The old app has no Cancel (FO-75, won't do).
+
 ## Still to verify on the Mac
 
 Start with `uv run masterbench doctor` and read its rows: it answers items 2, 3, 5 and the
@@ -1875,6 +1969,11 @@ same moment can crash (FO-53). After that one it does not matter.
    was there before. Then a bounce that starts a bar later: does the warning say it was
    lined up? Note any finding that is paired wrongly, and whether a renamed bounce
    (`Song final`) is the same track for you or not.
+6ab. **Cancel, on a real song:** start a master and press Cancel; note how long it takes
+   to stop (it finishes the stage under way) and check that no run appears under Recent.
+   Start a separation with a master queued behind it: cancel the master (it should go at
+   once), then the separation (it will finish; note how long that is, since it decides
+   whether step B of R5 is worth doing).
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

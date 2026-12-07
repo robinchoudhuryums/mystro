@@ -175,7 +175,7 @@ function AddVersions({ page, extras, stems, onExtras, onStems, onRendered }: Add
         </Button>
       </div>
       {!page.has_master && <p className="small muted">This run was only analyzed. Master it to hear it encoded or on other speakers.</p>}
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </Panel>
   )

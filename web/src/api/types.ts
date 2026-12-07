@@ -23,7 +23,7 @@ export interface Calibration {
   seconds: number
 }
 
-export type JobState = 'queued' | 'running' | 'done' | 'failed'
+export type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 
 export interface Job<Result = unknown> {
   id: string
@@ -36,6 +36,8 @@ export interface Job<Result = unknown> {
   result: Result | null
   error: string | null
   finished_at: string | null
+  /** Asked to stop while running: it ends at its next stage. */
+  stopping: boolean
 }
 
 export type CheckState = 'pass' | 'warning' | 'fail' | 'skipped'

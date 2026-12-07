@@ -197,7 +197,7 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
               Suggest references for this bounce
             </Button>
           </div>
-          {asked && suggest.busy && <Progress job={suggest.job} />}
+          {asked && <Progress of={suggest} />}
           {asked && suggest.error && <p role="alert">{suggest.error}</p>}
           {suggested && (
             <ul>
@@ -256,7 +256,7 @@ export function BounceForm({ choices, recent, job, fromRun, genre: startGenre }:
           Analyze only
         </Button>
       </div>
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </form>
   )

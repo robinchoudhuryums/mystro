@@ -178,7 +178,9 @@ def import_stems(
             staging.discard()
         return {"run_id": run.manifest.id, "set": stem_set.name}
 
-    return ctx.jobs.submit("stems-import", f"Importing stems for {title.strip()}", work).to_dict()
+    return ctx.jobs.submit(
+        "stems-import", f"Importing stems for {title.strip()}", work, staging.discard
+    ).to_dict()
 
 
 @router.post("/runs/{run_id}/stems/rebalance", status_code=202)

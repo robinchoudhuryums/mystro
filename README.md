@@ -403,8 +403,11 @@ line that names the file and the setting, and the nearest real name for a misspe
 
 `masterbench ui` opens the app: ten sections (Master, Compare, Analyze, Stems, Vocal, Batch,
 Release, Progress, Library, Settings) over the engine. It has been built and checked on
-generated audio in a headless browser only, not yet on a Mac or in Safari. The UI it
-replaced is still there as a fallback:
+generated audio in a headless browser only, not yet on a Mac or in Safari. Long work runs
+one job at a time and shows its stage; Cancel takes a waiting job out at once and stops a
+running one when the stage under way is done, leaving nothing half-made (a job in its last
+stage finishes, and separating a song is a single stage). The UI it replaced is still
+there as a fallback:
 
 ```bash
 uv run masterbench ui --classic

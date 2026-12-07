@@ -232,7 +232,9 @@ Paste this into audit, plan and implement sessions.
   cap check.
 - **Process-wide state is small.** Settings load once per process; the app holds one
   `Context` with a single-worker job runner; everything else is passed as arguments. Long
-  work reports `(stage, fraction)` and reaches the page as Server-Sent Events.
+  work reports `(stage, fraction)` and reaches the page as Server-Sent Events. That report
+  is also where a job stops: once a job was asked to cancel, its next report raises
+  `jobs.Cancelled` (a `BaseException`), and whatever wrote files takes them back.
 - **Layering is clean at runtime but not by subsystem.** There are no import cycles, yet
   several Core & Storage files (`errors`, `index`, `projects`) depend on higher subsystems,
   and `vocal.mix_assistant`, `summary` and `errors` each span most of the engine.

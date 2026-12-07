@@ -13,6 +13,7 @@ const job = (changes: Partial<Job<{ n: number }>>): Job<{ n: number }> => ({
   result: null,
   error: null,
   finished_at: null,
+  stopping: false,
   ...changes,
 })
 
@@ -68,11 +69,7 @@ test('stopping closes the stream', () => {
   expect(source.closed).toBe(true)
 })
 
-test('only done and failed count as finished', () => {
-  expect(['queued', 'running', 'done', 'failed'].map((state) => finished(job({ state: state as Job['state'] })))).toEqual([
-    false,
-    false,
-    true,
-    true,
-  ])
+test('done, failed and cancelled count as finished', () => {
+  const states: Job['state'][] = ['queued', 'running', 'done', 'failed', 'cancelled']
+  expect(states.map((state) => finished(job({ state })))).toEqual([false, false, true, true, true])
 })

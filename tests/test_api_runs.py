@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 from pathlib import Path
 
 import pytest
@@ -242,6 +243,68 @@ def test_a_failed_master_says_why_and_leaves_no_upload(
     assert failed["state"] == "failed" and "missing" in failed["error"]
     assert not failed["error"].startswith("Unexpected")
     assert not any((paths.root / "uploads").iterdir())
+
+
+def test_a_cancelled_master_stops_at_its_next_stage_and_leaves_no_file(
+    client: TestClient,
+    paths: Paths,
+    reference: Reference,
+    fx: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    known = threading.Event()
+    job: dict[str, str] = {}
+    match = pipeline.matchering_engine.match
+
+    def cancel_while_matching(*args, **kwargs):
+        # The page's Cancel, pressed while the match is under way.
+        assert known.wait(10)
+        asked = client.post(f"/api/jobs/{job['id']}/cancel").json()
+        assert (asked["state"], asked["stopping"]) == ("running", True)
+        return match(*args, **kwargs)
+
+    monkeypatch.setattr(pipeline.matchering_engine, "match", cancel_while_matching)
+    started = client.post(
+        "/api/master", files=upload(fx["loop"]), data={"reference": reference.spec}
+    )
+    job["id"] = started.json()["id"]
+    known.set()
+    ended = finish(client, started)
+    # The stage under way was finished; the one after it never began.
+    assert (ended["state"], ended["stage"]) == ("cancelled", "Matching to the reference")
+    assert ended["result"] is None and ended["error"] is None and ended["stopping"] is False
+    assert not any((paths.root / "uploads").iterdir())
+    assert not any(paths.projects.iterdir()), "no run folder, no bounce, no track made for it"
+    assert client.get("/api/runs").json() == []
+    assert client.post("/api/jobs/nope/cancel").status_code == 404
+
+    # The same bounce can be mastered straight after.
+    monkeypatch.setattr(pipeline.matchering_engine, "match", match)
+    again = client.post("/api/master", files=upload(fx["loop"]), data={"reference": reference.spec})
+    assert finish(client, again)["state"] == "done"
+
+
+def test_a_job_cancelled_while_it_waits_never_runs_and_its_upload_goes(
+    client: TestClient, paths: Paths, fx: dict[str, Path]
+) -> None:
+    release = threading.Event()
+    jobs = client.app.state.context.jobs  # type: ignore[attr-defined]
+    holding = jobs.submit("test", "holding the queue", lambda progress: release.wait(10) and {})
+    try:
+        waiting = client.post("/api/analyze", files=upload(fx["loop"]))
+        assert waiting.json()["state"] == "queued"
+        assert any((paths.root / "uploads").iterdir())
+        taken = client.post(f"/api/jobs/{waiting.json()['id']}/cancel")
+        assert taken.status_code == 200 and taken.json()["state"] == "cancelled"
+        assert not any((paths.root / "uploads").iterdir())
+        assert finish(client, waiting)["state"] == "cancelled"
+    finally:
+        release.set()
+    assert jobs.get(holding.id).state in ("running", "done")
+    listed = {job["id"]: job["state"] for job in client.get("/api/jobs").json()}
+    assert listed[waiting.json()["id"]] == "cancelled"
+    assert finish(client, client.post("/api/analyze", files=upload(fx["loop"])))["state"] == "done"
+    assert len(client.get("/api/runs").json()) == 1, "only the analysis that was not cancelled"
 
 
 def test_references_are_suggested_for_a_bounce(

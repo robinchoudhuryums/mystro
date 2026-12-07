@@ -11,9 +11,11 @@ It is a fast way from a rough to a release candidate. It decides nothing creativ
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
+import shutil
 import tomllib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
@@ -491,6 +493,30 @@ def mix_id(inputs: list[str], preset: VocalChain, options: MixOptions) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
+class _Attempt:
+    """What one mix has put on disk before it is whole, so that one that fails or is stopped
+    can take it back: a mix is found by its vocal_mix.json, and a folder of parts with none
+    is found by nothing."""
+
+    def __init__(self) -> None:
+        self.new_track: Path | None = None
+        self.folder: Path | None = None
+
+    def undo(self) -> None:
+        """Called while an error is on its way out, so it must not raise one of its own."""
+        if self.folder is not None and not (self.folder / "vocal_mix.json").exists():
+            shutil.rmtree(self.folder, ignore_errors=True)
+            with contextlib.suppress(OSError):
+                self.folder.parent.rmdir()
+        project = self.new_track
+        if project is not None and project.is_dir():
+            track_file = project / "track.json"
+            with contextlib.suppress(OSError):
+                if list(project.iterdir()) == [track_file]:
+                    track_file.unlink()
+                    project.rmdir()
+
+
 def mix(
     paths: Paths,
     settings: Settings,
@@ -509,7 +535,45 @@ def mix(
     Vocal and instrumental must share a sample rate and start at the same moment, as two
     bounces of one Logic project do. With notes on, AI mix notes are asked for at the end;
     a failure there (no key, over the cap) is reported and does not undo the mix.
+
+    A mix that fails or is stopped before its master is whole leaves nothing behind: no
+    folder of parts, and no track that was made for it.
     """
+    attempt = _Attempt()
+    try:
+        return _mix(
+            attempt,
+            paths,
+            settings,
+            vocal,
+            instrumental,
+            options,
+            adlibs,
+            progress,
+            notes,
+            intent,
+            client,
+            separated,
+        )
+    except BaseException:
+        attempt.undo()
+        raise
+
+
+def _mix(
+    attempt: _Attempt,
+    paths: Paths,
+    settings: Settings,
+    vocal: Path,
+    instrumental: Path,
+    options: MixOptions | None,
+    adlibs: list[Path] | None,
+    progress: ProgressFn,
+    notes: bool,
+    intent: str,
+    client: anthropic.Anthropic | None,
+    separated: bool,
+) -> VocalMix:
     options = options or MixOptions()
     preset = get_chain(paths, options.chain)
     overrides = {"reverb_db": options.reverb_db, "delay_db": options.delay_db}
@@ -550,6 +614,9 @@ def mix(
         flags.append(Flag("preview_quality", "warn", message))
 
     title = options.title or projects.title_from_filename(instrumental)
+    project_dir = paths.projects / projects.slugify(title)
+    if not (project_dir / "track.json").exists():
+        attempt.new_track = project_dir
     track, project_dir = projects.ensure_track(paths, title, options.genre)
     genre = track.genre
     target_db, target_source, reference_db = target_for(paths, settings, options, genre)
@@ -616,6 +683,9 @@ def mix(
     inputs = [audio_io.file_sha256(file) for file in (vocal, instrumental, *(adlibs or []))]
     made = mix_id(inputs, preset, options)
     folder = project_dir / MIX_DIR / made
+    if not (folder / "vocal_mix.json").exists():
+        # An earlier mix of these files with these settings would stand here, and stays.
+        attempt.folder = folder
     files = {"mix": f"vocal-mix-{made}.wav", "lead_vocal": "lead_vocal.wav"}
     files["instrumental"] = "instrumental.wav"
     audio_io.save_wav(folder / files["mix"], total * scale, rate, 24)

@@ -113,7 +113,9 @@ def add_reference(
         reindex(ctx)
         return reference_view(added)
 
-    return ctx.jobs.submit("reference", f"Adding {source.name} to {genre}", work).to_dict()
+    return ctx.jobs.submit(
+        "reference", f"Adding {source.name} to {genre}", work, staging.discard
+    ).to_dict()
 
 
 @router.delete("/references/{genre}/{name}")

@@ -353,7 +353,7 @@ export function VocalMix() {
               Mix and master
             </Button>
           </div>
-          {job.busy && <Progress job={job.job} />}
+          <Progress of={job} />
           {job.error && <p role="alert">{job.error}</p>}
         </Panel>
         <div className={styles.main}>

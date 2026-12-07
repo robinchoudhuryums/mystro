@@ -110,7 +110,7 @@ def start_batch(
         return finished(done, ctx)
 
     title = f"Mastering {len(sources)} tracks{f' for {name.strip()}' if name.strip() else ''}"
-    return ctx.jobs.submit("batch", title, work).to_dict()
+    return ctx.jobs.submit("batch", title, work, staging.discard).to_dict()
 
 
 def versions_view(made: Versions, run: RunResult, ctx: Context) -> dict[str, Any]:

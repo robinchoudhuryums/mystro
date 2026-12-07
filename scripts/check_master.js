@@ -1,5 +1,5 @@
-// Browser check for the new app's Master screen: a dropped bounce is mastered with visible
-// progress, the result opens with its player, switching keeps the playhead and the level,
+// Browser check for the new app's Master screen: a master is cancelled and leaves nothing, a
+// dropped bounce is mastered with visible progress, the result opens with its player, switching keeps the playhead and the level,
 // sections and loops move it, a blind test is ranked, revealed and saved, and what the bounce
 // cleared since the track's earlier one is shown.
 //
@@ -100,7 +100,21 @@ const stopped = async (error) => {
     const picked = await matchTo.inputValue();
     check(picked.startsWith("hip-hop/") && pressed === "true", `a suggested reference can be chosen: ${picked}`);
   }
-  await page.getByRole("button", { name: "Master", exact: true }).click();
+  // Started and cancelled once: it stops when the stage under way is done and leaves no run.
+  const master = page.getByRole("button", { name: "Master", exact: true });
+  await master.click();
+  const cancel = page.getByRole("button", { name: "Cancel" });
+  await cancel.waitFor({ timeout: 10000 });
+  await page.waitForFunction(() => /[1-9]\d?%/.test(document.querySelector('[role="status"]')?.textContent ?? ""), null, { timeout: 60000 });
+  await cancel.click();
+  const stopped = await settled(() => page.getByRole("status").innerText().catch(() => ""), (text) => /^Cancelled/.test(text), 60000);
+  check(/^Cancelled after/.test(stopped), `a master can be cancelled: ${stopped.slice(0, 70)}`);
+  check(!/\?run=/.test(page.url()) && (await master.isEnabled()), "a cancelled master opens no result, and the form is ready again");
+  const runs = await page.evaluate(() => fetch("/api/runs").then((answer) => answer.json()));
+  check(runs.every((run) => run.kind !== "master"), "a cancelled master leaves no run");
+  await shot("master-cancelled");
+
+  await master.click();
   const progress = page.getByRole("status");
   await progress.waitFor({ timeout: 10000 });
   await page.waitForFunction(() => /[1-9]\d?%/.test(document.querySelector('[role="status"]')?.textContent ?? ""), null, { timeout: 60000 });

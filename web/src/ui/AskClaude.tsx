@@ -74,7 +74,7 @@ export function AskClaude<Written>({ previewUrl, sendUrl, request, stale, childr
           </details>
         </div>
       )}
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {(error ?? job.error) && <p role="alert">{error ?? job.error}</p>}
       {written && children(written)}
     </>
