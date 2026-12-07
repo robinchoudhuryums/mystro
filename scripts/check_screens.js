@@ -152,6 +152,18 @@ const stopped = async (error) => {
   const bass = await page.getByRole("region", { name: "Bass tuning" }).innerText();
   check(/\+35/.test(bass) && /sharp/.test(bass), "the sharp bass note is called out");
 
+  // Both runs are of one file, so there is no earlier bounce; the other run can still be named.
+  const since = page.getByRole("region", { name: "Since the last bounce" });
+  await since.waitFor({ timeout: 10000 });
+  const why = await since.getByText(/^Every earlier run/).innerText();
+  check(/no earlier bounce/.test(why), `a run with no earlier bounce says why: ${why}`);
+  const others = since.getByLabel("Compare with");
+  await others.selectOption({ index: 1 });
+  const named = page.getByRole("region", { name: "Since an earlier run" });
+  await named.getByText(/^Compared with /).waitFor({ timeout: 10000 });
+  const warned = await named.getByText(/Both runs are of the same file/).innerText();
+  check(/not from the mix/.test(warned), `another run can be picked, with a warning when it is the same file: ${warned.slice(0, 60)}`);
+
   await song.getByText("Fix the sections or the key").click();
   await song.getByLabel("Key").fill("g minor");
   await song.getByRole("button", { name: "Save the key" }).click();

@@ -242,6 +242,21 @@ The newest stems are used, Logic's before separated ones; the app's Release scre
 gets versions with the same rebalance, and a vocal-mix master gets them from its own
 vocal and instrumental.
 
+See what a new bounce did to the findings of the one before it. `analyze` and `master`
+end with one line of it ("Since the last bounce: 2 cleared, 1 new."), the watch folder's
+notification carries the same line, and the app shows the whole of it above the findings
+as soon as the bounce is in. Two files are bounces of one song when their names agree
+apart from a take number (`Song v2`, `Song_mix3`), or when you give both the same
+`--title`:
+
+```bash
+uv run masterbench changes 20261124-185126-7f55cf
+```
+
+`--against RUN_ID` compares with a run you name; the app's "Compare with" does the same.
+A bounce that got longer or shorter, or was measured against another reference or genre,
+is still compared, with a note about what that does to the comparison.
+
 See what keeps happening across your recent tracks, and ask Claude for the top habits with
 an exercise for each (numbers only; `--payload` shows what would be sent, and without it
 `trends` asks before sending, as `notes` does):

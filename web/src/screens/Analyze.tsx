@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, message } from '../api/client'
 import type { AnalysisPage } from '../api/types'
 import { MixNotes } from '../analyze/MixNotes'
+import { Since } from '../analyze/Since'
 import { Spectrum } from '../analyze/Spectrum'
 import { Dynamics, LowEnd, Song } from '../analyze/panels'
 import { Findings } from '../master/panels'
@@ -55,6 +56,7 @@ export function Analyze() {
             <Spectrum page={page} />
           </Panel>
           <LowEnd key={page.run.id} page={page} />
+          <Since key={page.run.id} runId={page.run.id} />
           <Findings findings={page.findings} limit={40} />
         </div>
         <div className={styles.side}>

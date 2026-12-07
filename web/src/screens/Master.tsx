@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, message } from '../api/client'
 import { useJob } from '../api/jobs'
+import { Since } from '../analyze/Since'
 import type { MasterChoices, RunRow, RunStarted, RunView } from '../api/types'
 import { BounceForm } from '../master/BounceForm'
 import { FilesPanel, Findings, LoudnessPanel, ReferencePanel } from '../master/panels'
@@ -41,6 +42,7 @@ function Result({ run, choices, recent }: { run: RunView; choices: MasterChoices
           <Panel hero>
             <PlayerPanel player={player} state={state} track={run.track} sections={run.sections} unavailable={run.unavailable} />
           </Panel>
+          <Since key={run.id} runId={run.id} player={player} />
           <Findings findings={run.findings} player={player} />
         </div>
         <div className={styles.side}>

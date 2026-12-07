@@ -1,11 +1,13 @@
 // Browser check for the new app's Master screen: a dropped bounce is mastered with visible
 // progress, the result opens with its player, switching keeps the playhead and the level,
-// sections and loops move it, and a blind test is ranked, revealed and saved.
+// sections and loops move it, a blind test is ranked, revealed and saved, and what the bounce
+// cleared since the track's earlier one is shown.
 //
 //   export MASTERBENCH_HOME=$(mktemp -d)
 //   uv run masterbench fixtures $MASTERBENCH_HOME/fx
 //   uv run masterbench ref add $MASTERBENCH_HOME/fx/reference.wav --genre hip-hop
 //   (add a second reference to the genre to exercise the suggestions as well)
+//   uv run masterbench analyze $MASTERBENCH_HOME/fx/clipped.wav --title loop --genre hip-hop
 //   uv run masterbench ui --no-browser &
 //   node scripts/check_master.js http://127.0.0.1:7860 $MASTERBENCH_HOME/fx/loop.wav [screenshot-folder]
 //
@@ -204,6 +206,17 @@ const stopped = async (error) => {
   const revealed = await settled(named, (text) => /A = /.test(text));
   check(/A = /.test(revealed), `revealed and saved: ${(await saved.textContent()).trim()}`);
   await page.getByRole("button", { name: "Leave blind test" }).click();
+
+  // The track's earlier bounce clipped (the steps above); this one does not.
+  const since = page.getByRole("region", { name: "Since the last bounce" });
+  await since.waitFor({ timeout: 10000 });
+  const cleared = since.getByRole("heading", { name: /^Cleared/ }).locator("..");
+  const gone = (await settled(() => cleared.innerText().catch(() => ""), (text) => /clip/i.test(text))).replace(/\s+/g, " ");
+  check(/clip/i.test(gone), `what this bounce cleared is shown without a click: ${gone.slice(0, 90)}`);
+  const told = await since.getByText(/^Compared with /).innerText();
+  check(/clipped\.wav/.test(told), `it names the bounce it was compared with: ${told}`);
+  await since.scrollIntoViewIfNeeded();
+  await shot("master-since");
 
   const jumps = page.getByRole("button", { name: /^Jump to / });
   if (await jumps.count()) {

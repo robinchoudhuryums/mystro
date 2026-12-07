@@ -184,6 +184,14 @@ checks fail, the run keeps their screenshots and the app's logs as `browser-chec
   (`NAME-stopped.png`). The files a check needs come from `masterbench fixtures --extra`
   (`fixtures.write_extra`), and a new check gets its name and its lines in
   `scripts/run_checks.sh`.
+- **"The last bounce" is read from the run files, by `progress.changes`.** It is the
+  newest earlier run of the track with another `input_sha256` and no `made_from` in its
+  settings, and it is the mix that is compared. A summary or a notification asks through
+  `progress.since`, which never raises. Two files are one track only when
+  `projects.title_from_filename` gives both the same title, so a test passes `title=` to
+  put two fixtures in one track; a later run written by hand needs a later `created_at`
+  and its own hash (`rebounce` in `tests/test_changes.py`). A new finding code gets a row
+  in `progress._FIGURES`, or it is "as before" whenever both bounces have it.
 - **A pragma that takes a lock when a connection opens is not covered by the busy
   timeout.** `db._use_wal` retries the switch to write-ahead mode for that reason; the
   macOS runner found the failure, Linux never did.
@@ -210,6 +218,8 @@ test. R1 (the install check, `masterbench doctor`) followed on 2026-12-06: `doct
 its tests joined Interfaces, S3 was reworded, and no invariant changed. R3 (the browser
 checks in CI) followed on 2026-12-07: `scripts/run_checks.sh` joined Shell & Kit, the
 checks that INV-24 and INV-25 name now run on every pull request, and no invariant changed.
+R6 ("did my fix land?", `progress.changes`) followed the same day: `tests/test_changes.py`
+joined Learning Loop, `Since.tsx` and its test joined Run Screens, and no invariant changed.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -241,7 +251,7 @@ Vocal Tuning:
 Vocal Mix Assistant:
   src/masterbench/vocal/dynamics.py, src/masterbench/vocal/mix_assistant.py, src/masterbench/vocal/chains/aggressive.toml, src/masterbench/vocal/chains/gentle.toml, src/masterbench/vocal/chains/modern-rap.toml, tests/test_vocal_mix.py
 Learning Loop:
-  src/masterbench/notes/__init__.py, src/masterbench/notes/mix_notes.py, src/masterbench/notes/trends.py, src/masterbench/notes/prompt.md, src/masterbench/notes/trends_prompt.md, src/masterbench/progress.py, src/masterbench/monitoring.py, src/masterbench/blind.py, tests/test_notes.py, tests/test_habits.py, tests/test_progress.py, tests/test_monitoring.py
+  src/masterbench/notes/__init__.py, src/masterbench/notes/mix_notes.py, src/masterbench/notes/trends.py, src/masterbench/notes/prompt.md, src/masterbench/notes/trends_prompt.md, src/masterbench/progress.py, src/masterbench/monitoring.py, src/masterbench/blind.py, tests/test_notes.py, tests/test_habits.py, tests/test_progress.py, tests/test_changes.py, tests/test_monitoring.py
 Interfaces:
   src/masterbench/cli.py, src/masterbench/doctor.py, src/masterbench/mcp_server.py, src/masterbench/watch.py, src/masterbench/summary.py, src/masterbench/views.py, quick_action/README.md, quick_action/master-with-masterbench.sh, tests/test_cli.py, tests/test_doctor.py, tests/test_mcp.py, tests/test_watch.py
 App API:
@@ -251,7 +261,7 @@ App Front End: Shell & Kit:
 App Front End: Master & Player:
   web/src/player/engine.ts, web/src/player/levels.ts, web/src/player/usePlayer.ts, web/src/player/Waveform.tsx, web/src/player/Waveform.module.css, web/src/player/PlayerPanel.tsx, web/src/player/PlayerPanel.module.css, web/src/master/BounceForm.tsx, web/src/master/BounceForm.module.css, web/src/master/panels.tsx, web/src/master/panels.module.css, web/src/master/words.ts, web/src/screens/Master.tsx, web/src/screens/Master.module.css, web/src/__tests__/player.test.ts, web/src/__tests__/master.test.ts, scripts/check_master.js
 App Front End: Run Screens:
-  web/src/screens/Compare.tsx, web/src/screens/Compare.module.css, web/src/screens/Analyze.tsx, web/src/analyze/chart.ts, web/src/analyze/Spectrum.tsx, web/src/analyze/Spectrum.module.css, web/src/analyze/panels.tsx, web/src/analyze/panels.module.css, web/src/analyze/MixNotes.tsx, web/src/analyze/MixNotes.module.css, web/src/screens/Stems.tsx, web/src/screens/Stems.module.css, web/src/screens/Batch.tsx, web/src/screens/Release.tsx, web/src/screens/Release.module.css, web/src/screens/Progress.tsx, web/src/screens/Progress.module.css, web/src/screens/Library.tsx, web/src/screens/Library.module.css, web/src/__tests__/chart.test.ts, web/src/__tests__/flows.test.tsx, scripts/check_screens.js, scripts/check_rest.js
+  web/src/screens/Compare.tsx, web/src/screens/Compare.module.css, web/src/screens/Analyze.tsx, web/src/analyze/chart.ts, web/src/analyze/Spectrum.tsx, web/src/analyze/Spectrum.module.css, web/src/analyze/panels.tsx, web/src/analyze/panels.module.css, web/src/analyze/MixNotes.tsx, web/src/analyze/MixNotes.module.css, web/src/analyze/Since.tsx, web/src/analyze/Since.module.css, web/src/screens/Stems.tsx, web/src/screens/Stems.module.css, web/src/screens/Batch.tsx, web/src/screens/Release.tsx, web/src/screens/Release.module.css, web/src/screens/Progress.tsx, web/src/screens/Progress.module.css, web/src/screens/Library.tsx, web/src/screens/Library.module.css, web/src/__tests__/chart.test.ts, web/src/__tests__/flows.test.tsx, web/src/__tests__/since.test.tsx, scripts/check_screens.js, scripts/check_rest.js
 App Front End: Vocal:
   web/src/screens/Vocal.tsx, web/src/screens/Vocal.module.css, web/src/screens/VocalMix.tsx, web/src/screens/VocalMix.module.css, web/src/vocal/notes.ts, web/src/vocal/NoteEditor.tsx, web/src/vocal/NoteEditor.module.css, web/src/vocal/Tabs.tsx, web/src/vocal/Tabs.module.css, web/src/__tests__/notes.test.ts, scripts/check_vocal_stems.js
 Gradio UI:
@@ -333,6 +343,11 @@ S8 | Library and Settings changes stick | Subsystem: App Front End: Run Screens
     - In Library, add a reference, make it the default, and build the genre's curve
     - In Settings, change the loudness target, reload the page
   Expected: the reference list, default and curve update without a reload; the new target is still there after one
+S9 | A second bounce says what changed | Subsystem: App Front End: Run Screens
+  Steps:
+    - Master a bounce, then drop a second bounce of the same song (same name, or a take suffix such as " v2")
+    - Open Analyze for the second run; with a third bounce in, pick the first under "Compare with"
+  Expected: "Since the last bounce" appears above the findings on both screens without a click, with what was cleared, what is new and the bounce it was compared with; a first bounce shows no panel
 
 ### Frozen Subsystems
 - Gradio UI — replaced by App API and the App Front End subsystems; since 2026-11-30 it is only reachable as `masterbench ui --classic`, kept as a fallback until the new app has run on the Mac; unfreeze only if the new app cannot be used there; to be deleted at the end of slice 10f

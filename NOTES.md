@@ -1306,6 +1306,24 @@ large for one session.
 - FO-63 The "Browser checks" job installs the whole Python environment again (PyTorch
   included, about 6 GB). Won't do anything about it: from uv's cache that step took 28 s
   in the job's first run, and a job of its own fails for one kind of reason.
+- FO-64 The MCP server has no tool for `progress.changes`; `compare_runs` gives the raw
+  differences only. Next audit of Interfaces (a read-only tool, a few lines).
+- FO-65 The detectors keep a limited number of moments (`MAX_EVENTS`), so a finding that
+  was left out of the earlier list can appear as new when another is cleared. Next audit
+  of Analysis: say in the report how many were left out, and let `changes` say so.
+- FO-66 `progress._head_shift` tries two ways only: cut at the end or cut at the start by
+  the whole difference. A bounce cut at both ends, or a very even one, is lined up at the
+  start. Decision, after two real bounces have been compared (Mac item 6aa): leave it, or
+  search for the shift.
+- FO-67 `progress.changes` does not warn when the thresholds in `settings.toml` or the
+  tool's version changed between the two runs, though a finding can clear for that reason
+  alone. Next audit of Learning Loop.
+- FO-68 Some findings have no figure to grade by and are "as before" whenever they are in
+  both bounces: `already_mastered`, `resonance`, `bass_out_of_key`, `silence_*`,
+  `key_uncertain`, `lossy_target`, `mono`. Next audit of Learning Loop, with R7's
+  thresholds.
+- FO-69 The old app has no "since the last bounce". Won't do: the Gradio UI is frozen and
+  goes with R10, and `masterbench changes` works beside it.
 
 ### Ideas, not fixes
 
@@ -1580,6 +1598,92 @@ closes G5 and FO-35.
 - Two checks cannot fail as written (FO-60), and the old app's two checks are not in the
   script (FO-61).
 
+## Did my fix land? (R6 of the roadmap, 2026-12-07)
+
+After a second bounce the tool showed a fresh analysis and left the comparing to memory.
+It now says what the bounce did to the findings of the one before it.
+
+### What was built
+
+- **`progress.changes(paths, run, against=None)`** compares a run's mix with the mix of
+  the track's last bounce and returns a `Changes`: every finding as cleared, better,
+  worse, as before or new; the bands that moved toward or away from what both runs were
+  measured against; the differences in loudness, true peak, range and crest; warnings;
+  and, when nothing was compared, the reason. `Changes.headline()` is the one line
+  ("Since the last bounce: 3 cleared, 1 as before."), and `progress.bounces(run)` lists
+  the track's other runs.
+- **The last bounce** is the newest earlier run of the track whose bounce is another file
+  (another `input_sha256`) and that was not made from stems or a vocal mix (`made_from`
+  in its settings). It is found from the run files, not from the index.
+- **Pairing.** Findings with the same code are paired: those tied to a moment by time
+  (spans that overlap, or starts within 1.5 s, nearest first), resonances by frequency
+  (within a sixth of an octave), and what is left in order when at most one side has a
+  time, so "muddy" for the whole song and "muddy in the hook" are one finding.
+- **Better or worse** comes from the finding's own figure and a table of which way is
+  good and how much counts (`progress._FIGURES`): 0.5 dB for the tonal ones, 0.05 for
+  correlation, one run of clipped samples, 5 cents for the bass.
+- **The command line:** `masterbench changes RUN_ID [--against RUN_ID] [--json]`, and
+  `analyze` and `master` end their summary with the line and the command that shows the
+  rest. **The watch folder's** notification ends with the same line.
+- **The app:** `GET /api/runs/{id}/changes[?against=ID]`, and a panel "Since the last
+  bounce" (`web/src/analyze/Since.tsx`) above the findings on the Master result and on
+  Analyze. It lists what is new, worse, better and cleared, folds away what is as before,
+  names the bounce it compared with, shows the warnings, and offers the track's other
+  runs under "Compare with". A track's first bounce shows no panel.
+
+### Decisions
+
+- **The mix is what is compared,** also for a mastered run: the fix was made in the mix,
+  and the master's findings depend on the reference and the target as well.
+- **A run made from stems or a vocal mix is not a bounce.** Its input is a file the tool
+  wrote. It is passed over as "the last bounce", and when it is the run being looked at
+  it is compared with the bounce before it.
+- **Two files are one track when their names agree** once a take suffix is removed
+  (`Song v2`, `Song_mix3`, `Song bounce 4`), or when `--title` says so. A bounce renamed
+  from `Song` to `Song final` is a new track and shows no panel; "Compare with" cannot
+  reach across tracks, `--against` can and says so.
+- **A change of length is tried two ways.** The loudness of each second of the two
+  bounces is lined up at the start and at the end; when the end fits better (correlation
+  better by 0.05), the earlier findings are moved by the difference and the warning says
+  so. Otherwise the warning says that findings near the end may have nothing to be
+  compared with.
+- **Bands are compared with the genre curve** when both runs used the same curve, else
+  with the reference when both used the same file, else not at all. A band moved when it
+  is 0.5 dB closer or further.
+- **The earlier wording is shown only for better or worse.** Two "as before" findings
+  nearly always differ by a digit, and showing both read as a change.
+- **A comparison that fails costs the line, never the run.** `analyze`, `master` and the
+  watch folder ask through `progress.since`, which logs what went wrong and gives
+  nothing, so the summary and the notification still come. `masterbench changes` and the
+  app's panel ask `progress.changes` itself and show the error.
+- **The first bounce shows nothing in the app.** A panel saying "nothing to compare" on
+  every new song would be noise; `masterbench changes` says it in a line.
+
+### Measurements (4 Linux cores)
+
+- The clipped fixture, then the clean loop under the same title: three cleared (clipping,
+  already mastered, DC offset), one as before (the sharp bass note); mids 0.8 dB closer
+  to the reference. The loop with a 3 kHz burst added at 10 s: a harsh moment new at
+  0:10, the sharp bass note as before, upper mids further from the reference.
+- Python tests: 565 where there were 546 (16 in `tests/test_changes.py`, one each for the
+  command, the watch folder and the route). Front end: 62 where there were 58
+  (`since.test.tsx`). Browser checks: 121 lines of PASS where there were 117; `master`
+  took 36 s and `screens` 30 s through the script.
+
+### Known gaps
+
+- Nothing has been tried on two real bounces of a song (Mac item 6aa). The tolerances
+  (1.5 s, 0.5 dB, a sixth of an octave) are first guesses.
+- The detectors list a limited number of moments, so when one is cleared another that was
+  left out before can appear as new (FO-65).
+- A bounce cut at both ends, or one whose arrangement changed in the middle, is lined up
+  at the start; the short loop fixture was too even for a cut at its start to be found
+  (FO-66).
+- Nothing warns when the thresholds or the tool's version changed between the two runs
+  (FO-67), and some findings carry no figure to grade by (FO-68).
+- The MCP server offers `compare_runs` but not this (FO-64). The old app has no panel
+  (FO-69, won't do).
+
 ## Still to verify on the Mac
 
 Start with `uv run masterbench doctor` and read its rows: it answers items 2, 3, 5 and the
@@ -1764,6 +1868,13 @@ same moment can crash (FO-53). After that one it does not matter.
    licence (it gives each 90 s and tries three); what the Watch folder, Key for Claude and
    Notifications rows say; and how long the whole list takes with your plugin folder. Then
    the same from Settings in the app ("Check this install").
+6aa. **Since the last bounce, on a real song:** bounce a mix, fix one thing a finding
+   named, bounce again as `Song v2` (or under the same name), and drop it on the Master
+   screen. Check that the panel appears without a click, that what you fixed is under
+   Cleared or "Still there, better", and that nothing is listed as new that you can hear
+   was there before. Then a bounce that starts a bar later: does the warning say it was
+   lined up? Note any finding that is paired wrongly, and whether a renamed bounce
+   (`Song final`) is the same track for you or not.
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

@@ -17,6 +17,11 @@ export function ago(stamp: string): string {
   return new Date(stamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
+/** A day and a time, for naming one run among several. */
+export function when(stamp: string): string {
+  return new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
 /** The sentence under the title: what was done, against what, and what is left to hear. */
 export function lede(run: RunView): string {
   const worth = run.findings.filter((finding) => finding.severity !== 'info').length

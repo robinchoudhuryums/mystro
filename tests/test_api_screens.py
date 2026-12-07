@@ -194,6 +194,43 @@ def test_analysis_page_and_hand_corrections(
     assert low["state"] == "done" and len(low["result"]["notes"]) == len(page["low_end"]["notes"])
 
 
+def test_changes_since_the_last_bounce_and_against_a_run_that_is_named(
+    client: TestClient, paths: Paths, settings: Settings, fx: dict[str, Path]
+) -> None:
+    first = pipeline.analyze(fx["clipped"], paths, settings, title="song").manifest.id
+    alone = client.get(f"/api/runs/{first}/changes").json()
+    assert alone["against"] is None and "first bounce" in alone["reason"]
+    assert alone["headline"] is None and alone["findings"] == [] and alone["others"] == []
+
+    second = pipeline.analyze(fx["loop"], paths, settings, title="song").manifest.id
+    found = client.get(f"/api/runs/{second}/changes").json()
+    assert found["against"]["run_id"] == first and found["against"]["file"] == "clipped.wav"
+    assert found["run"] == {**found["run"], "run_id": second, "file": "loop.wav"}
+    cleared = [f for f in found["findings"] if f["state"] == "cleared"]
+    assert "clipping" in {f["code"] for f in cleared} and found["counts"]["cleared"] == len(cleared)
+    assert found["headline"].startswith("Since the last bounce: ")
+    assert set(cleared[0]) == {
+        "code",
+        "state",
+        "severity",
+        "message",
+        "before",
+        "at_s",
+        "was",
+        "now",
+    }
+    assert [other["run_id"] for other in found["others"]] == [first]
+    assert found["loudness"]["lufs_i"] < -10 and found["warnings"] == []
+
+    # The other way round, by name: what was cleared is new.
+    back = client.get(f"/api/runs/{first}/changes", params={"against": second}).json()
+    assert back["against"]["run_id"] == second
+    assert "clipping" in {f["code"] for f in back["findings"] if f["state"] == "new"}
+
+    missing = client.get(f"/api/runs/{second}/changes", params={"against": "20000101-000000-0000"})
+    assert missing.status_code == 404 and "no run with id" in missing.json()["detail"]
+
+
 def test_notes_show_what_would_be_sent_before_anything_is(
     client: TestClient, paths: Paths, run: RunResult, monkeypatch: pytest.MonkeyPatch
 ) -> None:

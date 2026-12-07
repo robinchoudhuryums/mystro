@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from masterbench import index, projects
+from masterbench import index, progress, projects
 from masterbench import track as track_tools
 from masterbench.analysis.compare import BAND_LABELS
 from masterbench.analysis.report import AnalysisReport
@@ -118,6 +118,15 @@ def analysis_page(run: RunResult, ctx: Context) -> dict[str, Any]:
 @router.get("/analysis")
 def analysis(run_id: str, ctx: Ctx) -> dict[str, Any]:
     return analysis_page(pipeline.load_run(ctx.paths, run_id), ctx)
+
+
+@router.get("/changes")
+def changes(run_id: str, ctx: Ctx, against: str | None = None) -> dict[str, Any]:
+    """What this bounce did to the findings of the one before it, or of the run named, and
+    the track's other runs to compare with instead."""
+    run = pipeline.load_run(ctx.paths, run_id)
+    found = progress.changes(ctx.paths, run, against)
+    return {**found.to_dict(), "others": [asdict(other) for other in progress.bounces(run)]}
 
 
 class Markers(BaseModel):

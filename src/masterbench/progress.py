@@ -1,14 +1,25 @@
-"""Progress tracker: how the mixes measure up from track to track."""
+"""Progress tracker: how the mixes measure up from track to track, and what a new bounce
+of a song did to the findings of the one before it."""
 
 from __future__ import annotations
 
 import json
+import logging
 import math
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
+from typing import Any, Literal
 
-from masterbench.analysis.compare import band_label
-from masterbench.config import Thresholds
+import numpy as np
+
+from masterbench import projects, views
+from masterbench.analysis.compare import BAND_LABELS, band_label
+from masterbench.analysis.flags import Flag, Severity
+from masterbench.analysis.report import AnalysisReport
+from masterbench.config import BANDS, Paths, Thresholds
+from masterbench.master.pipeline import RunResult, load_run
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -270,3 +281,490 @@ def blind_summary(results: list[BlindResult]) -> dict[str, int]:
         kind = "Master" if result.winner.startswith("Master") else result.winner
         wins[kind] = wins.get(kind, 0) + 1
     return dict(sorted(wins.items(), key=lambda item: (-item[1], item[0])))
+
+
+# --- What changed since the last bounce -------------------------------------------------
+
+State = Literal["cleared", "better", "worse", "same", "new"]
+Moved = Literal["toward", "away", "same"]
+# Findings at a moment are one finding when their stretches overlap or start this close.
+MOMENT_S = 1.5
+# Sections are the same sections when each starts within this of where it did.
+SECTION_S = 2.0
+# A bounce this much longer or shorter is a different length.
+LENGTH_CHANGE_S = 1.0
+# A band has moved when its distance from what it is compared with changed by this much.
+BAND_MOVE_DB = 0.5
+# Resonances are found a third of an octave apart at the least; half of that is one peak.
+_RESONANCE_OCTAVES = 1 / 6
+# The figure a finding carries: which way is better, and how far it has to move to count.
+# "zero" is a distance from a comparison, better when smaller either side. Codes that are
+# not listed carry no figure that can be called better or worse.
+_FIGURES: dict[str, tuple[str, float]] = {
+    "band_": ("zero", 0.5),
+    "hook_": ("zero", 0.5),
+    "mud": ("down", 0.5),
+    "harsh": ("down", 0.5),
+    "harsh_at": ("down", 0.03),
+    "phase_at": ("up", 0.05),
+    "phase_negative": ("up", 0.05),
+    "wide_stereo": ("up", 0.05),
+    "low_end_not_mono": ("up", 0.05),
+    "phase_": ("up", 0.05),
+    "clipping": ("down", 1.0),
+    "dc_offset": ("down", 0.0005),
+    "bass_detuned": ("zero", 5.0),
+    "bass_small_speakers": ("up", 2.0),
+    "kick_bass_clash": ("down", 1.0),
+    "weak_hook_contrast": ("up", 0.5),
+    "section_markers_dropped": ("down", 1.0),
+}
+_STATE_WORDS = {
+    "cleared": "cleared",
+    "better": "better",
+    "worse": "worse",
+    "new": "new",
+    "same": "as before",
+}
+
+
+@dataclass(frozen=True)
+class Bounce:
+    """A run, as one side of a comparison or as one to pick."""
+
+    run_id: str
+    created_at: str
+    kind: str
+    file: str
+    same_file: bool = False
+
+
+@dataclass(frozen=True)
+class Change:
+    """One finding, in the earlier bounce, the later one, or both."""
+
+    code: str
+    state: State
+    severity: Severity
+    message: str
+    before: str | None = None
+    at_s: float | None = None
+    was: float | None = None
+    now: float | None = None
+
+
+@dataclass(frozen=True)
+class BandMove:
+    band: str
+    label: str
+    before_db: float
+    after_db: float
+    moved: Moved
+
+
+@dataclass(frozen=True)
+class Changes:
+    """What a bounce did to the findings of the one before it.
+
+    With no earlier bounce to compare with, `against` is None and `reason` says why.
+    """
+
+    run: Bounce
+    against: Bounce | None = None
+    reason: str | None = None
+    findings: list[Change] = field(default_factory=list)
+    bands: list[BandMove] = field(default_factory=list)
+    bands_against: str | None = None
+    loudness: dict[str, float] = field(default_factory=dict)
+    band_levels_db: dict[str, float] = field(default_factory=dict)
+    sections_lu: dict[str, float] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+    def counts(self) -> dict[str, int]:
+        found = {state: 0 for state in _STATE_WORDS}
+        for change in self.findings:
+            found[change.state] += 1
+        return found
+
+    def headline(self) -> str | None:
+        """One line for a summary or a notification; None when nothing was compared."""
+        if self.against is None:
+            return None
+        counts = self.counts()
+        parts = [f"{n} {_STATE_WORDS[state]}" for state, n in counts.items() if n]
+        if not parts:
+            return "Since the last bounce: no findings then, none now."
+        return f"Since the last bounce: {', '.join(parts)}."
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "counts": self.counts(), "headline": self.headline()}
+
+
+def _bounce(run: RunResult, other_sha: str | None = None) -> Bounce:
+    manifest = run.manifest
+    return Bounce(
+        manifest.id,
+        manifest.created_at,
+        manifest.kind,
+        manifest.input_file.rsplit("/", 1)[-1],
+        manifest.input_sha256 == other_sha,
+    )
+
+
+def _manifests(run: RunResult) -> list[projects.RunManifest]:
+    """The other runs of a run's track, newest first, from the files."""
+    found = []
+    for path in run.run_dir.parent.glob("*/run.json"):
+        if path.parent == run.run_dir:
+            continue
+        try:
+            found.append(projects.RunManifest.from_dict(json.loads(path.read_text("utf-8"))))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sorted(found, key=lambda m: (m.created_at, m.id), reverse=True)
+
+
+def bounces(run: RunResult) -> list[Bounce]:
+    """The track's other runs, newest first: what a run can be compared with."""
+    sha = run.manifest.input_sha256
+    return [
+        Bounce(m.id, m.created_at, m.kind, m.input_file.rsplit("/", 1)[-1], m.input_sha256 == sha)
+        for m in _manifests(run)
+    ]
+
+
+def _last_bounce(paths: Paths, run: RunResult) -> tuple[RunResult | None, str]:
+    """The newest earlier run of the track whose bounce is another file, or why there is none.
+
+    A mix another tool built from stems (a rebalance, a vocal mix) is not a bounce, so it
+    is passed over; such a run is itself compared with the bounce before it.
+    """
+    mine = run.manifest
+    earlier = [m for m in _manifests(run) if (m.created_at, m.id) < (mine.created_at, mine.id)]
+    if not earlier:
+        return (
+            None,
+            "This is the first bounce of this track, so there is nothing to compare it with.",
+        )
+    for manifest in earlier:
+        if manifest.input_sha256 == mine.input_sha256 or manifest.settings.get("made_from"):
+            continue
+        try:
+            found = load_run(paths, manifest.id)
+        except (LookupError, OSError, ValueError, KeyError, TypeError):
+            continue
+        if "mix" in found.reports:
+            return found, ""
+    return None, (
+        "Every earlier run of this track is of this same file, so there is no earlier bounce "
+        "to compare it with."
+    )
+
+
+def _head_shift(before: AnalysisReport, after: AnalysisReport) -> float:
+    """Seconds to add to a time in the earlier bounce to find that moment in the later one.
+
+    Bounces of one length line up as they are. When the length changed, either the end
+    moved (times still agree) or the start did (every time moves by the difference); the
+    two loudness curves say which, and the start is only believed when it fits clearly
+    better.
+    """
+    gap = after.info.duration_s - before.info.duration_s
+    if abs(gap) < LENGTH_CHANGE_S or not before.short_term_lufs or not after.short_term_lufs:
+        return 0.0
+    a = np.maximum(np.asarray(before.short_term_lufs, dtype=float), -70.0)
+    b = np.maximum(np.asarray(after.short_term_lufs, dtype=float), -70.0)
+
+    def fit(steps: int) -> float:
+        x, y = a[max(0, -steps) :], b[max(0, steps) :]
+        n = min(len(x), len(y))
+        if n < 5 or x[:n].std() == 0 or y[:n].std() == 0:
+            return -1.0
+        return float(np.corrcoef(x[:n], y[:n])[0, 1])
+
+    # The curve has a value for each second.
+    return gap if fit(round(gap)) > fit(0) + 0.05 else 0.0
+
+
+def _figure(code: str) -> tuple[str, float] | None:
+    if code in _FIGURES:
+        return _FIGURES[code]
+    families = ((prefix, rule) for prefix, rule in _FIGURES.items() if prefix.endswith("_"))
+    return next((rule for prefix, rule in families if code.startswith(prefix)), None)
+
+
+def _state(old: Flag, new: Flag) -> State:
+    rule = _figure(new.code)
+    if rule is None or old.value is None or new.value is None:
+        return "same"
+    way, step = rule
+    gain = {
+        "down": old.value - new.value,
+        "up": new.value - old.value,
+        "zero": abs(old.value) - abs(new.value),
+    }[way]
+    return "better" if gain >= step else "worse" if gain <= -step else "same"
+
+
+def _same_moment(old: Flag, new: Flag, shift: float) -> bool:
+    assert old.start_s is not None and new.start_s is not None
+    start = old.start_s + shift
+    if abs(start - new.start_s) <= MOMENT_S:
+        return True
+    if old.end_s is None or new.end_s is None:
+        return False
+    return start < new.end_s and new.start_s < old.end_s + shift
+
+
+def _pairs(old: list[Flag], new: list[Flag], shift: float) -> list[tuple[Flag | None, Flag | None]]:
+    """The findings of one code in two bounces, each beside the one it is, or beside None.
+
+    Findings at a moment pair by time, nearest first. What is left pairs in order when
+    either side is not tied to a moment (a finding about the whole song and the same one
+    about its hook are one finding); two that are both at a moment, apart, are two.
+    """
+    pairs: list[tuple[Flag | None, Flag | None]] = []
+    near = sorted(
+        (
+            (abs(a.start_s + shift - b.start_s), i, j)
+            for i, a in enumerate(old)
+            for j, b in enumerate(new)
+            if a.start_s is not None and b.start_s is not None and _same_moment(a, b, shift)
+        ),
+    )
+    taken_old: set[int] = set()
+    taken_new: set[int] = set()
+    for _, i, j in near:
+        if i in taken_old or j in taken_new:
+            continue
+        taken_old.add(i)
+        taken_new.add(j)
+        pairs.append((old[i], new[j]))
+    left_old = [f for i, f in enumerate(old) if i not in taken_old]
+    left_new = [f for j, f in enumerate(new) if j not in taken_new]
+    for a in list(left_old):
+        match = next(
+            (
+                b
+                for b in left_new
+                if (a.start_s is None or b.start_s is None) and _same_untimed(a, b)
+            ),
+            None,
+        )
+        if match is not None:
+            left_old.remove(a)
+            left_new.remove(match)
+            pairs.append((a, match))
+    pairs += [(a, None) for a in left_old]
+    pairs += [(None, b) for b in left_new]
+    return pairs
+
+
+def _same_untimed(old: Flag, new: Flag) -> bool:
+    if old.code != "resonance" or not old.value or not new.value:
+        return True
+    return abs(math.log2(new.value / old.value)) < _RESONANCE_OCTAVES
+
+
+def _shown(value: float | None) -> float | None:
+    return None if value is None else round(float(value), 4)
+
+
+_STATE_ORDER = {"new": 0, "worse": 1, "same": 2, "better": 3, "cleared": 4}
+_SEVERITY_ORDER = {"problem": 0, "warn": 1, "info": 2}
+
+
+def _findings(before: AnalysisReport, after: AnalysisReport, shift: float) -> list[Change]:
+    found: list[Change] = []
+    codes = dict.fromkeys(flag.code for flag in [*after.flags, *before.flags])
+    for code in codes:
+        old = [flag for flag in before.flags if flag.code == code]
+        new = [flag for flag in after.flags if flag.code == code]
+        for a, b in _pairs(old, new, shift):
+            if a is not None and b is not None:
+                state = _state(a, b)
+                # The earlier wording is worth a line only where the figure moved.
+                said = a.message if state != "same" and a.message != b.message else None
+                found.append(
+                    Change(
+                        code,
+                        state,
+                        b.severity,
+                        b.message,
+                        said,
+                        b.start_s,
+                        _shown(a.value),
+                        _shown(b.value),
+                    )
+                )
+            elif b is not None:
+                found.append(
+                    Change(
+                        code, "new", b.severity, b.message, None, b.start_s, None, _shown(b.value)
+                    )
+                )
+            elif a is not None:
+                at = None if a.start_s is None else round(a.start_s + shift, 2)
+                found.append(
+                    Change(code, "cleared", a.severity, a.message, None, at, _shown(a.value))
+                )
+    return sorted(
+        found,
+        key=lambda c: (_STATE_ORDER[c.state], _SEVERITY_ORDER[c.severity], c.at_s or 0.0, c.code),
+    )
+
+
+def _measured_against(run: RunResult) -> tuple[str | None, str | None, str | None]:
+    """The reference (by content), its name, and the genre curve (by when it was built)."""
+    used = run.manifest.settings
+    reference, curve = used.get("reference") or {}, used.get("curve") or {}
+    return reference.get("sha256"), reference.get("spec"), curve.get("created_at")
+
+
+def _bands(before: RunResult, after: RunResult) -> tuple[list[BandMove], str | None]:
+    """How far each band sits from what both bounces were compared with, then and now.
+
+    The genre curve when both were judged by the same one, else the reference when it is
+    the same file; with neither in common there is nothing both were measured against.
+    """
+    old, new = before.reports["mix"], after.reports["mix"]
+    old_ref, _, old_curve = _measured_against(before)
+    new_ref, _, new_curve = _measured_against(after)
+    if old.curve_deltas and new.curve_deltas and old_curve == new_curve:
+        then, now, against = old.curve_deltas, new.curve_deltas, "your genre curve"
+    elif old.band_deltas and new.band_deltas and old_ref == new_ref:
+        then, now, against = old.band_deltas, new.band_deltas, "the reference"
+    else:
+        return [], None
+    moves = []
+    for band in BANDS:
+        if band not in then or band not in now:
+            continue
+        closer = abs(then[band]) - abs(now[band])
+        moved: Moved = (
+            "toward" if closer >= BAND_MOVE_DB else "away" if closer <= -BAND_MOVE_DB else "same"
+        )
+        moves.append(
+            BandMove(band, BAND_LABELS[band], round(then[band], 2), round(now[band], 2), moved)
+        )
+    return moves, against
+
+
+def _sections_moved(before: AnalysisReport, after: AnalysisReport, shift: float) -> bool:
+    if before.sections is None or after.sections is None:
+        return False
+    old, new = before.sections.items, after.sections.items
+    if len(old) != len(new):
+        return True
+    return any(
+        a.kind != b.kind or abs(a.start_s + shift - b.start_s) > SECTION_S
+        for a, b in zip(old, new, strict=True)
+    )
+
+
+def _warnings(before: RunResult, after: RunResult, shift: float, sections_moved: bool) -> list[str]:
+    """Where the comparison would mislead, in the order it matters."""
+    old, new = before.reports["mix"], after.reports["mix"]
+    said = []
+    if before.manifest.track.slug != after.manifest.track.slug:
+        said.append(
+            f"These are two tracks ({before.manifest.track.title} and "
+            f"{after.manifest.track.title}), not two bounces of one."
+        )
+    if before.manifest.input_sha256 == after.manifest.input_sha256:
+        said.append(
+            "Both runs are of the same file, so any difference comes from what it was "
+            "measured against, not from the mix."
+        )
+    gap = new.info.duration_s - old.info.duration_s
+    if abs(gap) >= LENGTH_CHANGE_S:
+        text = (
+            f"This bounce is {abs(gap):.0f} s {'longer' if gap > 0 else 'shorter'} than the "
+            "one before."
+        )
+        if shift:
+            # More at the head puts every moment later in the file, so the song starts earlier.
+            text += (
+                f" It seems to start {abs(shift):.0f} s {'earlier' if shift > 0 else 'later'} "
+                "in the song, and the earlier findings were moved by that much to line up."
+            )
+        else:
+            text += " Findings near the end may have nothing to be compared with."
+        said.append(text)
+    if sections_moved and old.sections and new.sections:
+        then, now = len(old.sections.items), len(new.sections.items)
+        count = f" ({then} then, {now} now)" if then != now else ""
+        said.append(
+            f"The sections no longer line up{count}, so findings about the hook and the verse "
+            "compare different stretches, and section loudness is left out."
+        )
+    old_genre, new_genre = before.manifest.track.genre, after.manifest.track.genre
+    old_ref, old_name, old_curve = _measured_against(before)
+    new_ref, new_name, new_curve = _measured_against(after)
+    if old_genre != new_genre:
+        said.append(
+            f"The genre changed from {old_genre or 'none'} to {new_genre or 'none'}, so the "
+            "balance is judged against something else."
+        )
+    elif old_ref != new_ref:
+        said.append(
+            f"The reference changed ({old_name or 'none'} then, {new_name or 'none'} now), so "
+            "findings about the balance are measured against something else."
+        )
+    elif old_curve != new_curve:
+        said.append(
+            "The genre curve was built again between the two, so findings about the balance "
+            "are measured against something else."
+        )
+    return said
+
+
+def changes(paths: Paths, run: RunResult, against: str | None = None) -> Changes:
+    """What changed in a mix's findings since the track's last bounce.
+
+    The last bounce is the newest earlier run of the track whose file is another one;
+    `against` names a run to compare with instead. Findings are sorted into cleared, still
+    there (better, worse or as before, from the figure the finding carries) and new.
+    """
+    mine = _bounce(run)
+    if "mix" not in run.reports:
+        return Changes(mine, reason="This run has no analysis of a mix to compare.")
+    if against is None:
+        before, reason = _last_bounce(paths, run)
+        if before is None:
+            return Changes(mine, reason=reason)
+    else:
+        before = load_run(paths, against)
+        if before.manifest.id == run.manifest.id:
+            return Changes(mine, reason="That is this run itself.")
+        if "mix" not in before.reports:
+            return Changes(mine, reason=f"Run {against} has no analysis of a mix to compare.")
+    old, new = before.reports["mix"], run.reports["mix"]
+    shift = _head_shift(old, new)
+    sections_moved = _sections_moved(old, new, shift)
+    compared = views.compare(before, run, "mix")
+    moves, bands_against = _bands(before, run)
+    return Changes(
+        run=mine,
+        against=_bounce(before, run.manifest.input_sha256),
+        findings=_findings(old, new, shift),
+        bands=moves,
+        bands_against=bands_against,
+        loudness=compared["b_minus_a"],
+        band_levels_db=compared.get("band_level_b_minus_a_db", {}),
+        sections_lu={} if sections_moved else compared.get("section_lufs_b_minus_a", {}),
+        warnings=_warnings(before, run, shift, sections_moved),
+    )
+
+
+def since(paths: Paths, run: RunResult) -> Changes | None:
+    """`changes` for the line under a summary or in a notification.
+
+    A comparison that cannot be made costs the line, never the run that was just made, so
+    whatever goes wrong here is logged and None is returned.
+    """
+    try:
+        return changes(paths, run)
+    except Exception:
+        log.exception("could not compare %s with the bounce before it", run.manifest.id)
+        return None

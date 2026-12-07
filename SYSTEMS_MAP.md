@@ -43,7 +43,7 @@ It maps the architecture only. It makes no judgement and no recommendation.
 | `references/` | Reference library, quality badges, automatic pick, target curves |
 | `stems/`, `preview/` | Separation and import, rebalance; codec and speaker previews |
 | `vocal/` | Pitch tracking, tuning engines, presets; the vocal mix assistant |
-| `notes/`, `progress`, `monitoring`, `blind` | Requests to Claude, trends, sessions, blind tests |
+| `notes/`, `progress`, `monitoring`, `blind` | Requests to Claude, trends, what a bounce changed since the last, sessions, blind tests |
 | `summary`, `views`, `errors`, `notify` | Text summaries, plain-data views, the deliberate-error list, notifications |
 | `api/` | App server: guard, context, job runner, uploads, front-end build, routes |
 | `cli`, `watch`, `mcp_server`, `ui/` | The other interfaces |
@@ -163,7 +163,7 @@ references                 ← analysis, projects (and stems.separate, see below
 index                      ← projects, references, blind, monitoring
 master                     ← analysis, references, projects, index
 stems, preview, track, batch            ← master and below
-notes, progress            ← master, stems, preview
+notes, progress            ← master, stems, preview (progress also views)
 vocal                      ← master, stems, references, notes, index
 release                    ← master, stems, vocal
 summary, views, errors     ← most of the engine
@@ -253,13 +253,13 @@ preview  →  master, analysis, projects
 release  →  master, stems, vocal, analysis, projects
 track  →  master, stems, analysis, projects
 batch  →  master, analysis, projects
-progress  →  analysis, config
+progress  →  analysis, master, projects, views, config
 notes  →  master, stems, preview, progress, analysis, projects
 vocal  →  master, stems, references, notes, index, analysis, projects
 views  →  analysis, master, config
 summary  →  analysis, master, batch, preview, progress, release, stems, vocal
 errors  →  master, notes, preview, references, release, stems, track, vocal, audio_io
-watch  →  master, references, index, summary, notify, audio_io
+watch  →  master, references, index, progress, summary, notify, audio_io
 mcp_server  →  master, references, batch, progress, vocal, index, views, audio_io
 api  →  every engine package, plus views, summary, errors, fixtures, notify
 cli  →  everything, including api, ui, watch, mcp_server (those four lazily)

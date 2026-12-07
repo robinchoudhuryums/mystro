@@ -687,3 +687,53 @@ export interface SettingsView {
   break_interval_min: number
   spl_target_db: number
 }
+
+export type ChangeState = 'cleared' | 'better' | 'worse' | 'same' | 'new'
+
+/** A run as one side of a comparison between bounces, or as one to pick. */
+export interface Bounce {
+  run_id: string
+  created_at: string
+  kind: string
+  file: string
+  same_file: boolean
+}
+
+export interface FindingChange {
+  code: string
+  state: ChangeState
+  severity: Finding['severity']
+  message: string
+  /** What the finding said in the earlier bounce, when it got better or worse. */
+  before: string | null
+  at_s: number | null
+  was: number | null
+  now: number | null
+}
+
+export interface BandMove {
+  band: string
+  label: string
+  before_db: number
+  after_db: number
+  moved: 'toward' | 'away' | 'same'
+}
+
+/** What a bounce did to the findings of the one before it. */
+export interface ChangesView {
+  run: Bounce
+  /** Null when there was nothing to compare with; `reason` then says why. */
+  against: Bounce | null
+  reason: string | null
+  findings: FindingChange[]
+  bands: BandMove[]
+  bands_against: string | null
+  loudness: Partial<Record<'lufs_i' | 'true_peak_db' | 'lra' | 'crest_db', number>>
+  band_levels_db: Record<string, number>
+  sections_lu: Record<string, number>
+  warnings: string[]
+  counts: Record<ChangeState, number>
+  headline: string | null
+  /** The track's other runs, newest first, to compare with instead. */
+  others: Bounce[]
+}
