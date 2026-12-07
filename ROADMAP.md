@@ -152,7 +152,7 @@ a finding, not a reason to go back.
 
 **Done on 2026-12-07.** `scripts/run_checks.sh` runs the five checks (117 lines of PASS),
 each against an app of its own, in about two minutes here, and CI runs it as a fourth job
-on every pull request. What was done, the decisions and the measurements are in `NOTES.md`
+on every pull request: 3 min 41 s for the whole job in its first run, all 117 passing. What was done, the decisions and the measurements are in `NOTES.md`
 ("Browser checks in CI"). Four things went differently from the plan below. Step 5 found
 more than values read after a heading: the checks read straight after a click, or slept
 a fixed time and then read, in about fifty places, and each of those reads now waits for

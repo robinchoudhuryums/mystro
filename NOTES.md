@@ -1304,9 +1304,8 @@ large for one session.
   the nearest thing to Safari a runner has. Decision, after the Mac trial has shown
   whether Safari differs: run the five in WebKit too (about two more minutes a run).
 - FO-63 The "Browser checks" job installs the whole Python environment again (PyTorch
-  included, about 6 GB). Next audit of Core & Storage: is it worth running the checks at
-  the end of the "Python" job instead, at the price of a longer job that fails for two
-  kinds of reason?
+  included, about 6 GB). Won't do anything about it: from uv's cache that step took 28 s
+  in the job's first run, and a job of its own fails for one kind of reason.
 
 ### Ideas, not fixes
 
@@ -1565,6 +1564,11 @@ closes G5 and FO-35.
 - With every core kept busy twice over (eight busy loops on four cores), three runs: 271
   to 277 s, 117 lines of PASS each time. Before the reads were hardened this was not
   tried, so there is no figure for how often the old checks failed under load.
+- CI, the job's first run (2026-12-07, commit `f688eb4`): 3 min 41 s for the whole job,
+  117 lines of PASS. The script itself took 139 s (app 17, master 20, screens 28, vocal
+  and stems 26, rest 22), about what it takes here; the rest is system packages (21 s),
+  the Python environment from uv's cache (28 s), the front end (5 s) and the browser
+  (13 s). Well under the ten minutes the roadmap asks for.
 - The Python suite: 546 tests where there were 545 (the extra files are what they say
   and the stems add up to the song; the command's own test grew). 5 min 24 s.
 
@@ -1575,8 +1579,6 @@ closes G5 and FO-35.
 - Separating a bounce in the browser is not covered (FO-12).
 - Two checks cannot fail as written (FO-60), and the old app's two checks are not in the
   script (FO-61).
-- The job installs the whole Python environment, PyTorch included, a third time in each
-  run (FO-63).
 
 ## Still to verify on the Mac
 
