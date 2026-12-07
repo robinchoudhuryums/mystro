@@ -3,6 +3,10 @@
 Mastering, separation and tuning take seconds to minutes and all want the CPU, so jobs run
 one at a time in the order they were submitted. Each change to a job wakes whoever is
 following it.
+
+A job can be asked to stop. One that is waiting is taken out; one that is running stops
+the next time it reports a stage, because the engine is on the app's own thread pool and
+cannot be interrupted in the middle of one. Separating a song is a single stage.
 """
 
 from __future__ import annotations
@@ -19,9 +23,17 @@ from typing import Any
 Progress = Callable[[str, float], None]
 Work = Callable[[Progress], dict[str, Any]]
 
-QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
+QUEUED, RUNNING, DONE, FAILED, CANCELLED = "queued", "running", "done", "failed", "cancelled"
 KEEP_FINISHED = 50
 log = logging.getLogger(__name__)
+
+
+class Cancelled(BaseException):
+    """Raised inside a job, by its progress function, once the job was asked to stop.
+
+    Not an `Exception`: code that carries on after one track's failure (a batch) must not
+    carry on after this, while code that takes back what it wrote on any error still does.
+    """
 
 
 def _now() -> str:
@@ -40,10 +52,12 @@ class Job:
     result: dict[str, Any] | None = None
     error: str | None = None
     finished_at: str | None = None
+    # Asked to stop while running: it ends at its next stage.
+    stopping: bool = False
 
     @property
     def finished(self) -> bool:
-        return self.state in (DONE, FAILED)
+        return self.state in (DONE, FAILED, CANCELLED)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -57,14 +71,44 @@ class JobRunner:
         self._changed = threading.Condition()
         self._jobs: dict[str, Job] = {}
         self._versions: dict[str, int] = {}
+        self._unused: dict[str, Callable[[], None]] = {}
 
-    def submit(self, kind: str, title: str, work: Work) -> Job:
+    def submit(
+        self, kind: str, title: str, work: Work, unused: Callable[[], None] | None = None
+    ) -> Job:
+        """Queue `work`. `unused` is called if the job is cancelled before it starts, to
+        drop what was being kept for it (an upload), which `work` would have done itself."""
         job = Job(uuid.uuid4().hex[:12], kind, title, _now())
         with self._changed:
             self._jobs[job.id] = job
             self._versions[job.id] = 0
+            if unused is not None:
+                self._unused[job.id] = unused
             self._forget_old()
         self._pool.submit(self._run, job.id, work)
+        return job
+
+    def cancel(self, job_id: str) -> Job:
+        """Ask a job to stop, and return it as it then stands.
+
+        A job that is waiting is taken out at once. A running one is marked, and stops when
+        it next reports a stage below the last: the stage under way is finished first, and
+        a job already in its last stage finishes. One that has ended is left as it is.
+        """
+        unused = None
+        with self._changed:
+            job = self.get(job_id)
+            if job.state == QUEUED:
+                unused = self._unused.pop(job_id, None)
+                self._update(job_id, state=CANCELLED, finished_at=_now())
+            elif job.state == RUNNING and not job.stopping:
+                self._update(job_id, stopping=True)
+            job = self._jobs[job_id]
+        if unused is not None:
+            try:
+                unused()
+            except Exception:
+                log.exception("could not clear up after job %s, cancelled before it ran", job_id)
         return job
 
     def get(self, job_id: str) -> Job:
@@ -113,16 +157,31 @@ class JobRunner:
 
     def _run(self, job_id: str, work: Work) -> None:
         def progress(stage: str, fraction: float) -> None:
-            self._update(job_id, stage=stage, fraction=min(max(float(fraction), 0.0), 1.0))
+            fraction = min(max(float(fraction), 0.0), 1.0)
+            with self._changed:
+                # A stage at 1.0 is "done": the work is whole, so it ends as done.
+                if self._jobs[job_id].stopping and fraction < 1.0:
+                    raise Cancelled
+                self._update(job_id, stage=stage, fraction=fraction)
 
-        self._update(job_id, state=RUNNING)
+        with self._changed:
+            self._unused.pop(job_id, None)
+            job = self._jobs.get(job_id)
+            if job is None or job.finished:
+                # Cancelled while it waited, and perhaps forgotten since.
+                return
+            self._update(job_id, state=RUNNING)
+        ended: dict[str, Any] = {"finished_at": None, "stopping": False}
         try:
             result = work(progress)
+        except Cancelled:
+            ended |= {"state": CANCELLED}
         except self._expected as exc:
-            self._update(job_id, state=FAILED, error=str(exc), finished_at=_now())
+            ended |= {"state": FAILED, "error": str(exc)}
         except Exception as exc:
             log.exception("job %s failed", job_id)
             message = f"Unexpected error: {exc}" if str(exc) else type(exc).__name__
-            self._update(job_id, state=FAILED, error=message, finished_at=_now())
+            ended |= {"state": FAILED, "error": message}
         else:
-            self._update(job_id, state=DONE, fraction=1.0, result=result, finished_at=_now())
+            ended |= {"state": DONE, "fraction": 1.0, "result": result}
+        self._update(job_id, **{**ended, "finished_at": _now()})

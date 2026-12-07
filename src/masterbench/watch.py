@@ -13,7 +13,7 @@ from pathlib import Path
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
-from masterbench import audio_io, index, notify, summary
+from masterbench import audio_io, index, notify, progress, summary
 from masterbench.config import Paths, Settings
 from masterbench.master import pipeline
 from masterbench.master.pipeline import MasterOptions, RunResult
@@ -30,6 +30,8 @@ class WatchEvent:
     mastered: RunResult | None = None
     skipped: str | None = None
     error: str | None = None
+    # What changed since the track's last bounce, in a line; None for a first bounce.
+    since: str | None = None
 
 
 def genre_for(path: Path, root: Path) -> str | None:
@@ -73,10 +75,16 @@ def process_file(path: Path, root: Path, paths: Paths, settings: Settings) -> Wa
                 spec = library.default_spec(settings, genre)
                 options = MasterOptions.from_settings(settings, spec, genre=genre)
                 mastered = pipeline.master(path, options, paths, settings)
-        return WatchEvent(path, genre, analysis, mastered)
+        return WatchEvent(path, genre, analysis, mastered, since=_since(paths, analysis))
     except Exception as exc:  # one bad file must not stop the watcher
         log.exception("failed to process %s", path)
         return WatchEvent(path, genre, error=str(exc))
+
+
+def _since(paths: Paths, analysis: RunResult) -> str | None:
+    """The line on what changed since the last bounce, when there is one."""
+    found = progress.since(paths, analysis)
+    return found.headline() if found else None
 
 
 def describe(event: WatchEvent, settings: Settings) -> tuple[str, str, str | None]:
@@ -86,7 +94,10 @@ def describe(event: WatchEvent, settings: Settings) -> tuple[str, str, str | Non
         return f"MasterBench: {event.path.name}", event.error or event.skipped or "", None
     verb = "Mastered" if event.mastered else "Analyzed"
     url = f"http://127.0.0.1:{settings.ui_port}/?run={result.manifest.id}"
-    return f"{verb}: {result.manifest.track.title}", summary.headline(result), url
+    body = summary.headline(result)
+    if event.since:
+        body += f". {event.since}"
+    return f"{verb}: {result.manifest.track.title}", body, url
 
 
 def announce(event: WatchEvent, settings: Settings) -> None:

@@ -13,6 +13,7 @@ from conftest import FakeAPI
 from masterbench import audio_io, config, fixtures, index, summary
 from masterbench.analysis import detectors, loudness
 from masterbench.config import Paths, Settings, Thresholds
+from masterbench.master import pipeline
 from masterbench.notes import mix_notes
 from masterbench.references import library
 from masterbench.release import versions
@@ -521,6 +522,42 @@ def test_without_a_reference_the_mix_is_analyzed_and_notes_can_fail(
     assert 10 * np.log10(np.mean((total - parts) ** 2) / np.mean(total**2)) < -100
     assert "AI notes were not made" in summary.vocal_mix_text(result)
     assert "nothing to do" not in summary.vocal_mix_text(result)
+
+
+def test_a_mix_that_is_stopped_takes_back_what_it_wrote(
+    paths: Paths, settings: Settings, song, tmp_path: Path
+) -> None:
+    vocal, beat, _ = song
+    seconds = 20 * SR
+    files = (
+        fixtures.write_wav(tmp_path / "vox.wav", vocal[:seconds]),
+        fixtures.write_wav(tmp_path / "Song.wav", beat[:seconds]),
+    )
+    seen: list[str] = []
+
+    class Cancelled(BaseException):
+        """What the app's job runner raises from a progress call once Cancel was pressed."""
+
+    def stop_at_the_analysis(stage: str, fraction: float) -> None:
+        seen.append(stage)
+        if stage == "Analyzing the mix":
+            # By now the parts are written and the track has the mix as its bounce.
+            assert list((paths.projects / "song" / mix_assistant.MIX_DIR).glob("*/*.wav"))
+            raise Cancelled
+
+    with pytest.raises(Cancelled):
+        mix_assistant.mix(paths, settings, *files, progress=stop_at_the_analysis)
+    assert "Summing" in seen
+    assert not any(paths.projects.iterdir()), "no parts, no bounce, and no track made for it"
+
+    # A mix of the same files that was whole before is left as it was.
+    whole = mix_assistant.mix(paths, settings, *files)
+    kept = sorted(p.name for p in whole.folder.iterdir())
+    with pytest.raises(Cancelled):
+        mix_assistant.mix(paths, settings, *files, progress=stop_at_the_analysis)
+    assert sorted(p.name for p in whole.folder.iterdir()) == kept and "vocal_mix.json" in kept
+    assert pipeline.load_run(paths, whole.run.manifest.id).mix_path.exists()
+    assert [p.name for p in (paths.projects / "song" / "runs").iterdir()] == [whole.run.manifest.id]
 
 
 def test_inputs_that_do_not_fit_are_refused_or_flagged(

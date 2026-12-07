@@ -95,7 +95,7 @@ function Source({ overview, sourceId, onOpen }: OpenProps) {
           </Button>
         </div>
       </details>
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </>
   )
@@ -248,7 +248,8 @@ function Controls({ page, presets, engines, scales, startPreset, choices, onChoo
         </Button>
       </div>
       <p className="small muted">Checking changes nothing. Tuning writes a new file with the same length and start.</p>
-      {busy && <Progress job={report.busy ? report.job : tune.job} />}
+      <Progress of={report} />
+      <Progress of={tune} />
       {(report.error ?? tune.error) && <p role="alert">{report.error ?? tune.error}</p>}
     </>
   )
@@ -266,7 +267,7 @@ function Benchmark({ page, kept, onDone }: { page: VocalPage; kept: BenchmarkRow
           Tune with both engines, to compare blind
         </Button>
       </div>
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
       {rows && (
         <table className={styles.table}>

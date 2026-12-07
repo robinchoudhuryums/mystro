@@ -4,7 +4,7 @@ import type { Job } from './types'
 
 type Source = Pick<EventSource, 'close' | 'onmessage' | 'onerror'>
 
-export const finished = (job: Job) => job.state === 'done' || job.state === 'failed'
+export const finished = (job: Job) => job.state === 'done' || job.state === 'failed' || job.state === 'cancelled'
 
 /**
  * Follow a job's event stream until it finishes. Returns a function that stops following.
@@ -30,8 +30,9 @@ export function followJob<R>(
 }
 
 export interface JobHandle<R> {
+  /** The job as last heard of. One that was cancelled ends with no result and no error. */
   job: Job<R> | null
-  /** True from the click until the job has finished. */
+  /** True from the click until the job has finished or was cancelled. */
   busy: boolean
   error: string | null
   start: (submit: () => Promise<Job<R>>) => void

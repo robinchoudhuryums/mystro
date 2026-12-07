@@ -12,7 +12,7 @@ export interface Call {
 type Reply = (call: Call) => unknown
 
 export function job(id: string, state: Job['state'] = 'queued', result: unknown = null): Job {
-  return { id, kind: 'k', title: 't', created_at: '2026-12-01T00:00:00Z', state, stage: '', fraction: 0, result, error: null, finished_at: null }
+  return { id, kind: 'k', title: 't', created_at: '2026-12-01T00:00:00Z', state, stage: '', fraction: 0, result, error: null, finished_at: null, stopping: false }
 }
 
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

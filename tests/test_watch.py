@@ -77,6 +77,34 @@ def test_process_file_analyzes_once(
     assert again.skipped == "already analyzed" and again.analysis is None
 
 
+def test_a_second_bounce_of_a_song_says_what_changed_since_the_first(
+    paths: Paths, settings: Settings, fx: dict[str, Path], notifications, monkeypatch
+) -> None:
+    first = paths.inbox / "house" / "Night Drive v1.wav"
+    shutil.copy(fx["clipped"], first)
+    event = watch.process_file(first, paths.inbox, paths, settings)
+    assert event.analysis is not None and event.since is None
+    assert "Since the last bounce" not in watch.describe(event, settings)[1]
+
+    second = paths.inbox / "house" / "Night Drive v2.wav"
+    shutil.copy(fx["loop"], second)
+    event = watch.process_file(second, paths.inbox, paths, settings)
+    assert event.since is not None and event.since.startswith("Since the last bounce: ")
+    assert "cleared" in event.since
+    body = watch.describe(event, settings)[1]
+    assert "LUFS" in body and body.endswith(event.since)
+
+    # A comparison that cannot be made costs the line, not the analysis.
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("no comparison today")
+
+    monkeypatch.setattr(watch.progress, "changes", broken)
+    third = paths.inbox / "house" / "Night Drive v3.wav"
+    shutil.copy(fx["pink_noise"], third)
+    event = watch.process_file(third, paths.inbox, paths, settings)
+    assert event.analysis is not None and event.error is None and event.since is None
+
+
 def test_auto_master_is_opt_in_and_needs_a_default_reference(
     paths: Paths, settings: Settings, reference: Reference, fx: dict[str, Path], notifications
 ) -> None:

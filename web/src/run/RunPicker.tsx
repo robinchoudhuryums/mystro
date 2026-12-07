@@ -1,14 +1,11 @@
 import type { RunRow } from '../api/types'
+import { when } from '../master/words'
 import styles from './RunPicker.module.css'
 
 interface Props {
   runId: string | null
   recent: RunRow[]
   onChoose: (runId: string) => void
-}
-
-function when(stamp: string): string {
-  return new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 /** Switch the screen to another run. */

@@ -151,7 +151,7 @@ export function MixNotes({ page }: { page: AnalysisPage }) {
           </details>
         </div>
       )}
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {(error ?? job.error) && <p role="alert">{error ?? job.error}</p>}
       {notes && <Written notes={notes} />}
     </Panel>

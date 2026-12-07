@@ -198,7 +198,7 @@ def suggest_references(
         }
 
     title = f"References close to {bounce.path.name}"
-    return ctx.jobs.submit("suggest", title, work).to_dict()
+    return ctx.jobs.submit("suggest", title, work, bounce.discard).to_dict()
 
 
 @router.post("/master", status_code=202)
@@ -237,7 +237,9 @@ def start_master(
             bounce.discard()
         return {"run_id": result.manifest.id}
 
-    return ctx.jobs.submit("master", f"Mastering {bounce.path.name}", work).to_dict()
+    return ctx.jobs.submit(
+        "master", f"Mastering {bounce.path.name}", work, bounce.discard
+    ).to_dict()
 
 
 @router.post("/analyze", status_code=202)
@@ -256,7 +258,9 @@ def start_analysis(
             bounce.discard()
         return {"run_id": result.manifest.id}
 
-    return ctx.jobs.submit("analyze", f"Analyzing {bounce.path.name}", work).to_dict()
+    return ctx.jobs.submit(
+        "analyze", f"Analyzing {bounce.path.name}", work, bounce.discard
+    ).to_dict()
 
 
 @router.get("/runs")

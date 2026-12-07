@@ -169,7 +169,7 @@ export function Batch() {
             Master the set
           </Button>
         </div>
-        {job.busy && <Progress job={job.job} />}
+        <Progress of={job} />
         {job.error && <p role="alert">{job.error}</p>}
       </Panel>
     </>

@@ -136,7 +136,7 @@ function References({ page, genre, onGenre, onChanged }: ReferencesProps) {
           </div>
           <p className="small muted">A lossless file is best. Lossy rips, clipped or mono tracks are flagged and left out of curves and automatic picks.</p>
         </div>
-        {add.busy && <Progress job={add.job} />}
+        <Progress of={add} />
         {(error ?? add.error) && <p role="alert">{error ?? add.error}</p>}
       </Panel>
       {current && (
@@ -151,7 +151,7 @@ function References({ page, genre, onGenre, onChanged }: ReferencesProps) {
               {current.curve ? 'Rebuild the curve' : 'Build the curve'}
             </Button>
           </div>
-          {curve.busy && <Progress job={curve.job} />}
+          <Progress of={curve} />
           {curve.error && <p role="alert">{curve.error}</p>}
         </Panel>
       )}

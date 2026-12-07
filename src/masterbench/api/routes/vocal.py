@@ -159,7 +159,7 @@ def open_source(
             staging.discard()
         return {"source_id": source.id}
 
-    return ctx.jobs.submit("vocal-open", "Bringing a vocal in", work).to_dict()
+    return ctx.jobs.submit("vocal-open", "Bringing a vocal in", work, staging.discard).to_dict()
 
 
 class ReportRequest(BaseModel):
@@ -428,4 +428,6 @@ def start_mix(
             staging.discard()
         return mix_view(result, ctx)
 
-    return ctx.jobs.submit("vocal-mix", f"Mixing {lead.name} into {beat.name}", work).to_dict()
+    return ctx.jobs.submit(
+        "vocal-mix", f"Mixing {lead.name} into {beat.name}", work, staging.discard
+    ).to_dict()

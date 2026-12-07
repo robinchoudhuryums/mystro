@@ -1,4 +1,4 @@
-"""Job status, and a live stream of it as Server-Sent Events."""
+"""Job status, a live stream of it as Server-Sent Events, and a way to stop a job."""
 
 from __future__ import annotations
 
@@ -28,6 +28,13 @@ def list_jobs(ctx: Ctx) -> list[dict[str, Any]]:
 @router.get("/{job_id}")
 def get_job(job_id: str, ctx: Ctx) -> dict[str, Any]:
     return ctx.jobs.get(job_id).to_dict()
+
+
+@router.post("/{job_id}/cancel")
+def cancel_job(job_id: str, ctx: Ctx) -> dict[str, Any]:
+    """Ask a job to stop. One that is waiting is taken out; a running one stops at its next
+    stage, or finishes if it was in its last. The answer is the job as it then stands."""
+    return ctx.jobs.cancel(job_id).to_dict()
 
 
 @router.get("/{job_id}/events")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -91,6 +92,41 @@ def test_master_workflow(data_root: Path, fx: dict[str, Path]) -> None:
     assert "Ogg Vorbis" in previewed.stdout
     assert "Spotify (Normal) plays this unchanged." in previewed.stdout
     assert runner.invoke(app, ["preview", "20260101-000000-abcdef"]).exit_code == 1
+
+
+def test_changes_since_the_last_bounce_from_the_command_line(
+    data_root: Path, fx: dict[str, Path]
+) -> None:
+    first = runner.invoke(app, ["analyze", str(fx["clipped"]), "--title", "song"])
+    assert first.exit_code == 0, first.output
+    assert "Since the last bounce" not in first.stdout, "a first bounce has none before it"
+
+    second = runner.invoke(app, ["analyze", str(fx["loop"]), "--title", "song"])
+    assert second.exit_code == 0, second.output
+    line = next(
+        row for row in second.stdout.splitlines() if row.startswith("Since the last bounce")
+    )
+    assert "cleared" in line and "new" not in line
+    older, newer = sorted(path.name for path in data_root.glob("projects/song/runs/*"))
+    assert line.endswith(f"(masterbench changes {newer})")
+
+    shown = runner.invoke(app, ["changes", newer])
+    assert shown.exit_code == 0, shown.output
+    assert shown.stdout.startswith(f"loop.wav ({newer}) against clipped.wav ({older}, ")
+    assert "Cleared (" in shown.stdout and "✖ Clipping:" in shown.stdout
+    assert "Loudness -16." in shown.stdout
+
+    alone = runner.invoke(app, ["changes", older])
+    assert alone.exit_code == 0 and "first bounce of this track" in alone.stdout
+
+    named = runner.invoke(app, ["changes", older, "--against", newer, "--json"])
+    assert named.exit_code == 0, named.output
+    found = json.loads(named.stdout)
+    assert found["against"]["run_id"] == newer
+    assert "clipping" in {f["code"] for f in found["findings"] if f["state"] == "new"}
+
+    missing = runner.invoke(app, ["changes", newer, "--against", "20000101-000000-000000"])
+    assert missing.exit_code == 1 and "error: no run with id" in missing.stderr
 
 
 def test_errors_exit_nonzero_with_a_message(data_root: Path, fx: dict[str, Path]) -> None:

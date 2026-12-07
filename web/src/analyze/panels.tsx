@@ -73,7 +73,7 @@ export function LowEnd({ page }: { page: AnalysisPage }) {
           Measure again, with stems if there are any
         </Button>
       </div>
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </Panel>
   )

@@ -107,7 +107,7 @@ function Rebalance({ page, choices }: { page: StemsPage; choices: MasterChoices 
           Hear each stem alone
         </Link>
       </div>
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </Panel>
   )
@@ -163,7 +163,7 @@ function Balance({ page, onCompared }: { page: StemsPage; onCompared: (found: Di
           <p className="small muted">This separates the reference first, which takes a few minutes.</p>
         </div>
       )}
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </Panel>
   )
@@ -195,7 +195,7 @@ function Separate({ page, onDone }: { page: StemsPage; onDone: () => void }) {
           Separate this bounce
         </Button>
       </div>
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </Panel>
   )
@@ -258,7 +258,7 @@ export function ImportStems({ genres }: { genres: string[] }) {
           Bring them in
         </Button>
       </div>
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </Panel>
   )

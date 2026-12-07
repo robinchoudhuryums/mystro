@@ -98,7 +98,7 @@ function Versions({ page, onMade }: { page: ReleasePage; onMade: () => void }) {
           .
         </p>
       )}
-      {job.busy && <Progress job={job.job} />}
+      <Progress of={job} />
       {job.error && <p role="alert">{job.error}</p>}
     </Panel>
   )

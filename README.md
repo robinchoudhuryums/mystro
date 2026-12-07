@@ -242,6 +242,21 @@ The newest stems are used, Logic's before separated ones; the app's Release scre
 gets versions with the same rebalance, and a vocal-mix master gets them from its own
 vocal and instrumental.
 
+See what a new bounce did to the findings of the one before it. `analyze` and `master`
+end with one line of it ("Since the last bounce: 2 cleared, 1 new."), the watch folder's
+notification carries the same line, and the app shows the whole of it above the findings
+as soon as the bounce is in. Two files are bounces of one song when their names agree
+apart from a take number (`Song v2`, `Song_mix3`), or when you give both the same
+`--title`:
+
+```bash
+uv run masterbench changes 20261124-185126-7f55cf
+```
+
+`--against RUN_ID` compares with a run you name; the app's "Compare with" does the same.
+A bounce that got longer or shorter, or was measured against another reference or genre,
+is still compared, with a note about what that does to the comparison.
+
 See what keeps happening across your recent tracks, and ask Claude for the top habits with
 an exercise for each (numbers only; `--payload` shows what would be sent, and without it
 `trends` asks before sending, as `notes` does):
@@ -388,8 +403,11 @@ line that names the file and the setting, and the nearest real name for a misspe
 
 `masterbench ui` opens the app: ten sections (Master, Compare, Analyze, Stems, Vocal, Batch,
 Release, Progress, Library, Settings) over the engine. It has been built and checked on
-generated audio in a headless browser only, not yet on a Mac or in Safari. The UI it
-replaced is still there as a fallback:
+generated audio in a headless browser only, not yet on a Mac or in Safari. Long work runs
+one job at a time and shows its stage; Cancel takes a waiting job out at once and stops a
+running one when the stage under way is done, leaving nothing half-made (a job in its last
+stage finishes, and separating a song is a single stage). The UI it replaced is still
+there as a fallback:
 
 ```bash
 uv run masterbench ui --classic
@@ -502,7 +520,8 @@ src/masterbench/
   batch.py          EP mode and consistency report
   notes/            AI mix notes: payload, prompt, API call
   notes/trends.py   AI trend summary across tracks
-  progress.py       per-track trends, recurring flags, habits, blind-test history
+  progress.py       per-track trends, recurring flags, habits, blind-test history, and what a
+                    bounce changed since the last one
   release/          instrumental and a cappella versions with locked processing
   monitoring.py     calibration noise, listening sessions, break reminders
   mcp_server.py     MCP tools over the engine

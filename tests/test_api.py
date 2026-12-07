@@ -15,7 +15,7 @@ from masterbench import doctor, fixtures, monitoring, notify
 from masterbench.api import frontend, uploads
 from masterbench.api.app import create_app
 from masterbench.api.context import Context
-from masterbench.api.jobs import DONE, FAILED, QUEUED, RUNNING, JobRunner
+from masterbench.api.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING, JobRunner
 from masterbench.config import Paths, Settings
 
 HOME = "http://127.0.0.1:7860"
@@ -117,6 +117,90 @@ def test_expected_errors_are_shown_as_written_and_bugs_are_marked() -> None:
     assert broken.state == FAILED and broken.error == "Unexpected error: division by zero"
     with pytest.raises(LookupError):
         runner.get("nope")
+    runner.shutdown()
+
+
+def _last(runner: JobRunner, job_id: str):
+    return [job for job in runner.follow(job_id, quiet_s=5) if job is not None][-1]
+
+
+def _at_stage(runner: JobRunner, job_id: str, stage: str) -> None:
+    deadline = time.monotonic() + 5
+    while runner.get(job_id).stage != stage and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert runner.get(job_id).stage == stage
+
+
+def test_a_running_job_stops_at_its_next_stage_and_a_waiting_one_is_taken_out() -> None:
+    runner = JobRunner(expected=(LookupError,))
+    release = threading.Event()
+    did: list[str] = []
+
+    def staged(progress):
+        progress("one", 0.2)
+        release.wait(5)
+        try:
+            progress("two", 0.5)
+        except Exception:  # what a batch does with one track's failure
+            did.append("carried on")
+        finally:
+            did.append("cleared up")
+        did.append("two")
+        return {"n": 1}
+
+    def never(progress):
+        did.append("ran the cancelled job")
+        return {}
+
+    def after(progress):
+        did.append("next")
+        return {"n": 3}
+
+    first = runner.submit("test", "first", staged, lambda: did.append("first's upload"))
+    second = runner.submit("test", "second", never, lambda: did.append("second's upload"))
+    third = runner.submit("test", "third", after)
+    _at_stage(runner, first.id, "one")
+
+    # One that waits is taken out at once, and what was kept for it is dropped.
+    taken = runner.cancel(second.id)
+    assert (taken.state, taken.finished, taken.error) == (CANCELLED, True, None)
+    assert taken.finished_at and did == ["second's upload"]
+    assert _last(runner, second.id).state == CANCELLED
+
+    # One that runs is marked, and carries on until it next reports a stage.
+    marked = runner.cancel(first.id)
+    assert (marked.state, marked.stopping, marked.stage) == (RUNNING, True, "one")
+    assert runner.cancel(first.id) == marked, "asking twice changes nothing"
+    release.set()
+    stopped = _last(runner, first.id)
+    assert (stopped.state, stopped.stage, stopped.fraction) == (CANCELLED, "one", 0.2)
+    assert stopped.result is None and stopped.error is None and stopped.stopping is False
+    # The queue goes on with the job after, and an ended job is left as it ended.
+    assert _last(runner, third.id).result == {"n": 3}
+    # Its own cleanup ran, nothing carried on past the stop, and the job taken out never ran.
+    assert did == ["second's upload", "cleared up", "next"]
+    assert runner.cancel(first.id) == stopped and runner.cancel(third.id).state == DONE
+    with pytest.raises(LookupError):
+        runner.cancel("nope")
+    runner.shutdown()
+
+
+def test_a_job_in_its_last_stage_finishes_although_it_was_asked_to_stop() -> None:
+    runner = JobRunner()
+    release = threading.Event()
+
+    def one_stage(progress):
+        progress("separating", 0.1)
+        release.wait(5)
+        progress("Done", 1.0)
+        return {"stems": 4}
+
+    job = runner.submit("test", "one stage", one_stage)
+    _at_stage(runner, job.id, "separating")
+    assert runner.cancel(job.id).stopping is True
+    release.set()
+    done = _last(runner, job.id)
+    assert (done.state, done.result, done.stopping) == (DONE, {"stems": 4}, False)
     runner.shutdown()
 
 

@@ -43,7 +43,7 @@ It maps the architecture only. It makes no judgement and no recommendation.
 | `references/` | Reference library, quality badges, automatic pick, target curves |
 | `stems/`, `preview/` | Separation and import, rebalance; codec and speaker previews |
 | `vocal/` | Pitch tracking, tuning engines, presets; the vocal mix assistant |
-| `notes/`, `progress`, `monitoring`, `blind` | Requests to Claude, trends, sessions, blind tests |
+| `notes/`, `progress`, `monitoring`, `blind` | Requests to Claude, trends, what a bounce changed since the last, sessions, blind tests |
 | `summary`, `views`, `errors`, `notify` | Text summaries, plain-data views, the deliberate-error list, notifications |
 | `api/` | App server: guard, context, job runner, uploads, front-end build, routes |
 | `cli`, `watch`, `mcp_server`, `ui/` | The other interfaces |
@@ -79,7 +79,9 @@ Startup assumptions:
    Origin first.
 2. The route validates, stages the upload in `<data root>/uploads/<id>/`, builds
    `MasterOptions`, and submits a job. It returns 202 with the job.
-3. The page follows `GET /api/jobs/{id}/events` through `EventSource`.
+3. The page follows `GET /api/jobs/{id}/events` through `EventSource`. Its Cancel button
+   posts to `/api/jobs/{id}/cancel`: a waiting job is taken out, a running one stops at
+   its next stage and `pipeline` takes back what it wrote.
 4. On the worker thread, `pipeline.master`:
    1. copies the bounce into the project (`projects.open_project`) and measures it; a
       mix too short or too quiet to measure is refused here;
@@ -88,9 +90,11 @@ Startup assumptions:
    4. writes `master_24.wav` and `master_16.wav`;
    5. analyzes the master and compares both with the reference or curve;
    6. writes `run.json` and the reports, then indexes the run.
-5. The upload folder is discarded whether the job succeeds or fails.
+5. The upload folder is discarded whether the job succeeds, fails or is cancelled.
 6. The page loads `GET /api/runs/{id}`, and the player fetches each version from
-   `/api/files/...`, which serves only audio inside the data root.
+   `/api/files/...`, which serves only audio inside the data root. `GET
+   /api/runs/{id}/changes` (`progress.changes`) fills "Since the last bounce" from the run
+   files of the track's earlier bounce.
 
 Audio is transformed in step 4 only. It persists as files in the project; the index holds a
 copy of the facts.
@@ -163,7 +167,7 @@ references                 ← analysis, projects (and stems.separate, see below
 index                      ← projects, references, blind, monitoring
 master                     ← analysis, references, projects, index
 stems, preview, track, batch            ← master and below
-notes, progress            ← master, stems, preview
+notes, progress            ← master, stems, preview (progress also views)
 vocal                      ← master, stems, references, notes, index
 release                    ← master, stems, vocal
 summary, views, errors     ← most of the engine
@@ -232,7 +236,9 @@ Paste this into audit, plan and implement sessions.
   cap check.
 - **Process-wide state is small.** Settings load once per process; the app holds one
   `Context` with a single-worker job runner; everything else is passed as arguments. Long
-  work reports `(stage, fraction)` and reaches the page as Server-Sent Events.
+  work reports `(stage, fraction)` and reaches the page as Server-Sent Events. That report
+  is also where a job stops: once a job was asked to cancel, its next report raises
+  `jobs.Cancelled` (a `BaseException`), and whatever wrote files takes them back.
 - **Layering is clean at runtime but not by subsystem.** There are no import cycles, yet
   several Core & Storage files (`errors`, `index`, `projects`) depend on higher subsystems,
   and `vocal.mix_assistant`, `summary` and `errors` each span most of the engine.
@@ -253,13 +259,13 @@ preview  →  master, analysis, projects
 release  →  master, stems, vocal, analysis, projects
 track  →  master, stems, analysis, projects
 batch  →  master, analysis, projects
-progress  →  analysis, config
+progress  →  analysis, master, projects, views, config
 notes  →  master, stems, preview, progress, analysis, projects
 vocal  →  master, stems, references, notes, index, analysis, projects
 views  →  analysis, master, config
 summary  →  analysis, master, batch, preview, progress, release, stems, vocal
 errors  →  master, notes, preview, references, release, stems, track, vocal, audio_io
-watch  →  master, references, index, summary, notify, audio_io
+watch  →  master, references, index, progress, summary, notify, audio_io
 mcp_server  →  master, references, batch, progress, vocal, index, views, audio_io
 api  →  every engine package, plus views, summary, errors, fixtures, notify
 cli  →  everything, including api, ui, watch, mcp_server (those four lazily)

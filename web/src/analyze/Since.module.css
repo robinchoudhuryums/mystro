@@ -1,0 +1,92 @@
+.since {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.since[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.note {
+  padding: 10px 12px;
+  border-left: 2px solid var(--hook-mark);
+  background: var(--surface);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.problem {
+  color: var(--warn);
+}
+
+.warn {
+  color: var(--hook-mark);
+}
+
+.info {
+  color: var(--info);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.before {
+  display: block;
+}
+
+.same summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.picker select {
+  min-height: var(--control);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+}

@@ -269,7 +269,7 @@ def master(
         url = f"http://127.0.0.1:{settings.ui_port}/?run={result.manifest.id}"
         title = f"Mastered: {result.manifest.track.title}"
         notify.notify(title, summary.headline(result), url)
-    typer.echo(summary.as_text(result))
+    typer.echo(summary.as_text(result, progress.since(paths, result)))
 
 
 @app.command()
@@ -285,7 +285,25 @@ def analyze(
         result = pipeline.analyze(mix, paths, settings, genre, title, _progress)
     except ENGINE_ERRORS as exc:
         raise _fail(exc) from exc
-    typer.echo(summary.as_text(result))
+    typer.echo(summary.as_text(result, progress.since(paths, result)))
+
+
+@app.command()
+def changes(
+    run_id: Annotated[str, typer.Argument(help="The run of the newer bounce.")],
+    against: Annotated[
+        str | None,
+        typer.Option(help="Run to compare with. Default: the track's last bounce before it."),
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print it as JSON.")] = False,
+) -> None:
+    """What a bounce did to the findings of the one before it: cleared, still there, new."""
+    paths, _ = _loaded()
+    try:
+        found = progress.changes(paths, pipeline.load_run(paths, run_id), against)
+    except LookupError as exc:
+        raise _fail(exc) from exc
+    typer.echo(json.dumps(found.to_dict(), indent=2) if as_json else summary.changes_text(found))
 
 
 @app.command()

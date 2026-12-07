@@ -67,7 +67,8 @@ prepare() {
   case $1 in
     app) ;;
     master)
-      bench "${reference[@]}" && bench ref add "$fx/extra/bright reference.wav" --genre hip-hop
+      bench "${reference[@]}" && bench ref add "$fx/extra/bright reference.wav" --genre hip-hop &&
+        bench analyze "$fx/clipped.wav" --title loop --genre hip-hop
       ;;
     screens)
       bench "${reference[@]}" &&

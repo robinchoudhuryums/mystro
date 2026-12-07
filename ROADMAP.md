@@ -2,7 +2,8 @@
 
 What is planned beyond the fixes in `NOTES.md`, with a plan for each item. Written on
 2026-12-04, after the broad scan's batches and the items settled after them. R2 was done
-the same day and R1 on 2026-12-06; nothing else has been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
+the same day, R1 on 2026-12-06, R3, R6 and step A of R5 on 2026-12-07; nothing else has
+been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
 holds the findings, the follow-on items (FO) and what is still to verify on the Mac.
 
 An item is done when its "Done when" line holds and the docs say so. Sizes are in working
@@ -11,23 +12,23 @@ sessions of the kind that made the scan's batches: one session is one pull reque
 ## Order
 
 The Mac trial (`NOTES.md`, "Still to verify on the Mac") is the next step whatever else
-is done: nothing has run there or on a real song yet. R1, R2 and R3 are done. Several
-later items wait for it.
+is done: nothing has run there or on a real song yet. R1, R2, R3, R6 and step A of R5 are
+done. Several later items wait for it.
 
 | Order | Item | Size | Waits for |
 |---|---|---|---|
 | done | R2 Faster tests (2026-12-04) | 1 | |
 | done | R1 An install check that tests the real pieces (2026-12-06) | 1 | |
 | done | R3 Browser checks in CI (2026-12-07) | 1 | |
+| done | R6 "Did my fix land?" (2026-12-07) | 1 | |
+| done | R5 Cancel a running job, step A (2026-12-07) | 1 | |
 | | *The Mac trial* | | Robin |
 | 4 | R10 Remove the old Gradio app | 1 | the new app used on the Mac |
-| 5 | R6 "Did my fix land?" | 1 | nothing |
-| 6 | R4 Storage management | 2 | better after real file sizes are seen |
-| 7 | R5 Cancel a running job (step A) | 1 | nothing |
-| 8 | R7 Calibrate on real tracks | 1, a run on the Mac, 1 | the Mac and a folder of songs |
-| 9 | R8 Habits by root cause | 1 to 2 | better after R7 |
-| 10 | R9 Follow-through on mix notes | 1 | R6, and the first live request |
-| later | R5 step B: heavy jobs in a worker process | 2 | a reason (see R5) |
+| 5 | R4 Storage management | 2 | better after real file sizes are seen |
+| 6 | R7 Calibrate on real tracks | 1, a run on the Mac, 1 | the Mac and a folder of songs |
+| 7 | R8 Habits by root cause | 1 to 2 | better after R7 |
+| 8 | R9 Follow-through on mix notes | 1 | the first live request |
+| later | R5 step B: heavy jobs in a worker process | 2 | a reason (see R5; FO-70 and Mac item 6ab) |
 
 R2 came first because every later session waits on the test suite.
 
@@ -250,6 +251,17 @@ wait or to quit. Ctrl-C on `masterbench ui` waits for the job as well (FO-32). J
 on one background thread in the app's own process (`api/jobs.py`), which is also why a
 hosted plugin runs off the main thread (Mac item 6p). Recorded as ST3.
 
+**Step A was done on 2026-12-07.** Every progress bar in the app has a Cancel button. A
+job that is waiting is taken out at once; one that is running stops when the stage under
+way is done, and a cancelled master leaves no run, no bounce and no upload. What was
+built, the decisions and what is left are in `NOTES.md` ("Cancelling a job"). Three things
+went differently from the plan below. The stop is not an ordinary error (`Cancelled` is a
+`BaseException`), because a batch carries on after one track's error and must not carry
+on after this. A job in its last stage finishes: most kinds of job have one stage, a
+separation among them, so Cancel does nothing for those until step B. And the vocal mix
+got an undo of its own, since it writes its parts before the master that `_Attempt`
+covers. Step B is still open, and now has its reason written down (FO-70).
+
 **Plan, step A: stop between stages.** One session.
 
 1. A job gets a "cancel asked for" mark. The progress function every engine already calls
@@ -285,6 +297,20 @@ once.
 B's runner makes easy to add), Mac item 6p.
 
 ## R6 "Did my fix land?"
+
+**Done on 2026-12-07.** A second bounce of a song now says what it did to the first one's
+findings: in the app, a panel "Since the last bounce" on the Master result and on Analyze;
+on the command line, a line under the summary and `masterbench changes RUN_ID`; in the
+watch folder's notification, the same line. What was built, the decisions and what is left
+are in `NOTES.md` ("Did my fix land?"). Six things went differently from the plan below.
+The panel is on the Master result as well as on Analyze, since that is the screen a
+dropped bounce opens. A run made from stems or from a vocal mix is not counted as a
+bounce, so the last bounce is the last file that came from Logic. Findings are compared
+on the mix, never on the master. A bounce that is longer or shorter is tried both ways,
+cut at its end and cut at its start, and the earlier findings are moved when the start is
+what changed. Findings that are not tied to a moment are paired too, by section or by
+frequency. And `masterbench changes` has `--json`. Nothing has been tried on a real song
+(Mac item 6aa).
 
 **Why.** The loop this tool exists for is: bounce, read the findings, fix the mix, bounce
 again. After the second bounce the app shows a fresh analysis and leaves the comparing to

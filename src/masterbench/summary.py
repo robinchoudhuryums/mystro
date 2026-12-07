@@ -11,7 +11,7 @@ from masterbench.analysis.lowend import LowEnd
 from masterbench.analysis.report import AnalysisReport
 from masterbench.batch import BatchResult
 from masterbench.master.pipeline import RunResult
-from masterbench.progress import Habit
+from masterbench.progress import Changes, Habit
 from masterbench.release.versions import Versions
 from masterbench.stems.workflow import Diagnosis
 from masterbench.vocal.mix_assistant import VocalMix
@@ -69,7 +69,8 @@ def reference_line(result: RunResult) -> str | None:
     return text
 
 
-def as_text(result: RunResult) -> str:
+def as_text(result: RunResult, since: Changes | None = None) -> str:
+    """A run for the terminal. `since` adds a line on what changed since the last bounce."""
     rows = [_COLUMNS, *_rows(result)]
     widths = [max(len(row[i]) for row in rows) for i in range(len(_COLUMNS))]
     lines = [
@@ -81,6 +82,9 @@ def as_text(result: RunResult) -> str:
     lines += [picked, ""] if picked else []
     lines += analysis_lines(result)
     lines += [flag_line(flag) for flag in result.flags] or ["No flags."]
+    told = since.headline() if since else None
+    if since and told:
+        lines += ["", f"{told} (masterbench changes {since.run.run_id})"]
     if result.manifest.outputs:
         lines.append("")
         lines += [str(result.output(name)) for name in result.manifest.outputs]
@@ -109,6 +113,54 @@ def as_markdown(result: RunResult) -> str:
     picked = reference_line(result)
     if picked:
         lines += ["", picked]
+    return "\n".join(lines)
+
+
+_CHANGE_HEADS = {
+    "new": "New",
+    "worse": "Still there, worse",
+    "same": "Still there",
+    "better": "Still there, better",
+    "cleared": "Cleared",
+}
+_MOVE_WORDS = {"toward": "closer to", "away": "further from"}
+
+
+def changes_text(found: Changes) -> str:
+    """What a bounce did to the findings of the one before it, for the terminal."""
+    if found.against is None:
+        return found.reason or "Nothing to compare."
+    earlier = found.against
+    lines = [
+        f"{found.run.file} ({found.run.run_id}) against {earlier.file} "
+        f"({earlier.run_id}, {earlier.created_at[:10]})",
+        found.headline() or "",
+    ]
+    lines += [f"Note: {warning}" for warning in found.warnings]
+    for state, head in _CHANGE_HEADS.items():
+        group = [change for change in found.findings if change.state == state]
+        if not group:
+            continue
+        lines += ["", f"{head} ({len(group)})"]
+        for change in group:
+            lines.append(f"  {_ICONS[change.severity]} {change.message}")
+            if change.before:
+                lines.append(f"      before: {change.before}")
+    moved = [band for band in found.bands if band.moved != "same"]
+    if moved:
+        lines += ["", f"Balance against {found.bands_against}"]
+        lines += [
+            f"  {band.label} is {_MOVE_WORDS[band.moved]} it: {band.before_db:+.1f} dB then, "
+            f"{band.after_db:+.1f} dB now."
+            for band in moved
+        ]
+    loud = found.loudness
+    if loud:
+        lines += [
+            "",
+            f"Loudness {loud['lufs_i']:+.1f} LU, true peak {loud['true_peak_db']:+.1f} dB, "
+            f"loudness range {loud['lra']:+.1f} LU, crest {loud['crest_db']:+.1f} dB.",
+        ]
     return "\n".join(lines)
 
 
