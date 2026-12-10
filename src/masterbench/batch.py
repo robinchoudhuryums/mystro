@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import statistics
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
@@ -15,6 +16,7 @@ from masterbench.master import pipeline
 from masterbench.master.pipeline import MasterOptions, RunResult
 
 BatchProgress = Callable[[str, float], object]
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -118,6 +120,40 @@ def consistency(runs: list[RunResult], limits: Thresholds) -> ConsistencyReport:
     )
 
 
+def _record(
+    paths: Paths,
+    batch_id: str,
+    name: str,
+    options: MasterOptions,
+    asked: int,
+    runs: list[RunResult],
+    failures: list[Failure],
+    limits: Thresholds,
+    stopped: bool = False,
+) -> tuple[Path, ConsistencyReport | None]:
+    """Write the set's record: what was mastered, what failed and how the masters compare.
+
+    `asked` is how many tracks the set was to have; a set that was stopped has fewer.
+    """
+    report = consistency(runs, limits) if len(runs) >= 2 else None
+    folder = paths.root / "batches" / batch_id
+    projects.write_json(
+        folder / "batch.json",
+        {
+            "id": batch_id,
+            "name": name,
+            "created_at": projects.now_iso(),
+            "options": asdict(options),
+            "asked": asked,
+            "stopped": stopped,
+            "run_ids": [run.manifest.id for run in runs],
+            "failures": [asdict(failure) for failure in failures],
+            "report": asdict(report) if report else None,
+        },
+    )
+    return folder, report
+
+
 def run_batch(
     sources: list[Path],
     options: MasterOptions,
@@ -130,35 +166,35 @@ def run_batch(
     """Master every source with the same options. One failure does not stop the rest.
 
     references maps a file name to its own reference spec, for sets that need one per track.
+    A set that is stopped part-way keeps the masters it finished, and they get their record
+    too, marked as stopped: without one they would be a set nothing could find again.
     """
     batch_id = projects.new_run_id()
     runs: list[RunResult] = []
     failures: list[Failure] = []
-    for number, source in enumerate(sources):
-        done = number / len(sources)
-        own = (references or {}).get(source.name)
-        track_options = replace(options, reference=own or options.reference, title=None)
+    limits = settings.thresholds
+    try:
+        for number, source in enumerate(sources):
+            done = number / len(sources)
+            own = (references or {}).get(source.name)
+            track_options = replace(options, reference=own or options.reference, title=None)
 
-        def report(stage: str, fraction: float, done=done, source=source) -> None:
-            progress(f"{source.name}: {stage}", done + fraction / len(sources))
+            def report(stage: str, fraction: float, done=done, source=source) -> None:
+                progress(f"{source.name}: {stage}", done + fraction / len(sources))
 
-        try:
-            runs.append(pipeline.master(source, track_options, paths, settings, report))
-        except Exception as exc:  # an unattended batch records the failure and moves on
-            failures.append(Failure(str(source), f"{type(exc).__name__}: {exc}"))
-    report_ = consistency(runs, settings.thresholds) if len(runs) >= 2 else None
-    folder = paths.root / "batches" / batch_id
-    projects.write_json(
-        folder / "batch.json",
-        {
-            "id": batch_id,
-            "name": name,
-            "created_at": projects.now_iso(),
-            "options": asdict(options),
-            "run_ids": [run.manifest.id for run in runs],
-            "failures": [asdict(failure) for failure in failures],
-            "report": asdict(report_) if report_ else None,
-        },
-    )
+            try:
+                runs.append(pipeline.master(source, track_options, paths, settings, report))
+            except Exception as exc:  # an unattended batch records the failure and moves on
+                failures.append(Failure(str(source), f"{type(exc).__name__}: {exc}"))
+    except BaseException:
+        # Asked to stop, or ended from outside, while an error is on its way out: the record
+        # must not raise one of its own.
+        if runs:
+            try:
+                _record(paths, batch_id, name, options, len(sources), runs, failures, limits, True)
+            except OSError as exc:
+                log.warning("could not record the set that was stopped: %s", exc)
+        raise
+    folder, found = _record(paths, batch_id, name, options, len(sources), runs, failures, limits)
     progress("Done", 1.0)
-    return BatchResult(batch_id, name, folder, runs, failures, report_)
+    return BatchResult(batch_id, name, folder, runs, failures, found)

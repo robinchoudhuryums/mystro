@@ -49,6 +49,9 @@ def batch_view(stored: dict[str, Any], ctx: Context) -> dict[str, Any]:
         "name": stored["name"],
         "created_at": stored["created_at"],
         "run_ids": stored["run_ids"],
+        # A record from before 2026-12-09 has neither: every such set ran to its end.
+        "asked": stored.get("asked", len(stored["run_ids"]) + len(stored["failures"])),
+        "stopped": stored.get("stopped", False),
         "failures": [
             {"file": Path(f["source"]).name, "error": f["error"]} for f in stored["failures"]
         ],

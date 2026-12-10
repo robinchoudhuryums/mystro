@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, message } from '../api/client'
-import { useJob } from '../api/jobs'
+import { useJob, useResult } from '../api/jobs'
 import type { ComparePage, FreshEarsDue, Job } from '../api/types'
 import { PlayerPanel } from '../player/PlayerPanel'
 import { usePlayer } from '../player/usePlayer'
@@ -136,11 +136,8 @@ interface AddProps {
 
 function AddVersions({ page, extras, stems, onExtras, onStems, onRendered }: AddProps) {
   const job = useJob<unknown>()
-  const done = job.job?.state === 'done' ? job.job.id : null
-
-  useEffect(() => {
-    if (done) onRendered()
-  }, [done, onRendered])
+  // Once for each job that finishes, whatever function the parent hands down this render.
+  useResult(job.job?.state === 'done' ? job.job.id : null, onRendered)
 
   const render = (what: 'streaming' | 'speakers') =>
     job.start(() => api.post<Job<unknown>>(`/api/runs/${page.run.id}/previews/${what}`))

@@ -9,10 +9,12 @@ by the browser as coming from another site.
 
 from __future__ import annotations
 
+import sys
 import webbrowser
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import FrameType
 from urllib.parse import urlsplit
 
 import uvicorn
@@ -155,6 +157,32 @@ def create_app(paths: Paths, settings: Settings, dist: Path | None = None) -> Fa
     return app
 
 
+class Server(uvicorn.Server):
+    """A server that ends its jobs when it is told to stop (Ctrl-C).
+
+    Left to itself the server first waits for its connections, and a page that follows a
+    job holds one open until the job is done: quitting waited for the whole job. Asked at
+    the signal, a running job stops at its next stage and takes back what it had made, the
+    page hears that it was cancelled, and the server can close.
+    """
+
+    def __init__(self, config: uvicorn.Config, runner: JobRunner) -> None:
+        super().__init__(config)
+        self.runner = runner
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        if not self.should_exit:
+            for job in self.runner.shutdown():
+                stage = f" ({job.stage})" if job.stage else ""
+                print(
+                    f"{job.title}: stopping when this stage is done{stage}. A job in its last "
+                    "stage finishes first.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+        super().handle_exit(sig, frame)
+
+
 def serve(
     paths: Paths,
     settings: Settings,
@@ -167,4 +195,5 @@ def serve(
     app = create_app(paths, settings, dist)
     if browser:
         webbrowser.open(f"http://127.0.0.1:{port}/")
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    Server(config, app.state.context.jobs).run()

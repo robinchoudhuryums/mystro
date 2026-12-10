@@ -12,11 +12,12 @@ It maps the architecture only. It makes no judgement and no recommendation.
 | Entry | Where | What it starts |
 |---|---|---|
 | `masterbench` command | `pyproject.toml` → `cli.py` | A Typer app with five sub-apps (`ref`, `preset`, `stems`, `curve`, `vocal`). Most commands run once and exit. |
-| `masterbench ui` | `cli.py` → `api/frontend.py`, `api/app.py` | Builds `web/` if stale, then uvicorn on `127.0.0.1:ui_port` (7860). |
+| `masterbench ui` | `cli.py` → `api/frontend.py`, `api/app.py` | Builds `web/` if stale, then uvicorn on `127.0.0.1:ui_port` (7860). Ctrl-C asks the job runner to stop its jobs before the server closes (`api.app.Server`). |
 | `masterbench ui --classic` | `cli.py` → `ui/app.py` | The old Gradio app on `ui_port + 1`. |
 | `masterbench watch` | `cli.py` → `watch.py` | A watchdog observer over `Inbox/<genre>/`. |
 | `masterbench mcp` | `cli.py` → `mcp_server.py` | An MCP server over stdio. |
 | `masterbench doctor` | `cli.py` → `doctor.py` | The install check: fifteen checks on generated audio, a row for each. The app's "Check this install" runs the same list as a job. Plugins are hosted in child processes (`python -m masterbench.doctor`). |
+| `masterbench survey FOLDER` | `cli.py` → `survey.py` | Measures every song under a folder with `pipeline.measure`, stores nothing, and writes one file of numbers: how often each warning fired and where the songs lie against nine thresholds. |
 | Finder Quick Action | `quick_action/master-with-masterbench.sh` | Calls the command line. |
 | Browser | `web/index.html` → `main.tsx` → `App.tsx` | Eleven routes, one screen each. |
 
@@ -26,7 +27,8 @@ It maps the architecture only. It makes no judgement and no recommendation.
 - **Build:** `npm run build` (`tsc -b && vite build`) writes `web/dist`; `api/frontend.py`
   runs it when sources are newer.
 - **Deploy:** there is none; the app runs on one machine. `.github/workflows/ci.yml` runs
-  the Python and front-end checks, and the browser checks through `scripts/run_checks.sh`.
+  the Python and front-end checks, and the browser checks through `scripts/run_checks.sh`;
+  `retry-macos.yml` re-runs the macOS job once when GitHub cancelled it before it started.
 - **Top-level folders:** `src/masterbench` (engine and interfaces), `web` (front end),
   `tests`, `scripts` (stack spike and browser checks), `quick_action`, `.claude/commands`.
 
@@ -81,7 +83,9 @@ Startup assumptions:
    `MasterOptions`, and submits a job. It returns 202 with the job.
 3. The page follows `GET /api/jobs/{id}/events` through `EventSource`. Its Cancel button
    posts to `/api/jobs/{id}/cancel`: a waiting job is taken out, a running one stops at
-   its next stage and `pipeline` takes back what it wrote.
+   its next stage and `pipeline` takes back what it wrote. Ctrl-C in the terminal does
+   the same to every open job (`JobRunner.shutdown`, called from `Server.handle_exit`),
+   so the page's event stream ends and the server can close.
 4. On the worker thread, `pipeline.master`:
    1. copies the bounce into the project (`projects.open_project`) and measures it; a
       mix too short or too quiet to measure is refused here;
@@ -213,6 +217,7 @@ Where the map and the subsystem boundaries disagree:
 | `projects.py` is in Core & Storage | It depends on Analysis for the report type |
 | `track.py` is in Analysis | It imports `master`, `stems` and `projects` |
 | `blind.py`, `monitoring.py` are in Learning Loop | Core's `index` and the App API depend on them |
+| `survey.py` is in Analysis | It measures through `master.pipeline` and reads `references`, and is used by `cli` and `summary` |
 | `summary.py`, `views.py` are in Interfaces | `views` is shared with the App API; `summary` is used by `watch`, `cli`, `api` and `ui` |
 | `doctor.py` is in Interfaces | It imports most engine packages and `api/frontend.py`, and is used by `cli` and `api/routes/system.py` |
 | Vocal Tuning and Vocal Mix Assistant are separate | They share the `vocal/` package, and the mix assistant imports `notes`, which Learning Loop owns |
@@ -263,7 +268,8 @@ progress  →  analysis, master, projects, views, config
 notes  →  master, stems, preview, progress, analysis, projects
 vocal  →  master, stems, references, notes, index, analysis, projects
 views  →  analysis, master, config
-summary  →  analysis, master, batch, preview, progress, release, stems, vocal
+survey  →  master, references, analysis, projects, audio_io, config
+summary  →  analysis, master, batch, preview, progress, release, stems, survey, vocal
 errors  →  master, notes, preview, references, release, stems, track, vocal, audio_io
 watch  →  master, references, index, progress, summary, notify, audio_io
 mcp_server  →  master, references, batch, progress, vocal, index, views, audio_io

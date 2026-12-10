@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, message } from '../api/client'
-import { useJob } from '../api/jobs'
+import { useJob, useResult } from '../api/jobs'
 import type { BatchView, Job, MasterChoices } from '../api/types'
 import { Button } from '../ui/Button'
 import ui from '../ui/Fields.module.css'
@@ -33,6 +33,11 @@ function Result({ batch }: { batch: BatchView }) {
         </div>
       )}
       <Panel hero title={batch.name || 'The set'} status={`${batch.run_ids.length} mastered`}>
+        {batch.stopped && (
+          <p className={ui.flag}>
+            This set was stopped after {batch.run_ids.length + batch.failures.length} of {batch.asked} tracks. What was finished is kept.
+          </p>
+        )}
         {report ? (
           <div className={ui.scroll}>
             <table className={ui.table} style={{ minWidth: 640 }}>
@@ -104,6 +109,14 @@ export function Batch() {
     api.get<MasterChoices>('/api/master/choices').then(setChoices, failed)
     api.get<BatchView[]>('/api/batches').then((found) => setLatest(found[0] ?? null), failed)
   }, [])
+
+  // A set that is stopped keeps the masters it finished, under a record of its own.
+  useResult(job.job?.state === 'cancelled' ? job.job.id : null, () => {
+    api.get<BatchView[]>('/api/batches').then(
+      (found) => setLatest(found[0] ?? null),
+      (reason: unknown) => setProblem(message(reason)),
+    )
+  })
 
   const genre = picked ?? choices?.default_genre ?? ''
   const current = choices?.genres.find((option) => option.name === genre)

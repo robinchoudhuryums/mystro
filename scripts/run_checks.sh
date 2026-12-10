@@ -4,6 +4,7 @@
 #   scripts/run_checks.sh                  all five
 #   scripts/run_checks.sh master rest      only these
 #   SHOTS=folder scripts/run_checks.sh     keep the screenshots and the app's logs there
+#   STEM_MODELS=folder scripts/run_checks.sh   keep the stem model there (see below)
 #
 # Each check gets a data folder and a state folder of its own, generated audio, and an app
 # started on a free port and stopped afterwards, so nothing here touches ~/MasterBench.
@@ -11,6 +12,11 @@
 #
 # Needs uv, Node, curl, the front end's packages (cd web && npm ci) and Playwright's
 # Chromium (cd web && npx playwright install chromium). CI runs it as "Browser checks".
+#
+# The vocal_stems check also separates a bounce with the real model, where one is to be had:
+# in the folder STEM_MODELS names (the first run downloads the model into it, about 70 MB;
+# CI caches that folder), or else as a copy of the one this machine has already downloaded.
+# With neither, that part is passed over with a SKIP line: a check downloads nothing unasked.
 #
 # A new check gets a name in ALL and its lines in `prepare` and `browse`.
 
@@ -40,6 +46,7 @@ mkdir -p "$shots"
 shots=$(cd "$shots" && pwd)
 fx=$work/fx
 app=
+separate=0
 
 stop_app() {
   if [ -n "$app" ]; then
@@ -56,6 +63,31 @@ finish() {
 trap finish EXIT
 
 bench() { uv run masterbench "$@"; }
+
+# Where this machine keeps its stem models, and the file the default model is. Asked before
+# any check moves the state folder to one of its own.
+own_models=
+model_file=
+{
+  read -r own_models
+  read -r model_file
+} < <(uv run python -c 'from masterbench.stems import separate as s; print(s.models_dir()); print(s.MODELS[s.DEFAULT_MODEL].filename)' 2>/dev/null)
+
+# Puts the stem model where the app of a check looks for it. Status 1 when there is none.
+stem_model() {
+  local folder=$MASTERBENCH_STATE/models
+  if [ -n "${STEM_MODELS:-}" ]; then
+    mkdir -p "$STEM_MODELS" "$MASTERBENCH_STATE"
+    ln -s "$(cd "$STEM_MODELS" && pwd)" "$folder"
+  elif [ -n "$model_file" ] && [ -f "$own_models/$model_file" ]; then
+    # A copy, so that nothing a check does reaches the real folder. The model needs the
+    # lists that were downloaded with it.
+    mkdir -p "$folder"
+    cp "$own_models/$model_file" "$own_models"/*.json "$folder"/
+  else
+    return 1
+  fi
+}
 
 free_port() {
   uv run python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
@@ -86,7 +118,8 @@ browse() {
     master) node scripts/check_master.js "$base" "$fx/loop.wav" "$shots" ;;
     screens) node scripts/check_screens.js "$base" "$shots" ;;
     vocal_stems)
-      node scripts/check_vocal_stems.js "$base" "$fx/vocal.wav" "$fx/extra/stems" "$shots"
+      SEPARATE=$separate node scripts/check_vocal_stems.js "$base" "$fx/vocal.wav" \
+        "$fx/extra/stems" "$shots"
       ;;
     rest)
       node scripts/check_rest.js "$base" "$fx/extra/bright reference.wav" "$fx/loop.wav" \
@@ -99,6 +132,8 @@ one() {
   local name=$1 log=$shots/$1.server.log port base
   export MASTERBENCH_HOME=$work/$name/data MASTERBENCH_STATE=$work/$name/state
   mkdir -p "$MASTERBENCH_HOME"
+  separate=0
+  if [ "$name" = vocal_stems ] && stem_model; then separate=1; fi
   if ! prepare "$name" >"$shots/$name.prepare.log" 2>&1; then
     echo "FAIL  $name: its files could not be prepared"
     tail -n 20 "$shots/$name.prepare.log"

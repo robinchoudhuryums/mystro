@@ -5,6 +5,7 @@ A personal, local-first mastering, mix-analysis and learning workbench. Read `HA
 unverified on the Mac) before changing anything. `SYSTEMS_MAP.md` is the architecture at a
 glance; its summary is what the audit, plan and implement commands ask to have pasted in.
 `ROADMAP.md` is what is planned next, with a plan for each item (R1 to R10).
+`MAC_TRIAL.md` is the list of what to try on the Mac, in the order to do it.
 
 ## Standing rules
 
@@ -12,7 +13,7 @@ glance; its summary is what the audit, plan and implement commands ask to have p
 - Never commit audio. Tests use generated fixtures; `.gitignore` blocks audio extensions.
 - Matchering is GPLv3: this project is for personal use and is not distributed.
 - Anything that can only be checked on the Mac goes into "Still to verify on the Mac" in
-  `NOTES.md` instead of being assumed.
+  `NOTES.md` instead of being assumed, and gets a step in `MAC_TRIAL.md`.
 
 ## Commands
 
@@ -38,7 +39,7 @@ scripts/run_checks.sh
 ```
 
 That runs the new app's five browser checks (`scripts/check_*.js`), each against an app of
-its own on generated audio, in about two minutes; `scripts/run_checks.sh master rest` runs
+its own on generated audio, in a little over two minutes; `scripts/run_checks.sh master rest` runs
 only those, and `SHOTS=folder` keeps the screenshots and the app's logs. It needs the front
 end's packages and Playwright's Chromium (`cd web && npm ci && npx playwright install
 chromium`). The old app's two checks are run by hand, as their headers say.
@@ -53,7 +54,8 @@ That tries each piece of an install on generated audio and prints a row for each
 `main` is the branch that holds finished work; changes reach it by pull request.
 `.github/workflows/ci.yml` runs the three command groups above and the browser checks on
 every pull request and on each push to `main`, on Linux, and the Python suite again on a
-macOS runner. Both Python jobs run `masterbench doctor` before the tests. When the browser
+macOS runner. GitHub sometimes cancels that macOS job before it starts;
+`.github/workflows/retry-macos.yml` asks for it once more, and only then. Both Python jobs run `masterbench doctor` before the tests. When the browser
 checks fail, the run keeps their screenshots and the app's logs as `browser-check-shots`.
 
 ## Common gotchas
@@ -93,8 +95,8 @@ checks fail, the run keeps their screenshots and the app's logs as `browser-chec
   in run files can still go stale when the data folder moves (FO-6 in `NOTES.md`).
 - **A job's result is acted on once, through `useResult`** (`web/src/api/jobs.ts`). The
   older form, an effect such as `if (done) onDone()`, runs on every render unless the
-  callback keeps its identity (`useCallback`); `Compare.tsx` and `Library.tsx` still use it
-  (FO-11 in `NOTES.md`).
+  callback keeps its identity (`useCallback`). No screen uses it any more; a test of
+  `useResult` on a screen runs the job twice (`flows.test.tsx`).
 - **The index looks after itself.** `index.open_index` fills a new or emptied database from
   the files, and every later open adds the runs it lacks and drops those whose folder is
   gone. A run folder a test writes by hand is indexed at the next open; a run file that
@@ -176,7 +178,7 @@ checks fail, the run keeps their screenshots and the app's logs as `browser-chec
   test in the same file that takes only `paths` still gets an empty folder of its own.
   Anything module-scoped runs before a test's `isolated_state`: `shared` sets the state
   folder and home itself, and a module-scoped fixture that calls the engine without it
-  meets the real ones (`mixed` in `tests/test_vocal_mix.py` still does, FO-49).
+  meets the real ones.
 - **A job stops where it reports a stage.** `JobRunner.cancel` marks a running job, and
   the progress function the runner gave its work raises `jobs.Cancelled` at the next
   report below 1.0. `Cancelled` is a `BaseException`: an undo has to catch that
@@ -186,6 +188,18 @@ checks fail, the run keeps their screenshots and the app's logs as `browser-chec
   its `discard` to `submit` (`unused`). New work that writes files over several stages
   needs an undo of its own; one request to Claude reports its stage before the send and
   none after. On a screen, progress is `<Progress of={job} />` with what `useJob` gave.
+- **Ctrl-C on the app cancels its jobs first.** A page that follows a job holds a
+  connection open until the job ends, and uvicorn waits for its connections before it
+  runs any shutdown code. So `api.app.Server.handle_exit` calls `JobRunner.shutdown` at
+  the signal, which cancels every open job as Cancel does. Anything started with the app
+  that a page can wait on needs the same, or quitting hangs until it is done.
+- **A set that is stopped still writes its record.** `batch.run_batch` writes `batch.json`
+  with `stopped` and `asked` for the masters that finished, then lets the `Cancelled`
+  go on. A record from before 2026-12-09 has neither key, and `batch_view` fills them in.
+- **The stems check separates only with a model that is already there.**
+  `scripts/run_checks.sh` links `STEM_MODELS=folder` in as the check's models folder (CI,
+  from a cache), else copies the machine's own model with the `*.json` lists beside it,
+  else prints a SKIP line. Without those lists the separator tries to download them.
 - **A browser check waits for what it reads.** The page answers a click a moment later,
   and on CI's runner a longer moment: a value is read through `settled(read, wanted)`, or
   after a `waitFor` on the thing itself, never straight after a heading appears or after a
@@ -230,7 +244,11 @@ checks that INV-24 and INV-25 name now run on every pull request, and no invaria
 R6 ("did my fix land?", `progress.changes`) followed the same day: `tests/test_changes.py`
 joined Learning Loop, `Since.tsx` and its test joined Run Screens, and no invariant changed.
 Step A of R5 (cancelling a job) followed the same day: `cancel.test.tsx` joined Shell &
-Kit, S10 was added, and INV-02 and INV-23 were reworded and gained tests.
+Kit, S10 was added, and INV-02 and INV-23 were reworded and gained tests. On 2026-12-09,
+ahead of the Mac trial, came the survey command (R7 step 1; `survey.py` and its tests
+joined Analysis), `MAC_TRIAL.md`, six follow-on items and three decisions (`NOTES.md`,
+"Before the Mac trial"): `retry-macos.yml` joined Core & Storage, S11 was added, INV-23
+was reworded, and INV-02 and INV-23 each gained a test.
 
 ### Test Command
 uv run pytest && (cd web && npm run lint && npm test && npm run build)
@@ -248,9 +266,9 @@ Test Coverage Quality | Tests would fail if the behaviour broke, including contr
 
 ### Subsystems
 Core & Storage:
-  pyproject.toml, .gitignore, .python-version, .github/workflows/ci.yml, src/masterbench/__init__.py, src/masterbench/config.py, src/masterbench/audio_io.py, src/masterbench/projects.py, src/masterbench/db.py, src/masterbench/index.py, src/masterbench/errors.py, src/masterbench/notify.py, src/masterbench/fixtures.py, src/masterbench/migrations/__init__.py, src/masterbench/migrations/001_init.sql, src/masterbench/migrations/002_analysis_identity.sql, src/masterbench/migrations/003_timed_flags.sql, src/masterbench/migrations/004_song_shape.sql, src/masterbench/migrations/005_vocal_reports.sql, scripts/verify_stack.py, tests/conftest.py, tests/test_audio_io.py, tests/test_config.py, tests/test_db.py, tests/test_projects.py, tests/test_fixtures.py, tests/test_spike.py, tests/test_index.py
+  pyproject.toml, .gitignore, .python-version, .github/workflows/ci.yml, .github/workflows/retry-macos.yml, src/masterbench/__init__.py, src/masterbench/config.py, src/masterbench/audio_io.py, src/masterbench/projects.py, src/masterbench/db.py, src/masterbench/index.py, src/masterbench/errors.py, src/masterbench/notify.py, src/masterbench/fixtures.py, src/masterbench/migrations/__init__.py, src/masterbench/migrations/001_init.sql, src/masterbench/migrations/002_analysis_identity.sql, src/masterbench/migrations/003_timed_flags.sql, src/masterbench/migrations/004_song_shape.sql, src/masterbench/migrations/005_vocal_reports.sql, scripts/verify_stack.py, tests/conftest.py, tests/test_audio_io.py, tests/test_config.py, tests/test_db.py, tests/test_projects.py, tests/test_fixtures.py, tests/test_spike.py, tests/test_index.py
 Analysis:
-  src/masterbench/analysis/__init__.py, src/masterbench/analysis/compare.py, src/masterbench/analysis/detectors.py, src/masterbench/analysis/flags.py, src/masterbench/analysis/loudness.py, src/masterbench/analysis/lowend.py, src/masterbench/analysis/musical.py, src/masterbench/analysis/report.py, src/masterbench/analysis/sections.py, src/masterbench/analysis/spectrum.py, src/masterbench/analysis/stereo.py, src/masterbench/validate.py, src/masterbench/track.py, tests/test_loudness.py, tests/test_spectrum_stereo.py, tests/test_musical.py, tests/test_sections.py, tests/test_detectors.py, tests/test_lowend.py, tests/test_track.py, tests/test_validate.py
+  src/masterbench/analysis/__init__.py, src/masterbench/analysis/compare.py, src/masterbench/analysis/detectors.py, src/masterbench/analysis/flags.py, src/masterbench/analysis/loudness.py, src/masterbench/analysis/lowend.py, src/masterbench/analysis/musical.py, src/masterbench/analysis/report.py, src/masterbench/analysis/sections.py, src/masterbench/analysis/spectrum.py, src/masterbench/analysis/stereo.py, src/masterbench/validate.py, src/masterbench/track.py, src/masterbench/survey.py, tests/test_survey.py, tests/test_loudness.py, tests/test_spectrum_stereo.py, tests/test_musical.py, tests/test_sections.py, tests/test_detectors.py, tests/test_lowend.py, tests/test_track.py, tests/test_validate.py
 Mastering & Release:
   src/masterbench/master/__init__.py, src/masterbench/master/chain.py, src/masterbench/master/curve_match.py, src/masterbench/master/limiter.py, src/masterbench/master/matchering_engine.py, src/masterbench/master/pipeline.py, src/masterbench/master/presets.py, src/masterbench/master/presets/gentle-glue.toml, src/masterbench/master/presets/streaming-safe.toml, src/masterbench/master/presets/warm.toml, src/masterbench/batch.py, src/masterbench/release/__init__.py, src/masterbench/release/versions.py, tests/test_limiter.py, tests/test_pipeline.py, tests/test_chain.py, tests/test_curves.py, tests/test_batch.py, tests/test_versions.py
 References:
@@ -280,7 +298,7 @@ Gradio UI:
 
 ### Invariant Library
 INV-01 | No audio file is tracked in the repository; test audio is generated at test time | Subsystem: Core & Storage | Verify: `git ls-files` shows no .wav/.aif/.aiff/.flac/.mp3/.m4a/.aac/.ogg/.opus; .gitignore lists them
-INV-02 | An input bounce is copied into its project and never modified or overwritten; a different file with the same name gets a hash-suffixed name; a run that fails or is cancelled takes back only what it added itself (its run folder, a copy made for it, a project made for it, a vocal mix's parts), and nothing once the run is whole | Subsystem: Core & Storage | Verify: tests/test_projects.py::test_a_new_bounce_with_the_same_name_never_overwrites, ::test_open_project_stores_the_bounce_once; tests/test_pipeline.py::test_a_run_that_fails_leaves_nothing_behind; tests/test_api_runs.py::test_a_cancelled_master_stops_at_its_next_stage_and_leaves_no_file; tests/test_vocal_mix.py::test_a_mix_that_is_stopped_takes_back_what_it_wrote
+INV-02 | An input bounce is copied into its project and never modified or overwritten; a different file with the same name gets a hash-suffixed name; a run that fails or is cancelled takes back only what it added itself (its run folder, a copy made for it, a project made for it, a vocal mix's parts), and nothing once the run is whole | Subsystem: Core & Storage | Verify: tests/test_projects.py::test_a_new_bounce_with_the_same_name_never_overwrites, ::test_open_project_stores_the_bounce_once; tests/test_pipeline.py::test_a_run_that_fails_leaves_nothing_behind; tests/test_api_runs.py::test_a_cancelled_master_stops_at_its_next_stage_and_leaves_no_file; tests/test_vocal_mix.py::test_a_mix_that_is_stopped_takes_back_what_it_wrote; tests/test_stems.py::test_a_rebalance_whose_master_stops_takes_its_mix_back
 INV-03 | JSON files on disk are the source of truth; deleting the database and reindexing restores the same index, a new or emptied index fills itself when opened, and every open brings it level with the run folders | Subsystem: Core & Storage | Verify: tests/test_pipeline.py::test_deleting_the_database_and_reindexing_restores_it; tests/test_notes.py::test_notes_are_indexed_and_survive_reindex; tests/test_index.py::test_a_fill_that_does_not_finish_is_done_again, ::test_a_run_that_was_saved_but_not_indexed_is_caught_up
 INV-04 | When the data root is in a synced folder (iCloud Drive, Dropbox, OneDrive, Google Drive, Documents or Desktop where iCloud Drive exists, or a link into one), the SQLite index lives in the local state folder, never in the data root | Subsystem: Core & Storage | Verify: tests/test_config.py::test_index_stays_local_when_the_data_root_is_synced, ::test_a_data_root_reached_through_a_link_or_in_documents_counts_as_synced
 INV-05 | Migrations are numbered contiguously from 1, each applied once in a transaction, also when connections open a new database together; a database newer than the code is refused | Subsystem: Core & Storage | Verify: tests/test_db.py::test_migrations_are_contiguous_from_one, ::test_failed_migration_rolls_back, ::test_connections_opening_a_new_database_together_do_not_collide, ::test_opening_waits_for_a_connection_that_is_opening_or_closing, ::test_database_newer_than_code_is_refused
@@ -301,7 +319,7 @@ INV-19 | The MCP server is read-only unless mcp_allow_writes is true, and reads 
 INV-20 | The watch folder only analyzes unless watch_auto_master is on, waits for a file to stop growing before reading it, and analyzes a bounce written over an earlier one of the same name | Subsystem: Interfaces | Verify: tests/test_watch.py::test_auto_master_is_opt_in_and_needs_a_default_reference, ::test_wait_until_stable_outlasts_a_chunked_write, ::test_a_bounce_written_over_an_earlier_one_is_analyzed_too
 INV-21 | Local servers bind to 127.0.0.1 only, and the API refuses any request that names another host, carries another origin, or is marked by the browser as coming from another site (following a link to one of the app's pages excepted) | Subsystem: App API | Verify: tests/test_api.py::test_requests_from_other_sites_and_hosts_are_refused; api/app.py `serve` and ui/app.py `launch` pass host 127.0.0.1
 INV-22 | The API serves only audio files that resolve inside the data root: no traversal, no symlink escape, no non-audio file | Subsystem: App API | Verify: tests/test_api.py::test_files_outside_the_data_root_are_refused
-INV-23 | Only lossless uploads are accepted, by what the file holds as well as by its name, an upload is removed when its job ends either way or is cancelled before it ran, one left by an app that stopped is removed at a later start once it is a day old, heavy jobs run one at a time in order, a job asked to stop ends at its next stage as cancelled and not as failed, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api_stems_vocal.py::test_logic_stems_are_imported_measured_and_rebalanced; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked, ::test_uploads_left_by_an_app_that_stopped_are_removed_at_the_next_start, ::test_a_running_job_stops_at_its_next_stage_and_a_waiting_one_is_taken_out; tests/test_api_runs.py::test_a_job_cancelled_while_it_waits_never_runs_and_its_upload_goes
+INV-23 | Only lossless uploads are accepted, by what the file holds as well as by its name, an upload is removed when its job ends either way or is cancelled before it ran, one left by an app that stopped is removed at a later start once it is a day old, heavy jobs run one at a time in order, a job asked to stop ends at its next stage as cancelled and not as failed, closing the app asks every open job to stop, and deliberate engine errors reach the user as written | Subsystem: App API | Verify: tests/test_api_runs.py::test_a_failed_master_says_why_and_leaves_no_upload, ::test_bad_requests_are_refused_before_any_work; tests/test_api_stems_vocal.py::test_logic_stems_are_imported_measured_and_rebalanced; tests/test_api.py::test_jobs_run_one_at_a_time_in_order, ::test_expected_errors_are_shown_as_written_and_bugs_are_marked, ::test_uploads_left_by_an_app_that_stopped_are_removed_at_the_next_start, ::test_a_running_job_stops_at_its_next_stage_and_a_waiting_one_is_taken_out, ::test_closing_the_app_stops_the_running_job_and_takes_out_the_waiting_one; tests/test_api_runs.py::test_a_job_cancelled_while_it_waits_never_runs_and_its_upload_goes
 INV-24 | With matching on, the player turns every version down to the quietest and boosts none; switching version neither restarts playback nor moves the playhead; one set of voices plays at a time, on one clock, however Play is pressed and wherever a loop ends | Subsystem: App Front End: Master & Player | Verify: web/src/__tests__/player.test.ts ("matching turns every source down...", "switching keeps every node running...", "a second Play while the audio is still starting...", "a loop past a shorter version's end..."); scripts/check_master.js
 INV-25 | The app's page makes no request to any host but its own | Subsystem: App Front End: Shell & Kit | Verify: scripts/check_app.js and scripts/check_master.js "no requests to other hosts"
 INV-26 | A request to Claude from the app is two steps: a preview that sends nothing and returns the exact payload, its cost and its hash, then a send that must carry that hash and is refused when what would be sent is no longer that payload; no screen sends in one step, and a command that sends shows the cost and asks first unless told --yes | Subsystem: App API | Verify: tests/test_cli.py::test_batch_and_notes_from_the_command_line; tests/test_api_screens.py::test_notes_show_what_would_be_sent_before_anything_is, ::test_notes_past_the_cap_are_refused; tests/test_api_rest.py::test_progress_gathers_tracks_tests_and_a_trend_summary; tests/test_notes.py::test_a_send_must_be_the_payload_that_was_previewed; web/src/__tests__/claude.test.tsx
@@ -364,6 +382,12 @@ S10 | Cancel a master | Subsystem: App Front End: Shell & Kit
     - Drop a WAV on the Master screen, press Master, then Cancel while the bar moves
     - Press Master again and let it finish
   Expected: the bar says "Stopping after" and then "Cancelled after" a stage, with no error; nothing new is under Recent; the second master finishes as usual
+S11 | Quit while a master runs | Subsystem: App API
+  Steps:
+    - uv run masterbench ui
+    - Drop a WAV on the Master screen, press Master, then Ctrl-C in the terminal while the bar moves
+    - Start the app again and look under Recent
+  Expected: the terminal names the job and says it stops when the stage is done; the prompt returns within that stage; nothing new is under Recent
 
 ### Frozen Subsystems
 - Gradio UI — replaced by App API and the App Front End subsystems; since 2026-11-30 it is only reachable as `masterbench ui --classic`, kept as a fallback until the new app has run on the Mac; unfreeze only if the new app cannot be used there; to be deleted at the end of slice 10f

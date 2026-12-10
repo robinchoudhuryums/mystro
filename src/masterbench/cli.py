@@ -23,6 +23,7 @@ from masterbench import (
     progress,
     projects,
     summary,
+    survey,
 )
 from masterbench import track as track_tools
 from masterbench.analysis.report import analyze_audio
@@ -727,6 +728,42 @@ def batch_command(
         notify.notify(f"MasterBench batch{': ' + name if name else ''}", done)
     if result.failures:
         raise typer.Exit(1)
+
+
+@app.command(name="survey")
+def survey_command(
+    folder: Annotated[Path, typer.Argument(exists=True, file_okay=False, readable=True)],
+    genre: Annotated[
+        str | None, typer.Option(help="Compare with this genre's reference and curve.")
+    ] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(help="Where the file of numbers goes. Default: survey-FOLDER.json, here."),
+    ] = None,
+    anonymous: Annotated[
+        bool,
+        typer.Option("--anonymous", help="Number the songs in the file and leave names out."),
+    ] = False,
+) -> None:
+    """Measure a folder of songs and count what each warning says about it. Stores nothing.
+
+    For calibrating the thresholds: run it on finished records you trust, where a warning
+    should almost never fire, and on your own mixes, where it should when the fault is
+    there. The file it writes holds numbers only.
+    """
+    paths, settings = _loaded()
+    target = out or Path(f"survey-{projects.slugify(folder.resolve().name)}.json")
+    if target.exists():
+        # Said before the measuring, which takes minutes, and not after it.
+        raise _fail(FileExistsError(f"{target} is already there; name another with --out"))
+    if not survey.songs(folder):
+        raise _fail(FileNotFoundError(f"no audio files under {folder}"))
+    found = survey.run(folder, paths, settings, genre, _progress)
+    typer.echo(summary.survey_text(found))
+    if not found.tracks:
+        raise typer.Exit(1)
+    target.write_text(json.dumps(found.to_dict(anonymous), indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"survey: {target}")
 
 
 @app.command()

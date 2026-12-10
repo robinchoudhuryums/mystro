@@ -141,6 +141,16 @@ def build_server(paths: Paths, settings: Settings) -> MCPServer:
 
     @server.tool()
     @explained
+    def changes_since_last_bounce(run_id: str, against: str | None = None) -> dict[str, Any]:
+        """What a bounce did to the findings of the one before it: which were cleared, which
+        are still there (better, worse or as before) and which are new, and how the balance
+        moved. Compares the run's mix with the mix of the track's last bounce, or with the
+        run named in against. With nothing to compare with, against is null and reason says
+        why."""
+        return progress.changes(paths, load(run_id), against).to_dict()
+
+    @server.tool()
+    @explained
     def analyze_file(
         path: str, genre: str | None = None, title: str | None = None
     ) -> dict[str, Any]:

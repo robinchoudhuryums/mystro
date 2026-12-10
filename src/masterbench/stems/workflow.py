@@ -148,8 +148,14 @@ def rebalance_and_master(
     chains: dict[str, str] | None = None,
     progress: pipeline.ProgressFn = lambda stage, fraction: None,
 ) -> tuple[Rebalanced, RunResult]:
-    """Rebalance the stems and master the result as a new run of the same track."""
+    """Rebalance the stems and master the result as a new run of the same track.
+
+    The run keeps a copy of the rebalanced mix as its bounce. When the master fails or is
+    stopped there is no run, so the mix written for it goes too, unless an earlier rebalance
+    with the same gains had left the same file there.
+    """
     progress("Rebalancing the stems", 0.02)
+    before = set(stem_set.dir.glob("rebalanced-*"))
     rebalanced = rebalancing.rebalance(stem_set, gains_db, paths, chains)
     # The run keeps how its mix was built, so that its alternate versions can be made from
     # the stems as they went into it and not as they were imported.
@@ -161,7 +167,12 @@ def rebalance_and_master(
         "trim_db": rebalanced.trim_db,
     }
     options = replace(options, made_from=made_from)
-    result = pipeline.master(rebalanced.path, options, paths, settings, progress)
+    try:
+        result = pipeline.master(rebalanced.path, options, paths, settings, progress)
+    except BaseException:
+        for written in {rebalanced.path, rebalanced.path.with_suffix(".json")} - before:
+            written.unlink(missing_ok=True)
+        raise
     return rebalanced, result
 
 

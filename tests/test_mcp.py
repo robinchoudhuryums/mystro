@@ -25,6 +25,7 @@ TOOLS = {
     "list_runs",
     "get_analysis",
     "compare_runs",
+    "changes_since_last_bounce",
     "analyze_file",
     "suggest_reference",
     "get_progress_trends",
@@ -184,6 +185,36 @@ def test_reading_tools(paths: Paths, settings: Settings, library_with_runs) -> N
         and measured["analyses"]["mix"]["band_deltas_vs_reference_db"]["sub"] < -3
     )
     assert len(ok(paths, settings, "list_tracks")["tracks"]) == 3, "nothing was stored"
+
+
+def test_what_a_new_bounce_changed_through_the_client(
+    paths: Paths, settings: Settings, library_with_runs, tmp_path: Path
+) -> None:
+    """The same answer `masterbench changes` gives, for a client that asks by run id."""
+    _, quiet, loud = library_with_runs
+    same = ok(paths, settings, "changes_since_last_bounce", {"run_id": loud.manifest.id})
+    assert same["against"] is None and "same file" in same["reason"]
+
+    # Song 1 bounced again with its low end back: the thin sub is cleared.
+    full, _ = fixtures.drum_808_loop(seed=31, detune=False)
+    again = pipeline.analyze(
+        fixtures.write_wav(tmp_path / "Song 1.wav", full), paths, settings, genre="hip-hop"
+    )
+    found = ok(paths, settings, "changes_since_last_bounce", {"run_id": again.manifest.id})
+    assert found["against"]["file"] == "Song 1.wav" and found["run"]["run_id"] == again.manifest.id
+    cleared = [f["code"] for f in found["findings"] if f["state"] == "cleared"]
+    assert "band_sub_under" in cleared and found["counts"]["cleared"] == len(cleared)
+    assert found["headline"]
+
+    first = ok(
+        paths,
+        settings,
+        "changes_since_last_bounce",
+        {"run_id": again.manifest.id, "against": found["against"]["run_id"]},
+    )
+    assert first["findings"] == found["findings"]
+    missing = error(paths, settings, "changes_since_last_bounce", {"run_id": "nope"})
+    assert "nope" in missing
 
 
 def test_read_only_by_default_and_limited_to_allowed_folders(

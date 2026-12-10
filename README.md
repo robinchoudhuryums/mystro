@@ -269,6 +269,21 @@ uv run masterbench habits
 uv run masterbench trends --payload
 ```
 
+See how the warnings behave on a whole folder of songs, without storing any of them. Every
+audio file under the folder is measured as `analyze` measures it; no project and no run is
+made. It prints how many songs raised each warning and where the songs' figures lie against
+each threshold, and writes the same as one file of numbers, `survey-FOLDER.json`, in the
+folder you ran it from. It is how the thresholds in `settings.toml` are checked against
+real music: one folder of finished records you trust, one of your own mixes.
+
+```bash
+uv run masterbench survey ~/Music/Finished --genre hip-hop
+```
+
+`--out FILE` names the file (one that exists is never written over), and `--anonymous`
+leaves every title and the folder's name out of it, with the songs numbered instead. A
+file that cannot be measured is listed with the reason, and the rest go on.
+
 Set a repeatable listening level: this writes 30 seconds of band-limited pink noise at
 -20 dBFS RMS and prints the steps. The app plays the same file on its Settings screen and
 reminds you to take a break every 50 minutes. A listening session ends once the app's page
@@ -286,7 +301,8 @@ claude mcp add masterbench -- uv run --project "$PWD" masterbench mcp
 ```
 
 The tools are `list_tracks`, `list_runs`, `get_analysis`, `compare_runs`, `analyze_file`,
-`suggest_reference`, `pitch_report`, `get_progress_trends`, `get_habits`, and, with writes on,
+`suggest_reference`, `pitch_report`, `get_progress_trends`, `get_habits`,
+`changes_since_last_bounce`, and, with writes on,
 `master_file` and `run_batch`. Files outside the data folder are refused unless their
 folder is listed in `mcp_allowed_dirs`; that goes for a reference given as a file too. For the Claude desktop app, add this under
 `mcpServers` in its config file:
@@ -406,8 +422,9 @@ Release, Progress, Library, Settings) over the engine. It has been built and che
 generated audio in a headless browser only, not yet on a Mac or in Safari. Long work runs
 one job at a time and shows its stage; Cancel takes a waiting job out at once and stops a
 running one when the stage under way is done, leaving nothing half-made (a job in its last
-stage finishes, and separating a song is a single stage). The UI it replaced is still
-there as a fallback:
+stage finishes, and separating a song is a single stage). Ctrl-C in the terminal does the
+same to the job that is running, says which job it is waiting for, and closes the app when
+that stage is done. The UI it replaced is still there as a fallback:
 
 ```bash
 uv run masterbench ui --classic
@@ -476,9 +493,11 @@ touched:
 scripts/run_checks.sh
 ```
 
-It takes about two minutes. `scripts/run_checks.sh master rest` runs only those two, and
-`SHOTS=folder scripts/run_checks.sh` keeps the screenshots and the app's logs. It needs the
-browser once:
+It takes a little over two minutes. `scripts/run_checks.sh master rest` runs only those
+two, and `SHOTS=folder scripts/run_checks.sh` keeps the screenshots and the app's logs. The
+stems check also separates a bounce for real when this machine has the separation model
+already (it works on a copy), and prints a SKIP line when it has not; it downloads
+nothing. It needs the browser once:
 
 ```bash
 cd web && npm ci && npx playwright install chromium
@@ -496,8 +515,11 @@ GitHub runs the same Python and front-end checks on every pull request and on ea
 `main` (`.github/workflows/ci.yml`), on Linux, and the browser checks in a job of their own;
 when one fails, the run keeps the screenshots and the app's logs to download. Another job
 installs the project on a macOS runner the way the setup above does and runs the Python
-suite there. The browser checks run in Chromium only, and a hosted macOS runner is not your
-Mac: no Safari, no plugins of yours, no real audio, nobody listening.
+suite there; when GitHub cancels that job before it starts, which it does now and then, a
+second workflow asks for it once more (`.github/workflows/retry-macos.yml`). The browser
+checks run in Chromium only, and a hosted macOS runner is not your Mac: no Safari, no
+plugins of yours, no real audio, nobody listening. `MAC_TRIAL.md` is the list of what to
+try on the Mac itself, in order.
 
 ## Layout
 
@@ -529,6 +551,7 @@ src/masterbench/
                     and the vocal mix assistant (chain, de-esser, rider, sends)
   errors.py         the errors the engine raises on purpose
   doctor.py         the install check: each piece tried for real, one row for each
+  survey.py         a folder of songs measured against the thresholds, nothing stored
   views.py          runs and analyses as plain data, for the MCP server and the API
   api/              HTTP API, job runner, and server for the new app
   ui/               the old Gradio app, behind `masterbench ui --classic` until removed
@@ -546,6 +569,8 @@ scripts/check_rest.js     browser check of Library, Batch, Release, Progress and
 scripts/run_checks.sh     runs the new app's five browser checks, each against an app of its own
 quick_action/             Finder Quick Action script and install steps
 .github/workflows/ci.yml  the checks GitHub runs on pull requests and on main
+.github/workflows/retry-macos.yml  asks once more for a macOS job that never started
+MAC_TRIAL.md              what to try on the Mac, in order, with room for notes
 .claude/commands/         cycle workflow slash commands (from claude-workflow-tools)
 tests/                    generated fixtures only; no audio is committed
 ```
