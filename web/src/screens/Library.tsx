@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, message } from '../api/client'
-import { useJob } from '../api/jobs'
+import { useJob, useResult } from '../api/jobs'
 import type { Job, LibraryPage, LibraryReference } from '../api/types'
 import { Button } from '../ui/Button'
 import ui from '../ui/Fields.module.css'
@@ -32,15 +32,9 @@ function References({ page, genre, onGenre, onChanged }: ReferencesProps) {
   const adding = genre === NEW_GENRE
   const current = page.genres.find((option) => option.name === genre)
   const target = adding ? fresh.trim().toLowerCase() : genre
-  const added = add.job?.result?.spec
-  const built = curve.job?.result
-
-  useEffect(() => {
-    if (added) onChanged()
-  }, [added, onChanged])
-  useEffect(() => {
-    if (built) onChanged()
-  }, [built, onChanged])
+  // Once for each job that finishes, whatever function the parent hands down this render.
+  useResult(add.job?.state === 'done' ? add.job.id : null, onChanged)
+  useResult(curve.job?.state === 'done' ? curve.job.id : null, onChanged)
 
   const act = (request: Promise<unknown>) => {
     setError(null)

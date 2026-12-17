@@ -9,8 +9,8 @@ import numpy as np
 import pedalboard as pb
 import pytest
 
-from conftest import FakeAPI
-from masterbench import audio_io, config, fixtures, index, summary
+from conftest import FakeAPI, Shared
+from masterbench import audio_io, fixtures, index, summary
 from masterbench.analysis import detectors, loudness
 from masterbench.config import Paths, Settings, Thresholds
 from masterbench.master import pipeline
@@ -54,11 +54,10 @@ def sung(song):
 
 
 @pytest.fixture(scope="module")
-def mixed(tmp_path_factory: pytest.TempPathFactory, song):
-    """One full run: dry vocal and instrumental in, mastered track and AI notes out."""
-    work = tmp_path_factory.mktemp("vocal-mix")
-    paths = config.Paths(work / "MasterBench")
-    paths.ensure()
+def one_click(shared: Shared, song):
+    """One full run: dry vocal and instrumental in, mastered track and AI notes out. Made
+    once, in the file's shared folder, so that the state folder and home are its own."""
+    work, paths = shared.work, shared.paths
     settings = Settings()
     vocal, beat, _ = song
     files = (
@@ -83,7 +82,14 @@ def mixed(tmp_path_factory: pytest.TempPathFactory, song):
         intent="Vocal up front",
         client=api.client(),
     )
+    shared.keep()
     return paths, result, api, stages
+
+
+@pytest.fixture
+def mixed(one_click, data_root: Path):
+    """That run, in a data folder put back as it was when the run was made."""
+    return one_click
 
 
 def section_ratio(vocal: np.ndarray, beat: np.ndarray, start_s: float, end_s: float) -> float:

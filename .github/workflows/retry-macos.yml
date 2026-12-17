@@ -1,0 +1,38 @@
+name: Retry macOS
+
+# GitHub sometimes has no macOS runner to give: "Python on macOS" is cancelled without
+# having started, and the CI run shows as failed (FO-8 in NOTES.md). This asks for that one
+# job once more. A job that started and then failed is left alone: that is a result.
+#
+# It runs from the copy of this file on `main`, after any CI run there or on a pull
+# request, and reads nothing from the branch that was tested.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Ask for the macOS job again
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Re-run the job if it never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --jq \
+            '.jobs[] | select(.name == "Python on macOS" and .conclusion == "cancelled" and (.steps | length) == 0) | .id')
+          if [ -n "$job" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$job/rerun"
+            echo "Asked for job $job again."
+          else
+            echo "The macOS job started, or was not cancelled: nothing to ask for."
+          fi

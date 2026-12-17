@@ -20,9 +20,10 @@ export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve,
 /**
  * Answer every request with `reply`, which throws for a request that should fail. A job that
  * is followed finishes after a moment with the result in `results`; one named in `dropped`
- * loses its stream instead, as when the connection goes while the job runs on.
+ * loses its stream instead, as when the connection goes while the job runs on, and one
+ * named in `cancelled` ends as cancelled, with no result.
  */
-export function fakeServer(reply: Reply, results: Record<string, unknown> = {}, dropped: string[] = []) {
+export function fakeServer(reply: Reply, results: Record<string, unknown> = {}, dropped: string[] = [], cancelled: string[] = []) {
   const calls: Call[] = []
   vi.stubGlobal(
     'fetch',
@@ -48,6 +49,7 @@ export function fakeServer(reply: Reply, results: Record<string, unknown> = {}, 
         setTimeout(() => {
           if (this.closed) return
           if (dropped.includes(id)) this.onerror?.()
+          else if (cancelled.includes(id)) this.onmessage?.({ data: JSON.stringify(job(id, 'cancelled')) })
           else this.onmessage?.({ data: JSON.stringify(job(id, 'done', results[id])) })
         }, 10)
       }

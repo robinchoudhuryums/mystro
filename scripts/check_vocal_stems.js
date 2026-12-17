@@ -1,6 +1,8 @@
 // Browser check for the new app's Vocal and Stems screens: a dry vocal is brought in,
 // checked, a note is left alone in the editor, it is tuned and played; then stems are
-// imported, a rebalance is mastered, and its instrumental and a cappella are made.
+// imported, a rebalance is mastered, and its instrumental and a cappella are made. With
+// SEPARATE=1 the bounce is also separated with the real model, which has to be in the state
+// folder's models/ already or be downloaded (about 70 MB); without it that part is skipped.
 //
 //   export MASTERBENCH_HOME=$(mktemp -d)
 //   uv run masterbench fixtures $MASTERBENCH_HOME/fx
@@ -204,6 +206,32 @@ const stopped = async (error) => {
   page.off("request", tally);
   check(reads === 0, `the page is quiet once they are made (${reads} requests in 2 s)`);
   await shot("release-versions");
+
+  // Stems again: the bounce separated by the real model, beside the stems from Logic
+  if (process.env.SEPARATE === "1") {
+    await page.goto(`${base}/stems?run=${run}`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { level: 1, name: "Stem Song, taken apart." }).waitFor();
+    const sources = page.getByRole("group", { name: "Stem source" }).getByRole("button");
+    check((await sources.count()) === 0, "with one set of stems there is nothing to choose between");
+    await page.getByRole("button", { name: "Separate this bounce" }).click();
+    // The model is loaded, and downloaded where it is not there yet, before it separates.
+    await sources.nth(1).waitFor({ timeout: 900000 });
+    const names = await sources.allInnerTexts();
+    check(names.length === 2 && names.includes("From Logic") && names.some((name) => /^Separated \(mdx-2-/.test(name)), `the bounce is separated and offered beside the others: ${names.join(", ")}`);
+    check((await sources.filter({ hasText: "From Logic" }).getAttribute("aria-pressed")) === "true", "the stems from Logic are still the ones in use");
+    await page.waitForLoadState("networkidle");
+    reads = 0;
+    page.on("request", tally);
+    await page.waitForTimeout(2000);
+    page.off("request", tally);
+    check(reads === 0, `the page is quiet once it is separated (${reads} requests in 2 s)`);
+    await sources.filter({ hasText: "Separated" }).click();
+    const parts = page.getByRole("region", { name: "Stems", exact: true }).getByRole("slider");
+    check((await settled(() => parts.count(), (count) => count === 2)) === 2, "the separated set has a vocal and an instrumental, each with a gain");
+    await shot("stems-separated");
+  } else {
+    console.log("SKIP  separating a bounce: no stem model here (STEM_MODELS names a folder to keep one in)");
+  }
 
   await page.setViewportSize({ width: 390, height: 844 });
   const over = [];

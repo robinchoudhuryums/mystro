@@ -165,9 +165,17 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
+      # The default stem model (about 70 MB). The checks download it into this folder the
+      # first time; with it, the stems check separates a bounce with the real model.
+      - name: Keep the stem model between runs
+        uses: actions/cache@v5
+        with:
+          path: ~/stem-models
+          key: stem-model-mdx-2-v1
+
       # Each check gets a new data folder, generated audio and an app of its own.
       - name: Browser checks
-        run: SHOTS=check-shots scripts/run_checks.sh
+        run: SHOTS=check-shots STEM_MODELS="$HOME/stem-models" scripts/run_checks.sh
 
       - name: Keep the screenshots and the app's logs
         if: failure()

@@ -14,6 +14,7 @@ from masterbench.master.pipeline import RunResult
 from masterbench.progress import Changes, Habit
 from masterbench.release.versions import Versions
 from masterbench.stems.workflow import Diagnosis
+from masterbench.survey import Survey
 from masterbench.vocal.mix_assistant import VocalMix
 from masterbench.vocal.pitch_report import PitchReport
 from masterbench.vocal.workflow import BenchmarkRow, Tuned
@@ -255,6 +256,65 @@ def batch_text(result: BatchResult) -> str:
         lines.append(f"✖ {Path(failure.source).name} failed: {failure.error}")
     lines += batch_picks(result)
     lines.append(f"batch: {result.dir}")
+    return "\n".join(lines)
+
+
+def _table(rows: list[tuple[str, ...]]) -> list[str]:
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+    return [
+        "  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip()
+        for row in rows
+    ]
+
+
+def _spread(spread: dict[str, float] | None) -> str:
+    if spread is None:
+        return ""
+    return " / ".join(f"{round(spread[key], 2):g}" for key in ("p10", "p50", "p90"))
+
+
+def survey_text(found: Survey) -> str:
+    """How often each warning fired over a folder of songs, and where the songs' own
+    figures lie against the thresholds."""
+    count = len(found.tracks)
+    genre = f", compared as {found.genre}" if found.genre else ", with no genre to compare with"
+    songs = "1 song" if count == 1 else f"{count} songs"
+    lines = [f"{songs} measured in {found.folder}{genre}."]
+    if found.genre and not any(track.compared for track in found.tracks):
+        lines.append(f"No reference for {found.genre} was found, so the balance was not judged.")
+    for skip in found.skipped:
+        lines.append(f"✖ {skip.title} was left out: {skip.reason}")
+    if not count:
+        return "\n".join(lines)
+    warnings = found.warnings()
+    if warnings:
+        rows = [("Warning", "Songs", "Share", "Times", "Its values: 10th / 50th / 90th")]
+        rows += [
+            (
+                row["code"],
+                f"{row['tracks']} of {count}",
+                f"{row['share']:.0%}",
+                str(row["times"]),
+                _spread(row["value"]),
+            )
+            for row in warnings
+        ]
+        lines += ["", *_table(rows)]
+    else:
+        lines += ["", "No warning fired."]
+    rows = [("Figure", "10th / 50th / 90th", "Warns", "Songs past it")]
+    rows += [
+        (
+            row["label"],
+            _spread(row["spread"]),
+            f"{row['raised']} {row['limit']:g} ({row['threshold']})",
+            f"{row['beyond']:.0%} of {row['tracks']}",
+        )
+        for row in found.figures()
+        if row["tracks"]
+    ]
+    if len(rows) > 1:
+        lines += ["", *_table(rows)]
     return "\n".join(lines)
 
 

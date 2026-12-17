@@ -782,6 +782,13 @@ Known gaps:
   which of the three encoders ffmpeg has.
 - **A fourth job, "Browser checks"** (2026-12-07), runs the new app's five browser checks
   through `scripts/run_checks.sh` ("Browser checks in CI" below).
+- **A macOS job that never started is asked for once more** (2026-12-09,
+  `.github/workflows/retry-macos.yml`). It runs after a CI run that failed at its first
+  attempt, looks for "Python on macOS" cancelled with no step run, and re-runs that job
+  alone. A job that started and failed is a result and is left. Not yet seen to work: it
+  can only run once it is on `main` (FO-77).
+- **The browser checks keep the default stem model in a cache** (2026-12-09,
+  `stem-model-mdx-2-v1`, 67 MB), so that the stems check separates a bounce for real.
 - **What CI does not cover:** Safari, hosted plugins on macOS (the runner has none, so those
   tests skip there), real audio, notifications anyone sees, and the Keychain. The macOS
   runner is a clean machine with current Homebrew, not Robin's Mac.
@@ -1163,17 +1170,23 @@ large for one session.
 - FO-7 A Compare version whose file is missing is still offered in the list. Next audit.
 - FO-8 GitHub's macOS runner is sometimes not available: the job is cancelled unrun and
   the run shows as failed (at least five times by 2026-12-02: all four pushes to `main`
-  since 2026-12-01 and one pull-request run). Decision: keep the job on every pull request,
-  or run it on `main` and on request only. It has found one real bug ("Branches and CI").
+  since 2026-12-01 and one pull-request run; again on pull request 10). Settled on
+  2026-12-09: the job stays on every pull request, since it is the only run on the machine
+  the tool is for and has found one real bug ("Branches and CI"), and
+  `.github/workflows/retry-macos.yml` asks for it once more when it never started. Whether
+  that works shows at the next cancelled job (FO-77).
 - FO-9 Reloading the page mid-job loses sight of the job. Roadmap (G1).
 - FO-10 `mix_assistant.stored` repeats the file names `mix` writes. Next audit.
 - FO-11 `Compare.tsx` (`AddVersions`) and `Library.tsx` still act on a finished job with
   an `if (done) handler()` effect, which depends on the handler keeping its identity.
-  Next audit.
+  Done on 2026-12-09: both go through `useResult`, keyed by the job, so a reference added
+  a second time refreshes the list too.
 - FO-12 The browser checks never pressed "Separate this bounce" or "Make them", the two
   flows that looped (F46). "Make them" is pressed since batch 9; separating needs the
-  model's weights (several hundred megabytes). Still unpressed after R3. Decision: cache
-  the weights in CI and press it, or leave it uncovered.
+  model's weights. Settled on 2026-12-09: it is pressed, with the real model. The default
+  model is 67 MB, not the several hundred first written here (that is the four-stem
+  ones); CI keeps it in a cache, and a machine that has it gets it copied ("Before the Mac
+  trial").
 - FO-13 A run file edited by hand after it was indexed is not read again until
   `masterbench reindex`. Next audit.
 - FO-14 An index file left in a data folder that now counts as synced is not removed or
@@ -1211,7 +1224,7 @@ large for one session.
   start and stop fades. Next audit.
 - FO-32 Ctrl-C on `masterbench ui` still waits for the running job (`JobRunner.shutdown`),
   the other half of F5. Since 2026-12-07 a job can be asked to stop, so this is now a
-  choice and not a missing piece: see FO-71.
+  choice and not a missing piece: see FO-71, settled on 2026-12-09.
 - FO-33 The old app's "other masters" list (`ui/app.py`) still takes the newest 200
   masters and then picks out the track. Not to be done: that UI is frozen and due for
   removal.
@@ -1260,8 +1273,9 @@ large for one session.
   be done: that UI is frozen and due for removal.
 - FO-49 `mixed` in `tests/test_vocal_mix.py` is module-scoped and runs a whole vocal mix
   before any test's `isolated_state`, so the engine sees the real state folder and home
-  while it runs. Nothing is known to be read from or written to them. Next audit; `shared`
-  in `tests/conftest.py` is the way to close it.
+  while it runs. Nothing is known to be read from or written to them. Done on 2026-12-09:
+  the fixture is `one_click`, filled in the file's `shared` folder, and `mixed` hands it
+  to a test with the folder put back.
 - FO-50 `tests/test_api_screens.py`, `test_speakers.py` and `test_streaming.py` master the
   same loop again for each test, about 80 worker seconds together. Not to be done now:
   some 20 s of a six-minute run. Take it with `shared` if those files grow.
@@ -1308,7 +1322,7 @@ large for one session.
   included, about 6 GB). Won't do anything about it: from uv's cache that step took 28 s
   in the job's first run, and a job of its own fails for one kind of reason.
 - FO-64 The MCP server has no tool for `progress.changes`; `compare_runs` gives the raw
-  differences only. Next audit of Interfaces (a read-only tool, a few lines).
+  differences only. Done on 2026-12-09: `changes_since_last_bounce`.
 - FO-65 The detectors keep a limited number of moments (`MAX_EVENTS`), so a finding that
   was left out of the earlier list can appear as new when another is cleared. Next audit
   of Analysis: say in the report how many were left out, and let `changes` say so.
@@ -1330,25 +1344,47 @@ large for one session.
   cannot be stopped once they run. Roadmap: this is the reason R5's step B asked for
   (heavy jobs in a process of their own, ended on cancel).
 - FO-71 Ctrl-C on `masterbench ui` still lets the running job finish (FO-32). With
-  `JobRunner.cancel` it could stop at the next stage instead. Decision: stop it, which
-  undoes a master in progress, or keep waiting for it.
+  `JobRunner.cancel` it could stop at the next stage instead. Settled on 2026-12-09: it
+  stops, and says so in the terminal ("Before the Mac trial").
 - FO-72 A cancelled batch keeps the masters it finished as runs but writes no
-  `batch.json`, so there is no batch record and no consistency report for them. Next
-  audit of Mastering & Release.
+  `batch.json`, so there is no batch record and no consistency report for them. Done on
+  2026-12-09: the record is written, marked `stopped`, and the Batch screen shows it.
 - FO-73 `stems.workflow.rebalance_and_master` writes the rebalanced mix before its master
   starts, and it stays when the master fails or is cancelled. The file is whole and is
-  written again under the same name, so it only takes room. Next audit of Stems &
-  Previews, with R4.
+  written again under the same name, so it only takes room. Done on 2026-12-09: the mix
+  goes with the master that did not happen, unless an earlier rebalance had left it.
 - FO-74 A vocal mix cancelled while "asking for AI mix notes" is kept as a run, but the
-  Vocal Mix screen shows only "Cancelled" and not the mix. Next audit of the Vocal front
-  end.
+  Vocal Mix screen shows only "Cancelled" and not the mix. Closed on 2026-12-09 as not a
+  fault: the app never asks for notes inside a vocal mix (`routes/vocal.py`; they are
+  asked for on the finished run), and the command line, which does, has no Cancel. Nothing
+  that can be cancelled reaches that stage.
 - FO-75 The old app has no way to cancel. Won't do: the Gradio UI is frozen and goes with
   R10.
+- FO-76 A survey has a figure for nine thresholds. The warnings judged moment by moment or
+  note by note (`sibilance_db`, `resonance_db`, `harsh_share`, `vocal_jump_db`,
+  `bass_tune_cents`), the edges of the file and the DC offset give a value only where
+  they fired, so for those a survey says how often and how far past, not how near the
+  songs that stayed under came. Roadmap: R7's step 3 decides whether the detectors
+  should report their strongest moment whether or not it passes.
+- FO-77 `.github/workflows/retry-macos.yml` runs from `main` and only after a macOS job
+  that never started, so it cannot be tried before it is merged. Its query was run by
+  hand against the cancelled job of pull request 10 and picked it out. Next audit of Core
+  & Storage: look at the first run it makes.
+- FO-78 The first browser-check run with an empty cache downloads the stem model from
+  GitHub while the check waits (up to fifteen minutes). A failed download fails the job.
+  Won't do anything about it unless it happens: one download per cache, and the failure
+  says what it is.
+- FO-79 A second Ctrl-C makes the server quit at once, but the process still waits for the
+  job's thread to reach its stage, and a job of one stage (a separation) runs to its end
+  first. Roadmap: step B of R5, as FO-70.
+- FO-80 `masterbench survey` measures one song at a time. Two at once would halve the
+  wait on a folder of forty, but two first analyses together are what FO-53 is about.
+  Decision, after the Mac has timed a folder (`MAC_TRIAL.md`, part 7).
 
 ### Ideas, not fixes
 
 Since 2026-12-04 the ones that are planned have their plans in `ROADMAP.md`: G2 is R1
-(done on 2026-12-06), G5 is R3 (done on 2026-12-07), ST1 is R7, ST3 is R5 (step A done on 2026-12-07; what is left is FO-70), ST4 is R8; G4's first half is in R4.
+(done on 2026-12-06), G5 is R3 (done on 2026-12-07), ST1 is R7 (its command done on 2026-12-09), ST3 is R5 (step A done on 2026-12-07; what is left is FO-70), ST4 is R8; G4's first half is in R4.
 
 Gaps: a job indicator that survives a reload (G1); an install check that tests encoders,
 Rubber Band and background-thread plugin hosting (G2); choosing what enters a blind test
@@ -1754,7 +1790,8 @@ two stages. Stopping in the middle of one needs the job in a process of its own 
   line under the form says so.
 - **Ctrl-C was left alone.** It still waits for the running job (FO-32). Marking the job
   on shutdown is now three lines, but it would undo a master that quitting used to let
-  finish, which is a choice (FO-71).
+  finish, which is a choice (FO-71). *(Settled on 2026-12-09: it stops the job. "Before
+  the Mac trial" below.)*
 
 ### Measurements (4 Linux cores)
 
@@ -1775,10 +1812,104 @@ two stages. Stopping in the middle of one needs the job in a process of its own 
   reload, or from another screen, there is no button (FO-9, G1).
 - A cancelled batch writes no `batch.json` for the masters it finished (FO-72), a
   rebalance leaves its rebalanced mix (FO-73), and a vocal mix cancelled at its notes
-  shows only "Cancelled" (FO-74).
+  shows only "Cancelled" (FO-74). The first two were done on 2026-12-09 and the third
+  turned out not to happen ("Before the Mac trial").
 - The old app has no Cancel (FO-75, won't do).
 
+## Before the Mac trial (2026-12-09)
+
+What could be done without the Mac, so that one visit to it answers more: the survey
+command (the first step of R7), one ordered list for the trial, six follow-on items and
+three decisions Robin handed over.
+
+### What was built
+
+- **`masterbench survey FOLDER [--genre G] [--out FILE] [--anonymous]`**
+  (`src/masterbench/survey.py`). Every audio file under the folder is measured as an
+  analysis measures it (`pipeline.measure`) and nothing is stored: no project, no run, no
+  copy. It prints two tables and writes one file of numbers. For each warning: how many
+  songs raised it, how many times, and the 10th, 50th and 90th of a hundred of the values
+  it gave. For nine thresholds whose figure every analysis holds: where the songs'
+  figures lie, the threshold, and the share of songs past it. And a row for each song. A
+  file that cannot be measured is listed with its reason and the rest go on. With
+  `--anonymous` the file holds no title, no folder name and no reason text; songs are
+  numbered.
+- **`MAC_TRIAL.md`**: the forty-odd items of "Still to verify on the Mac", in nine parts
+  in the order to do them, each with its step, a line to write on and its item number
+  here. This section stays the place where an item is explained.
+- **An MCP tool, `changes_since_last_bounce`** (FO-64): what `masterbench changes` prints,
+  for a client that asks by run id.
+- **A set that is stopped keeps its record** (FO-72). `batch.run_batch` writes
+  `batch.json` for the masters that finished, with `stopped` and how many tracks were
+  asked for; the Batch screen reads the sets again when its job ends cancelled and says
+  "This set was stopped after 2 of 4 tracks."
+- **A rebalance that is stopped takes its mix back** (FO-73), unless an earlier rebalance
+  with the same gains had left the same file.
+- **`Compare.tsx` and `Library.tsx` act on a finished job through `useResult`** (FO-11),
+  and the vocal mix tests fill their folder through `shared` (FO-49).
+
+### Decisions
+
+Robin asked for the three open ones to be settled as recommended.
+
+- **The macOS job stays on every pull request (FO-8).** Moving it to `main` only would
+  have meant fewer red runs and less coverage: on `main` nobody re-runs a cancelled job,
+  and by 2026-12-02 it had been cancelled on four pushes to `main` in a row. It is the
+  only run on the machine the tool is for. What was wrong was the hand-made re-run, so
+  that is what was automated: once, and only for a job that never started.
+- **The stems check separates with the real model (FO-12).** The note that kept it out
+  said "several hundred megabytes"; the default model, `mdx-2`, is 67 MB, and a 16 s
+  bounce separates in about half a minute on four cores. CI caches the model's folder.
+  On another machine the check copies the model that machine has already downloaded, and
+  with none it prints a SKIP line: a check downloads nothing nobody asked for. The copy
+  is so that nothing a check does reaches the real state folder.
+- **Ctrl-C stops the running job at its next stage (FO-71).** Quitting used to wait for
+  the whole job, and the wait was in the server, not at exit: a page that follows a job
+  holds a connection open, and the server waits for its connections before it runs any
+  shutdown code. So the jobs are asked at the signal (`api.app.Server.handle_exit`): a
+  waiting job is taken out with its upload, a running one stops as Cancel stops it and
+  takes back what it made, the page hears "cancelled", and the server can close. The
+  terminal says which job it is waiting for. A master that quitting used to let finish is
+  now undone; that was the cost, and a half-made run after an impatient second Ctrl-C was
+  the cost of the other choice.
+- **A survey's default file is named after the folder and is never written over.** The
+  plan is two surveys, and the second would have replaced the first. It says so before
+  it measures, not after.
+- **A survey goes on after a file it cannot measure,** as a batch does, and lists it.
+- **FO-74 was not a fault.** The app never asks for notes inside a vocal mix, so nothing
+  that can be cancelled reaches "asking for AI mix notes".
+
+### Measurements (4 Linux cores)
+
+- The survey of the six generated files (10 to 16 s each), against a hip-hop reference:
+  7.5 s. Three of the six are past `already_mastered_lufs` and three past `low_crest_db`,
+  which says something about the fixtures and nothing about the thresholds.
+- A separation of the 16 s stems fixture's bounce with `mdx-2`, model on disk: 33 s from
+  the command line. The stems check takes 40 to 55 s with it where it took about 30 s,
+  and the five together 131 s.
+- Ctrl-C on the app while it mastered a 110 s file, 5 s in: the line "Mastering long.wav:
+  stopping when this stage is done (Analyzing the mix)", the page's stream ended
+  `cancelled`, the process exited with status 0 after 5.7 s, and no project, run or
+  upload was left.
+- Python tests: 580 where there were 570 (`tests/test_survey.py` and one each in
+  `test_api.py`, `test_batch.py`, `test_mcp.py`, `test_stems.py`). Front end: 68 where
+  there were 66. Browser checks: 129 lines of PASS where there were 124.
+
+### Known gaps
+
+- Nine thresholds have a figure in a survey; the rest have their warnings' values only
+  (FO-76). No survey has been run on a real song, and how long a folder of forty takes
+  is not known (FO-80, Mac item 6ac).
+- The retry of the macOS job has not run yet (FO-77).
+- A second Ctrl-C still waits for the job's thread, and a job of one stage still runs to
+  its end (FO-79, FO-70).
+- A set stopped before its first master finished leaves no record: there is nothing to
+  record.
+
 ## Still to verify on the Mac
+
+`MAC_TRIAL.md` is this list in the order to do it, with a line to write on for each step.
+An item added here gets a step there.
 
 Start with `uv run masterbench doctor` and read its rows: it answers items 2, 3, 5 and the
 first half of items 1 and 6 by trying them. Note here what it says. (`scripts/verify_stack.py`
@@ -1825,8 +1956,9 @@ same moment can crash (FO-53). After that one it does not matter.
    is the first live call. Afterwards `spend/` in the data folder holds one record of it.
 6b. **Quick Action:** follow `quick_action/README.md`.
 6d. **MCP from Claude Code:** `claude mcp add masterbench -- uv run --project "$PWD" masterbench mcp`,
-   then ask it to compare two runs and to list your habits. This is the first time a model
-   uses the tools.
+   then ask it to compare two runs, to say what your last bounce changed
+   (`changes_since_last_bounce`, 2026-12-09) and to list your habits. This is the first
+   time a model uses the tools.
 6e. **Alternate versions from real stems:** `masterbench versions RUN_ID` after
    `masterbench stems import`. Check the reported "stems versus bounce" figure first; if it
    is poor, export the stems with the mix-bus processing off or printed.
@@ -1974,6 +2106,23 @@ same moment can crash (FO-53). After that one it does not matter.
    Start a separation with a master queued behind it: cancel the master (it should go at
    once), then the separation (it will finish; note how long that is, since it decides
    whether step B of R5 is worth doing).
+6ac. **The survey, on two folders:** `uv run masterbench survey FOLDER --genre G
+   --anonymous --out survey-released.json` on finished records you trust, and the same
+   with `--out survey-mixes.json` on your own mixes before mastering. Note how many songs
+   each held, how long each took, any song left out and why, and any warning in the
+   printed table that you know to be wrong. The two files are what R7's next session
+   reads. Lossy files are measured too and flagged; a protected Apple Music file cannot
+   be read and is listed as left out.
+6ad. **Quitting and stopping, on a real song:** (a) start a master and press Ctrl-C in the
+   terminal: it should name the job, and the prompt should return when the stage under
+   way is done; note the seconds, and check that nothing new is under Recent when the
+   app is started again. (b) Start a set of three in Batch and press Cancel once the
+   first track is done: the screen should show the set as stopped after 1 of 3, with the
+   master that finished.
+6ae. **The browser checks on the Mac:** after `cd web && npm ci && npx playwright install
+   chromium`, `scripts/run_checks.sh` runs the five checks against apps of their own on
+   generated audio. Once the Mac has separated anything, the stems check also separates
+   with a copy of the Mac's model. Chromium only: it says nothing about Safari.
 7. **Phase 2 by ear:** the player in Safari or Chrome (switching, loops, blind mode). In
    the app that is items 6l and 6m; the old UI's player is only worth checking if you end
    up using `--classic`.

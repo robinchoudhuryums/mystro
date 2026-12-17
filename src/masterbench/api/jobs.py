@@ -141,8 +141,15 @@ class JobRunner:
             if job.finished:
                 return
 
-    def shutdown(self) -> None:
+    def shutdown(self) -> list[Job]:
+        """End the work as the app closes: a job that waits is taken out, its upload with
+        it, and one that runs is asked to stop at its next stage, so that it leaves nothing
+        half-made. Returns the jobs that were still running; calling it again is harmless."""
+        with self._changed:
+            open_ids = [job.id for job in self._jobs.values() if not job.finished]
+        running = [job for job in map(self.cancel, open_ids) if job.state == RUNNING]
         self._pool.shutdown(wait=False, cancel_futures=True)
+        return running
 
     def _update(self, job_id: str, **changes: Any) -> None:
         with self._changed:

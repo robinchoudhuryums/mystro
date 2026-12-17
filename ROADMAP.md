@@ -2,8 +2,8 @@
 
 What is planned beyond the fixes in `NOTES.md`, with a plan for each item. Written on
 2026-12-04, after the broad scan's batches and the items settled after them. R2 was done
-the same day, R1 on 2026-12-06, R3, R6 and step A of R5 on 2026-12-07; nothing else has
-been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
+the same day, R1 on 2026-12-06, R3, R6 and step A of R5 on 2026-12-07, and the first
+step of R7 (the survey command) on 2026-12-09; nothing else has been started. `HANDOFF.md` is the record of what was built and decided; `NOTES.md`
 holds the findings, the follow-on items (FO) and what is still to verify on the Mac.
 
 An item is done when its "Done when" line holds and the docs say so. Sizes are in working
@@ -11,9 +11,10 @@ sessions of the kind that made the scan's batches: one session is one pull reque
 
 ## Order
 
-The Mac trial (`NOTES.md`, "Still to verify on the Mac") is the next step whatever else
-is done: nothing has run there or on a real song yet. R1, R2, R3, R6 and step A of R5 are
-done. Several later items wait for it.
+The Mac trial is the next step whatever else is done: nothing has run there or on a real
+song yet. `MAC_TRIAL.md` is the order to do it in; `NOTES.md` ("Still to verify on the
+Mac") holds each item in full. R1, R2, R3, R6 and step A of R5 are done, and so is the
+part of R7 that needs no Mac. Several later items wait for the trial.
 
 | Order | Item | Size | Waits for |
 |---|---|---|---|
@@ -25,7 +26,7 @@ done. Several later items wait for it.
 | | *The Mac trial* | | Robin |
 | 4 | R10 Remove the old Gradio app | 1 | the new app used on the Mac |
 | 5 | R4 Storage management | 2 | better after real file sizes are seen |
-| 6 | R7 Calibrate on real tracks | 1, a run on the Mac, 1 | the Mac and a folder of songs |
+| 6 | R7 Calibrate on real tracks | step 1 done (2026-12-09); a run on the Mac, 1 | the Mac and two folders of songs |
 | 7 | R8 Habits by root cause | 1 to 2 | better after R7 |
 | 8 | R9 Follow-through on mix notes | 1 | the first live request |
 | later | R5 step B: heavy jobs in a worker process | 2 | a reason (see R5; FO-70 and Mac item 6ab) |
@@ -247,7 +248,8 @@ back within a week, and a prune of a track with ten masters leaves three and the
 ## R5 Cancel a running job
 
 **Why.** A separation or a long master cannot be stopped from the app; the choice is to
-wait or to quit. Ctrl-C on `masterbench ui` waits for the job as well (FO-32). Jobs run
+wait or to quit. Ctrl-C on `masterbench ui` waited for the job as well (FO-32; since
+2026-12-09 it asks the job to stop at its next stage, as Cancel does). Jobs run
 on one background thread in the app's own process (`api/jobs.py`), which is also why a
 hosted plugin runs off the main thread (Mac item 6p). Recorded as ST3.
 
@@ -260,7 +262,10 @@ went differently from the plan below. The stop is not an ordinary error (`Cancel
 on after this. A job in its last stage finishes: most kinds of job have one stage, a
 separation among them, so Cancel does nothing for those until step B. And the vocal mix
 got an undo of its own, since it writes its parts before the master that `_Attempt`
-covers. Step B is still open, and now has its reason written down (FO-70).
+covers. Step B is still open, and now has its reason written down (FO-70). On 2026-12-09
+the loose ends were tied: a set that is stopped keeps a record of what it finished, a
+rebalance that is stopped takes its mix back, and Ctrl-C stops the running job at its next
+stage (`NOTES.md`, "Before the Mac trial").
 
 **Plan, step A: stop between stages.** One session.
 
@@ -355,14 +360,23 @@ corrective EQ should be on by default (F38) and what "closest reference" should 
 
 **Plan.**
 
-1. A command that measures a folder and stores nothing: `masterbench survey FOLDER
-   [--genre G]`, on `pipeline.measure`. It writes one file of numbers: for each warning,
-   the share of tracks that raise it and where the tracks' own figures lie against the
-   threshold (the 10th, 50th and 90th of a hundred).
+1. **Done on 2026-12-09.** A command that measures a folder and stores nothing:
+   `masterbench survey FOLDER [--genre G] [--out FILE] [--anonymous]`, on
+   `pipeline.measure` (`src/masterbench/survey.py`). It writes one file of numbers
+   (`survey-FOLDER.json`, where the command was run): for each warning, the share of
+   tracks that raise it and the values it gave; for the nine thresholds whose figure
+   every analysis holds (loudness, true peak, crest, the two stereo correlations, the low
+   end's, the largest band difference, hook over verse, bass harmonics), where the
+   tracks' own figures lie against the threshold (the 10th, 50th and 90th of a hundred)
+   and the share past it; and each track's own row. The warnings that are judged moment
+   by moment or note by note (sibilance, resonance, harshness, vocal jumps, the bass's
+   tuning) have their warnings' values only: what a song that stayed under scored is not
+   measured (FO-76).
 2. Robin runs it twice on the Mac: on a folder of trusted released songs, and on a
-   folder of Robin's own mixes before mastering. Audio stays where it is; the file of
-   numbers is what a session reads. `--anonymous` replaces titles with numbers, for a
-   file that is to be pasted into a session.
+   folder of Robin's own mixes before mastering (`MAC_TRIAL.md`, part 7). Audio stays
+   where it is; the file of numbers is what a session reads. `--anonymous` replaces
+   titles with numbers and leaves the folder's name out, for a file that is to be pasted
+   into a session.
 3. A session reads the two files. A warning raised on a third of the trusted records is
    too eager; one that never separates the two folders tells nothing. Each threshold in
    `config.Thresholds` is then kept, with its figure written down, or moved, with the
@@ -370,8 +384,8 @@ corrective EQ should be on by default (F38) and what "closest reference" should 
 4. The same pass looks at F34 (does the ranking match Robin's ear on the library's own
    references, item 6j) and F38 (item 6i), since both need the same songs.
 
-**Tests.** The survey command on the fixtures; the fixtures' own truth tests after any
-threshold moves.
+**Tests.** The survey command on the fixtures (`tests/test_survey.py`, since step 1); the
+fixtures' own truth tests after any threshold moves.
 
 **Done when.** `NOTES.md` has a table with each warning's rate on both folders, and
 every threshold is either confirmed or changed with its reason.

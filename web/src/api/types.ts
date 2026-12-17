@@ -556,6 +556,9 @@ export interface BatchView {
   name: string
   created_at: string
   run_ids: string[]
+  /** How many tracks the set was to have; a set that was stopped has fewer. */
+  asked: number
+  stopped: boolean
   failures: { file: string; error: string }[]
   report: {
     tracks: BatchTrack[]

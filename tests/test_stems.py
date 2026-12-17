@@ -269,6 +269,44 @@ def test_import_then_rebalance_and_master_as_one_track(
     assert workflow.sets_for_run(mastered) == [stem_set]
 
 
+def test_a_rebalance_whose_master_stops_takes_its_mix_back(
+    paths: Paths, settings: Settings, reference: Reference, song: tuple[Path, Path]
+) -> None:
+    class Stopped(BaseException):
+        """What a cancelled job raises from its progress function: not an Exception."""
+
+    def stop(stage: str, fraction: float) -> None:
+        if stage != "Rebalancing the stems":
+            raise Stopped
+
+    _, stem_set = workflow.import_logic_stems(paths, song[0], "Night Drive", "hip-hop")
+    options = MasterOptions.from_settings(
+        settings, "hip-hop/default", title="Night Drive", genre="hip-hop"
+    )
+    gains = {"lead-vox": 2.0}
+
+    def left() -> list[str]:
+        return sorted(path.name for path in stem_set.dir.glob("rebalanced-*"))
+
+    with pytest.raises(Stopped):
+        workflow.rebalance_and_master(paths, settings, stem_set, gains, options, progress=stop)
+    assert left() == [], "no run was made, so its mix is not kept either"
+
+    rebalanced, _ = workflow.rebalance_and_master(paths, settings, stem_set, gains, options)
+    kept = left()
+    assert kept == sorted([rebalanced.path.name, rebalanced.path.with_suffix(".json").name])
+
+    # The same gains again, stopped: the file an earlier rebalance left is not this one's.
+    with pytest.raises(Stopped):
+        workflow.rebalance_and_master(paths, settings, stem_set, gains, options, progress=stop)
+    assert left() == kept
+    with pytest.raises(Stopped):
+        workflow.rebalance_and_master(
+            paths, settings, stem_set, {"lead-vox": -2.0}, options, progress=stop
+        )
+    assert left() == kept, "and another balance, stopped, adds nothing"
+
+
 def test_a_refused_import_leaves_the_earlier_set_as_it_was(tmp_path: Path) -> None:
     folder, cache = tmp_path / "in", tmp_path / "cache"
     for number, name in enumerate(("Vocal", "Keys", "Beat")):

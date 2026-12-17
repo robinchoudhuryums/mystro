@@ -2,18 +2,20 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import threading
 import time
 from pathlib import Path
 from typing import cast
 
 import pytest
+import uvicorn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from masterbench import doctor, fixtures, monitoring, notify
 from masterbench.api import frontend, uploads
-from masterbench.api.app import create_app
+from masterbench.api.app import Server, create_app
 from masterbench.api.context import Context
 from masterbench.api.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING, JobRunner
 from masterbench.config import Paths, Settings
@@ -202,6 +204,51 @@ def test_a_job_in_its_last_stage_finishes_although_it_was_asked_to_stop() -> Non
     done = _last(runner, job.id)
     assert (done.state, done.result, done.stopping) == (DONE, {"stems": 4}, False)
     runner.shutdown()
+
+
+def test_closing_the_app_stops_the_running_job_and_takes_out_the_waiting_one(
+    paths: Paths, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ctrl-C: asked at the signal, before the server waits for the page that follows the
+    job, which would otherwise hold it open until the job was done."""
+    app = create_app(paths, settings)
+    runner = app.state.context.jobs
+    release = threading.Event()
+    did: list[str] = []
+
+    def held(progress):
+        progress("Matching to the reference", 0.3)
+        release.wait(5)
+        progress("Limiting", 0.8)
+        did.append("mastered")
+
+    running = runner.submit("master", "Mastering loop.wav", held)
+    waiting = runner.submit(
+        "master",
+        "Mastering other.wav",
+        lambda progress: did.append("ran"),
+        lambda: did.append("upload gone"),
+    )
+    _at_stage(runner, running.id, "Matching to the reference")
+    server = Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"), runner)
+
+    server.handle_exit(signal.SIGINT, None)
+    assert server.should_exit and not server.force_exit
+    said = capsys.readouterr().err
+    assert (
+        "Mastering loop.wav: stopping when this stage is done (Matching to the reference)" in said
+    )
+    assert "other.wav" not in said, "a job that had not started has nothing to wait for"
+    assert runner.get(waiting.id).state == CANCELLED and did == ["upload gone"]
+    assert runner.get(running.id).stopping is True
+
+    # A second Ctrl-C is the server's own "quit now"; the jobs are not asked again.
+    server.handle_exit(signal.SIGINT, None)
+    assert server.force_exit and capsys.readouterr().err == ""
+
+    release.set()
+    assert _last(runner, running.id).state == CANCELLED
+    assert did == ["upload gone"], "neither job did any more work"
 
 
 def test_following_a_quiet_job_yields_keepalives() -> None:

@@ -77,6 +77,41 @@ def test_a_bad_file_does_not_stop_the_batch(
     assert alone.report is None and "needs at least two" in summary.batch_text(alone)
 
 
+def test_a_set_that_is_stopped_keeps_a_record_of_what_it_finished(
+    paths: Paths, settings: Settings, reference: Reference, ep: list[Path]
+) -> None:
+    class Stopped(BaseException):
+        """What a cancelled job raises from its progress function: not an Exception."""
+
+    def stop_at(name: str):
+        def progress(stage: str, fraction: float) -> None:
+            if stage.startswith(name):
+                raise Stopped
+
+        return progress
+
+    # Stopped before anything was mastered: there is no set to record.
+    with pytest.raises(Stopped):
+        batch.run_batch(ep, options(settings), paths, settings, progress=stop_at("01 Intro"))
+    assert not (paths.root / "batches").exists()
+
+    with pytest.raises(Stopped):
+        batch.run_batch(
+            ep, options(settings), paths, settings, "Test EP", progress=stop_at("03 Low End")
+        )
+    (record,) = (paths.root / "batches").glob("*/batch.json")
+    stored = json.loads(record.read_text())
+    assert stored["stopped"] is True and stored["asked"] == 4 and stored["name"] == "Test EP"
+    titles = [pipeline.load_run(paths, run).manifest.track.title for run in stored["run_ids"]]
+    assert titles == ["01 Intro", "02 Night Drive"], "the two that finished, and no third"
+    assert [t["title"] for t in stored["report"]["tracks"]] == titles
+    assert not list((paths.root / "projects" / "03-low-end").glob("runs/*")), "taken back"
+
+    whole = batch.run_batch(ep[:2], options(settings), paths, settings)
+    stored = json.loads((whole.dir / "batch.json").read_text())
+    assert stored["stopped"] is False and stored["asked"] == 2
+
+
 def test_per_track_references_override_the_shared_one(
     paths: Paths, settings: Settings, reference: Reference, ep: list[Path], fx: dict[str, Path]
 ) -> None:

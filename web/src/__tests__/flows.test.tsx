@@ -6,6 +6,8 @@ import { useJob } from '../api/jobs'
 import { BounceForm } from '../master/BounceForm'
 import { Player } from '../player/engine'
 import { PlayerPanel } from '../player/PlayerPanel'
+import { Batch } from '../screens/Batch'
+import { Library } from '../screens/Library'
 import { Progress } from '../screens/Progress'
 import { Release } from '../screens/Release'
 import { Stems } from '../screens/Stems'
@@ -327,4 +329,72 @@ test('a blind test that could not be saved can be saved again', async () => {
   expect(screen.queryByRole('button', { name: 'Try saving again' })).toBeNull()
   expect(calls).toHaveLength(2)
   expect(calls[1].body).toEqual(calls[0].body)
+})
+
+test('after a curve is built, and built again, the library is read once more each time', async () => {
+  const ref = { genre: 'hip-hop', name: 'ref', spec: 'hip-hop/ref', is_default: true, lufs: -9, true_peak_dbtp: -1, tempo_bpm: null, key: null, notes: '', quality: null, issues: [], usable_for_curves: true }
+  const page = { genres: [{ name: 'hip-hop', references: [ref], curve: null }], pick_closest: false, chains: [], vocal_chains: [], tuning_styles: [], speakers: [], speaker_notice: '' }
+  let started = 0
+  const calls = fakeServer(
+    ({ method, url }) => {
+      if (url === '/api/library') return page
+      if (method === 'POST' && url === '/api/library/curves/hip-hop') return job(`j${++started}`)
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+    { j1: { references: 1 }, j2: { references: 1 } },
+  )
+  render(
+    <MemoryRouter>
+      <Library />
+    </MemoryRouter>,
+  )
+  await screen.findByRole('button', { name: 'Build the curve' })
+  const reads = () => calls.filter((call) => call.method === 'GET' && call.url === '/api/library').length
+  const before = reads()
+  await press('Build the curve')
+  expect(reads() - before).toBe(1)
+  // The second job gives a result that looks the same; it is another job all the same.
+  await press('Build the curve')
+  expect(reads() - before).toBe(2)
+})
+
+test('a set that was stopped is fetched and says how far it got', async () => {
+  const track = (n: number) => ({ title: `Song ${n}`, run_id: `r${n}`, lufs_i: -14, loudness_offset_lu: 0, true_peak_dbtp: -1, lra: 5, loudest_section_lufs: -11, band_offsets_db: {}, reference: 'hip-hop/ref' })
+  const report = { tracks: [track(1), track(2)], loudness_spread_lu: 0.1, loudest_section_spread_lu: 0.2, max_true_peak_dbtp: -1, flags: [] }
+  const whole = { id: 'b1', name: 'Last week', created_at: '2026-12-01T00:00:00Z', run_ids: ['r1', 'r2'], asked: 2, stopped: false, failures: [], report }
+  const stopped = { ...whole, id: 'b2', name: 'Night Drive EP', asked: 4, stopped: true }
+  const choices = { ...CHOICES, default_genre: 'hip-hop', genres: [{ name: 'hip-hop', references: [{ spec: 'hip-hop/ref', name: 'ref', is_default: true }], closest: 'hip-hop/auto' }] }
+  let sets = [whole]
+  const calls = fakeServer(
+    ({ method, url }) => {
+      if (url === '/api/master/choices') return choices
+      if (method === 'GET' && url === '/api/batches') return sets
+      if (method === 'POST' && url === '/api/batches') {
+        // What the engine does with a set that is stopped after two masters.
+        sets = [stopped, whole]
+        return job('j1')
+      }
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+    {},
+    [],
+    ['j1'],
+  )
+  render(
+    <MemoryRouter>
+      <Batch />
+    </MemoryRouter>,
+  )
+  await screen.findByText('Last week')
+  expect(screen.queryByText(/This set was stopped/)).toBeNull()
+
+  const files = [1, 2, 3, 4].map((n) => new File(['x'], `Song ${n}.wav`))
+  fireEvent.change(screen.getByLabelText(/The bounces/), { target: { files } })
+  const reads = () => calls.filter((call) => call.method === 'GET' && call.url === '/api/batches').length
+  const before = reads()
+  await press('Master the set')
+  expect(reads() - before).toBe(1)
+  expect(screen.getByText('Night Drive EP')).toBeTruthy()
+  expect(screen.getByText('This set was stopped after 2 of 4 tracks. What was finished is kept.')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
